@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Pagina } from './extraccion.ts';
+import type { Extraccion } from './extraccion.ts';
 
-export type Memoria = { id: string; nombre: string; cargada: string; paginas: Pagina[] };
+export type Memoria = { id: string; nombre: string; cargada: string } & Extraccion;
 export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number };
 
 // One subfolder per memoria; ids are UUIDs, so anything else can never name a folder.
@@ -15,7 +15,8 @@ export function crearAlmacen(carpetaDatos: string) {
   async function obtener(id: string): Promise<Memoria | undefined> {
     if (!ID.test(id)) return undefined;
     try {
-      return JSON.parse(await readFile(join(carpeta(id), 'memoria.json'), 'utf8'));
+      // Memorias saved before paginasSinTexto existed have no such field.
+      return { paginasSinTexto: [], ...JSON.parse(await readFile(join(carpeta(id), 'memoria.json'), 'utf8')) };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
       throw e;
@@ -25,8 +26,8 @@ export function crearAlmacen(carpetaDatos: string) {
   return {
     obtener,
 
-    async guardar(nombre: string, pdf: Uint8Array, paginas: Pagina[]): Promise<Memoria> {
-      const memoria = { id: randomUUID(), nombre, cargada: new Date().toISOString(), paginas };
+    async guardar(nombre: string, pdf: Uint8Array, extraccion: Extraccion): Promise<Memoria> {
+      const memoria = { id: randomUUID(), nombre, cargada: new Date().toISOString(), ...extraccion };
       await mkdir(carpeta(memoria.id), { recursive: true });
       await writeFile(join(carpeta(memoria.id), 'memoria.pdf'), pdf);
       await writeFile(join(carpeta(memoria.id), 'memoria.json'), JSON.stringify(memoria));
@@ -39,6 +40,13 @@ export function crearAlmacen(carpetaDatos: string) {
       return memorias
         .map(({ paginas, ...m }) => ({ ...m, numPaginas: paginas.length }))
         .sort((a, b) => b.cargada.localeCompare(a.cargada));
+    },
+
+    // Removes the whole subfolder: the PDF and everything generated from it.
+    async borrar(id: string): Promise<boolean> {
+      if (!(await obtener(id))) return false;
+      await rm(carpeta(id), { recursive: true, force: true });
+      return true;
     },
 
     async pdf(id: string): Promise<Buffer | undefined> {

@@ -5,6 +5,9 @@
   --suave: #6b665e;
   --acento: #2f5d8a;
   --borde: #ddd8cf;
+  --peligro: #a33;
+  --aviso: #c98a1a;
+  --fondo-aviso: #fbf3e2;
   font-family: system-ui, sans-serif;
   color: var(--texto);
   background: var(--fondo);
@@ -100,4 +103,34 @@ main {
 
 .pagina canvas {
   display: block;
+}
+
+.memorias li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.memorias li button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.memorias li button.borrar {
+  width: auto;
+  color: var(--suave);
+  font-size: 0.85rem;
+}
+
+.memorias li button.borrar:hover {
+  color: var(--peligro);
+}
+
+.aviso {
+  max-width: 50rem;
+  margin: 0 auto 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--aviso);
+  background: var(--fondo-aviso);
 }

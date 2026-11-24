@@ -32,6 +32,17 @@ export function App() {
     }
   }
 
+  async function borrar(m: ResumenMemoria) {
+    if (!confirm(`¿Borrar «${m.nombre}» y todo lo generado a partir de ella? No se puede deshacer.`)) return;
+    setError(undefined);
+    const res = await fetch(`/api/memorias/${m.id}`, { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) setError('No se ha podido borrar la memoria.');
+    if (m.id === abierta) setAbierta(undefined);
+    await actualizarLista();
+  }
+
+  const memoriaAbierta = memorias.find((m) => m.id === abierta);
+
   function soltar(e: DragEvent) {
     e.preventDefault();
     void cargar(e.dataTransfer.files[0]);
@@ -63,12 +74,21 @@ export function App() {
                 <button aria-current={m.id === abierta} onClick={() => setAbierta(m.id)}>
                   {m.nombre} <small>({m.numPaginas} págs.)</small>
                 </button>
+                <button className="borrar" aria-label={`Borrar ${m.nombre}`} onClick={() => void borrar(m)}>
+                  Borrar
+                </button>
               </li>
             ))}
           </ul>
         )}
       </aside>
-      <main>{abierta ? <Lector key={abierta} id={abierta} /> : <p>Elige una memoria para leerla.</p>}</main>
+      <main>
+        {memoriaAbierta ? (
+          <Lector key={memoriaAbierta.id} id={memoriaAbierta.id} paginasSinTexto={memoriaAbierta.paginasSinTexto} />
+        ) : (
+          <p>Elige una memoria para leerla.</p>
+        )}
+      </main>
     </div>
   );
 }

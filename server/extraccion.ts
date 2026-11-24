@@ -8,7 +8,26 @@ type Linea = { y: number; alto: number; texto: string };
 
 const fuentesEstandar = fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url));
 
-export async function extraerPaginas(pdf: Uint8Array): Promise<Pagina[]> {
+// Pages without text are usually full-page figures or tables the tool cannot read.
+export type Extraccion = { paginas: Pagina[]; paginasSinTexto: number[] };
+
+// No OCR: a memoria with no text at all (a scan) cannot be read, so it is rejected.
+export class MemoriaSinTexto extends Error {
+  constructor() {
+    super(
+      'Ninguna página tiene texto: parece una memoria escaneada. La herramienta solo lee el texto del PDF y no hace OCR, así que necesita la versión del PDF con texto.',
+    );
+  }
+}
+
+export async function extraer(pdf: Uint8Array): Promise<Extraccion> {
+  const paginas = await extraerPaginas(pdf);
+  const paginasSinTexto = paginas.filter((p) => p.parrafos.length === 0).map((p) => p.numero);
+  if (paginasSinTexto.length === paginas.length) throw new MemoriaSinTexto();
+  return { paginas, paginasSinTexto };
+}
+
+async function extraerPaginas(pdf: Uint8Array): Promise<Pagina[]> {
   // pdf.js takes ownership of the buffer it is given, so pass a copy.
   const tarea = getDocument({ data: pdf.slice(), standardFontDataUrl: fuentesEstandar });
   try {

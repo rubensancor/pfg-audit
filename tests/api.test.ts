@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -93,4 +93,34 @@ test('un archivo que no es PDF se rechaza y no aparece en la lista', async () =>
   expect(res.status).toBe(400);
   expect((await res.json()).error).toMatch(/PDF/);
   expect(await (await fetch(`${base}/api/memorias`)).json()).toEqual([]);
+});
+
+test('una memoria sin texto en ninguna página se rechaza con un motivo y no se guarda', async () => {
+  const res = await cargar(await crearPdf([[], []]), 'escaneada.pdf');
+
+  expect(res.status).toBe(422);
+  expect((await res.json()).error).toMatch(/ninguna página tiene texto/i);
+  expect(await (await fetch(`${base}/api/memorias`)).json()).toEqual([]);
+});
+
+test('una memoria con algunas páginas sin texto se carga y dice cuáles son', async () => {
+  const pdf = await crearPdf([[['Introducción.']], [], [['Resultados.']], []]);
+
+  const memoria = await (await cargar(pdf)).json();
+
+  expect(memoria.paginasSinTexto).toEqual([2, 4]);
+  expect((await (await fetch(`${base}/api/memorias/${memoria.id}`)).json()).paginasSinTexto).toEqual([2, 4]);
+});
+
+test('borrar una memoria la quita de la lista y no deja nada de ella', async () => {
+  const { id } = await (await cargar(await crearPdf([[['Datos del estudiante.']]]))).json();
+
+  expect((await fetch(`${base}/api/memorias/${id}`, { method: 'DELETE' })).status).toBe(204);
+
+  expect(await (await fetch(`${base}/api/memorias`)).json()).toEqual([]);
+  expect((await fetch(`${base}/api/memorias/${id}`)).status).toBe(404);
+  expect((await fetch(`${base}/api/memorias/${id}/pdf`)).status).toBe(404);
+  expect((await fetch(`${base}/api/memorias/${id}`, { method: 'DELETE' })).status).toBe(404);
+  // Student data protection: nothing generated from the memoria may stay on disk.
+  expect(await readdir(carpetaDatos)).toEqual([]);
 });

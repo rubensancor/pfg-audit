@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 GlobalWorkerOptions.workerSrc = trabajador;
 const ESCALA = 1.5;
 
-export function Lector({ id }: { id: string }) {
+export function Lector({ id, paginasSinTexto }: { id: string; paginasSinTexto: number[] }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [pagina, setPagina] = useState(1);
   const [error, setError] = useState(false);
@@ -64,6 +64,12 @@ export function Lector({ id }: { id: string }) {
           Siguiente
         </button>
       </nav>
+      {paginasSinTexto.length > 0 && (
+        <p role="status" className="aviso">
+          Páginas sin texto: {paginasSinTexto.join(', ')}. Suelen ser figuras o tablas a página completa. La herramienta
+          no las ha leído, así que revísalas tú.
+        </p>
+      )}
       <div className="pagina" style={{ '--scale-factor': ESCALA } as React.CSSProperties}>
         <canvas ref={lienzo} />
         <div ref={capaTexto} className="textLayer" />
