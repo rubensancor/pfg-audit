@@ -36,12 +36,14 @@ function resaltar({ items, divs }: TextoPintado, tramos: Tramo[]) {
   }
 }
 
-export function Lector({ id, paginasSinTexto }: { id: string; paginasSinTexto: number[] }) {
+type Props = { id: string; paginasSinTexto: number[]; alCambiarEstado: () => void };
+
+export function Lector({ id, paginasSinTexto, alCambiarEstado }: Props) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [pagina, setPagina] = useState(1);
   const [error, setError] = useState(false);
   const [pintado, setPintado] = useState<TextoPintado>();
-  const { estado, reintentar } = useHilos(id);
+  const { estado, reintentar, cambiar } = useHilos(id, alCambiarEstado);
   const lienzo = useRef<HTMLCanvasElement>(null);
   const capaTexto = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
@@ -133,7 +135,7 @@ export function Lector({ id, paginasSinTexto }: { id: string; paginasSinTexto: n
           <canvas ref={lienzo} />
           <div ref={capaTexto} className="textLayer" />
         </div>
-        <Margen estado={estado} pagina={pagina} reintentar={reintentar} />
+        <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar} />
       </div>
     </section>
   );

@@ -3,7 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
-import { aceptarPropuestos, type Generacion } from './hilos.ts';
+import { aceptarPropuestos, leerCambios, type Generacion } from './hilos.ts';
 import type { Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
@@ -13,6 +13,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
   const enCurso = new Set<string>();
+  // Hilo edits run one after another, so two quick ones never overwrite each other's hilos.json.
+  let cola: Promise<unknown> = Promise.resolve();
 
   // Runs in the background: the docente can read while the hilos are generated.
   async function generar(id: string, paginas: Pagina[]) {
@@ -81,6 +83,25 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     await almacen.guardarGeneracion(memoria.id, generacion);
     void generar(memoria.id, memoria.paginas);
     return c.json(generacion, 202);
+  });
+
+  // The docente's decision on a hilo: its estado, its pregunta or its repreguntas.
+  app.patch('/api/memorias/:id/hilos/:hilo', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const cambios = leerCambios(await c.req.json().catch(() => undefined));
+    if (typeof cambios === 'string') return c.json({ error: cambios }, 400);
+    const cambio = cola.then(async () => {
+      const hilos = await almacen.hilos(memoria.id);
+      const i = hilos.findIndex((h) => h.id === c.req.param('hilo'));
+      if (i < 0) return undefined;
+      hilos[i] = { ...hilos[i], ...cambios };
+      await almacen.guardarHilos(memoria.id, hilos);
+      return hilos[i];
+    });
+    cola = cambio.catch(() => {});
+    const hilo = await cambio;
+    return hilo ? c.json(hilo) : c.json({ error: 'No existe ese hilo.' }, 404);
   });
 
   app.delete('/api/memorias/:id', async (c) =>

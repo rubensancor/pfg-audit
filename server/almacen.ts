@@ -5,7 +5,7 @@ import type { Extraccion } from './extraccion.ts';
 import type { Generacion, Hilo } from './hilos.ts';
 
 export type Memoria = { id: string; nombre: string; cargada: string; generacion: Generacion } & Extraccion;
-export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number };
+export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; elegidos: number };
 
 // One subfolder per memoria; ids are UUIDs, so anything else can never name a folder.
 const ID = /^[0-9a-f-]{36}$/;
@@ -38,6 +38,12 @@ export function crearAlmacen(carpetaDatos: string) {
     return { ...memoria, paginasSinTexto: memoria.paginasSinTexto ?? [], generacion };
   }
 
+  async function hilos(id: string): Promise<Hilo[]> {
+    const guardados = (await leer<Hilo[]>(id, 'hilos.json')) ?? [];
+    // Hilos saved before repreguntas existed have no such field.
+    return guardados.map((h) => ({ ...h, repreguntas: h.repreguntas ?? [] }));
+  }
+
   return {
     carpeta,
     obtener,
@@ -59,18 +65,19 @@ export function crearAlmacen(carpetaDatos: string) {
 
     guardarGeneracion: (id: string, generacion: Generacion) => escribir(id, 'generacion.json', generacion),
 
-    async hilos(id: string): Promise<Hilo[]> {
-      return (await leer<Hilo[]>(id, 'hilos.json')) ?? [];
-    },
+    hilos,
 
     guardarHilos: (id: string, hilos: Hilo[]) => escribir(id, 'hilos.json', hilos),
 
     async listar(): Promise<ResumenMemoria[]> {
       const ids = await readdir(carpetaDatos).catch(() => []);
       const memorias = (await Promise.all(ids.map(obtener))).filter((m) => m !== undefined);
-      return memorias
-        .map(({ paginas, ...m }) => ({ ...m, numPaginas: paginas.length }))
-        .sort((a, b) => b.cargada.localeCompare(a.cargada));
+      const resumenes = memorias.map(async ({ paginas, ...m }) => ({
+        ...m,
+        numPaginas: paginas.length,
+        elegidos: (await hilos(m.id)).filter((h) => h.estado === 'elegido').length,
+      }));
+      return (await Promise.all(resumenes)).sort((a, b) => b.cargada.localeCompare(a.cargada));
     },
 
     // Removes the whole subfolder: the PDF and everything generated from it.

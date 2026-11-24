@@ -14,11 +14,38 @@ export type Motivo = keyof typeof MOTIVOS;
 // A hilo as the model proposes it, before it is checked.
 export type HiloCandidato = { pagina: number; cita: string; motivo: Motivo; porque: string; pregunta: string };
 
+const ESTADOS = ['pendiente', 'elegido', 'descartado'] as const;
+
 export type Hilo = HiloCandidato & {
   id: string;
   origen: 'propuesto' | 'propio';
-  estado: 'pendiente' | 'elegido' | 'descartado';
+  estado: (typeof ESTADOS)[number];
+  repreguntas: string[];
 };
+
+// What the docente can change of a hilo. Only the docente writes repreguntas.
+export type CambiosHilo = Partial<Pick<Hilo, 'estado' | 'pregunta' | 'repreguntas'>>;
+
+// The valid cambios sent to the API, only the docente's fields, or why they are not valid.
+export function leerCambios(datos: unknown): CambiosHilo | string {
+  if (typeof datos !== 'object' || datos === null) return 'Faltan los cambios del hilo.';
+  const { estado, pregunta, repreguntas } = datos as Record<string, unknown>;
+  const cambios: CambiosHilo = {};
+  if (estado !== undefined) {
+    if (!ESTADOS.includes(estado as Hilo['estado'])) return 'Ese estado no existe.';
+    cambios.estado = estado as Hilo['estado'];
+  }
+  if (pregunta !== undefined) {
+    if (typeof pregunta !== 'string' || !pregunta.trim()) return 'La pregunta no puede quedar vacía.';
+    cambios.pregunta = pregunta.trim();
+  }
+  if (repreguntas !== undefined) {
+    if (!Array.isArray(repreguntas) || !repreguntas.every((r) => typeof r === 'string'))
+      return 'Las repreguntas deben ser una lista de textos.';
+    cambios.repreguntas = repreguntas.map((r) => r.trim()).filter(Boolean);
+  }
+  return cambios;
+}
 
 export type Generacion = { estado: 'generando' } | { estado: 'lista' } | { estado: 'fallida'; error: string };
 
@@ -130,6 +157,7 @@ export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[]
       pregunta,
       origen: 'propuesto',
       estado: 'pendiente',
+      repreguntas: [],
     });
   }
   return aceptados;

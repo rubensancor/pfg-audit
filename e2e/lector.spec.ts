@@ -74,3 +74,35 @@ test('la cita de un hilo se resalta en su página, aunque cruce un guion de fin 
   await expect(resaltado).toHaveText(['Los resultados con el algo-', 'ritmo propuesto mejoran.']);
   await expect(resaltado.first()).toBeVisible();
 });
+
+test('el docente elige, descarta y edita un hilo, y la lista cuenta los elegidos', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const enLista = page.getByRole('listitem').filter({ hasText: nombre });
+  const hilo = margen.getByRole('article');
+  await expect(hilo).toContainText('Propuesto');
+  await expect(enLista).toContainText('0 hilos elegidos');
+
+  await hilo.getByRole('button', { name: 'Elegir' }).click();
+  await expect(hilo).toContainText('En el guion');
+  await expect(enLista).toContainText('1 hilo elegido');
+
+  await hilo.getByRole('button', { name: 'Editar' }).click();
+  await hilo.getByLabel('Pregunta').fill('¿Qué significa esa frase?');
+  await hilo.getByRole('button', { name: 'Añadir repregunta' }).click();
+  await hilo.getByLabel('Repregunta 1').fill('¿Y en tu caso?');
+  await hilo.getByRole('button', { name: 'Guardar' }).click();
+  await expect(hilo.getByText('¿Qué significa esa frase?')).toBeVisible();
+  await expect(hilo.getByRole('list', { name: 'Repreguntas' })).toHaveText('¿Y en tu caso?');
+
+  await hilo.getByRole('button', { name: 'Descartar' }).click();
+  await expect(enLista).toContainText('0 hilos elegidos');
+  const descartados = margen.locator('details');
+  await expect(descartados.getByRole('article')).toBeHidden();
+  await descartados.getByText('Descartados (1)').click();
+  await expect(descartados.getByText('¿Qué significa esa frase?')).toBeVisible();
+
+  await descartados.getByRole('button', { name: 'Dejar pendiente' }).click();
+  await expect(descartados).toHaveCount(0);
+  await expect(margen.getByRole('article')).toContainText('¿Qué significa esa frase?');
+});

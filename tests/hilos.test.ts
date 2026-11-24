@@ -53,6 +53,7 @@ test('cargar una memoria la devuelve al momento con los hilos generándose, y lu
       pregunta: '¿Por qué esa elección?',
       origen: 'propuesto',
       estado: 'pendiente',
+      repreguntas: [],
     },
     expect.objectContaining({ pagina: 2, motivo: 'resultado', origen: 'propuesto', estado: 'pendiente' }),
   ]);

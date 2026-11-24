@@ -72,7 +72,10 @@ export function App() {
             {memorias.map((m) => (
               <li key={m.id}>
                 <button aria-current={m.id === abierta} onClick={() => setAbierta(m.id)}>
-                  {m.nombre} <small>({m.numPaginas} págs.)</small>
+                  {m.nombre}{' '}
+                  <small>
+                    ({m.numPaginas} págs. · {m.elegidos} {m.elegidos === 1 ? 'hilo elegido' : 'hilos elegidos'})
+                  </small>
                 </button>
                 <button className="borrar" aria-label={`Borrar ${m.nombre}`} onClick={() => void borrar(m)}>
                   Borrar
@@ -84,7 +87,12 @@ export function App() {
       </aside>
       <main>
         {memoriaAbierta ? (
-          <Lector key={memoriaAbierta.id} id={memoriaAbierta.id} paginasSinTexto={memoriaAbierta.paginasSinTexto} />
+          <Lector
+            key={memoriaAbierta.id}
+            id={memoriaAbierta.id}
+            paginasSinTexto={memoriaAbierta.paginasSinTexto}
+            alCambiarEstado={() => void actualizarLista()}
+          />
         ) : (
           <p>Elige una memoria para leerla.</p>
         )}
