@@ -64,3 +64,13 @@ test('cada hilo aparece en el margen de su página, con su motivo', async ({ pag
   await expect(margen.getByText('¿Qué quiere decir la página 2?')).toBeVisible();
   await expect(margen.getByText('¿Qué quiere decir la página 1?')).toHaveCount(0);
 });
+
+test('la cita de un hilo se resalta en su página, aunque cruce un guion de fin de línea', async ({ page }) => {
+  await cargarEnLector(page, [[['Los resultados con el algo-', 'ritmo propuesto mejoran.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
+
+  const resaltado = enLaPagina(page).locator('.highlight');
+  await expect(resaltado).toHaveText(['Los resultados con el algo-', 'ritmo propuesto mejoran.']);
+  await expect(resaltado.first()).toBeVisible();
+});

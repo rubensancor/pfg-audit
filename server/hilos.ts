@@ -27,13 +27,43 @@ export const MAX_HILOS = 10;
 // Ligatures (NFKC), soft hyphens, end-of-line hyphens and whitespace differ between how the PDF
 // stores the text and how the model quotes it. A hyphen at the end of a line can split a word
 // ("algo-" "ritmo") or end a real compound ("machine-" "learning"), so both readings are tried.
+// Each normalized character keeps the span [ini, fin) of the original text it comes from,
+// so a quote found in the normalized text can be highlighted in the original.
+type Caracter = { c: string; ini: number; fin: number };
+
+function normalizarConOrigen(texto: string, unirGuiones: boolean): Caracter[] {
+  const chars: Caracter[] = [];
+  for (const { segment, index } of new Intl.Segmenter().segment(texto)) {
+    for (const c of segment.normalize('NFKC').replace(/\u00AD/g, '').split(''))
+      chars.push({ c, ini: index, fin: index + segment.length });
+  }
+  const espacio = (k: number) => /\s/.test(chars[k]?.c ?? '');
+  const letra = (ch: Caracter | undefined) => !!ch && /\p{L}/u.test(ch.c);
+  const salida: Caracter[] = [];
+  for (let k = 0; k < chars.length; k++) {
+    if (espacio(k)) {
+      if (salida.length && salida.at(-1)!.c !== ' ') salida.push({ ...chars[k], c: ' ' });
+      continue;
+    }
+    if (chars[k].c === '-' && letra(salida.at(-1)) && espacio(k + 1)) {
+      let m = k + 1;
+      while (espacio(m)) m++;
+      if (letra(chars[m])) {
+        if (!unirGuiones) salida.push(chars[k]);
+        k = m - 1;
+        continue;
+      }
+    }
+    salida.push(chars[k]);
+  }
+  if (salida.at(-1)?.c === ' ') salida.pop();
+  return salida;
+}
+
 function normalizar(texto: string, unirGuiones: boolean): string {
-  return texto
-    .normalize('NFKC')
-    .replace(/\u00AD/g, '')
-    .replace(/(\p{L})-\s+(\p{L})/gu, unirGuiones ? '$1$2' : '$1-$2')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return normalizarConOrigen(texto, unirGuiones)
+    .map((ch) => ch.c)
+    .join('');
 }
 
 function estaEn(cita: string, texto: string): boolean {
@@ -41,6 +71,41 @@ function estaEn(cita: string, texto: string): boolean {
     const buscada = normalizar(cita, unir);
     return buscada !== '' && normalizar(texto, unir).includes(buscada);
   });
+}
+
+// A text item of a page as pdf.js gives it: the reader draws one element per item.
+export type ItemTexto = { str: string; hasEOL: boolean };
+// The characters [desde, hasta) of one item.
+export type Tramo = { item: number; desde: number; hasta: number };
+
+// Where a quote is among a page's items. The items are joined as the extraction joins them
+// (a space only at the end of a line), so every accepted quote is found.
+export function localizarCita(cita: string, items: ItemTexto[]): Tramo[] {
+  const posiciones: ({ item: number; offset: number } | undefined)[] = [];
+  let texto = '';
+  items.forEach((t, item) => {
+    texto += t.str;
+    for (let offset = 0; offset < t.str.length; offset++) posiciones.push({ item, offset });
+    if (t.hasEOL) {
+      texto += ' ';
+      posiciones.push(undefined);
+    }
+  });
+  for (const unir of [true, false]) {
+    const buscada = normalizar(cita, unir);
+    const pagina = normalizarConOrigen(texto, unir);
+    const i = buscada ? pagina.map((ch) => ch.c).join('').indexOf(buscada) : -1;
+    if (i < 0) continue;
+    const tramos: Tramo[] = [];
+    for (const p of posiciones.slice(pagina[i].ini, pagina[i + buscada.length - 1].fin)) {
+      if (!p) continue;
+      const ultimo = tramos.at(-1);
+      if (ultimo?.item === p.item) ultimo.hasta = p.offset + 1;
+      else tramos.push({ item: p.item, desde: p.offset, hasta: p.offset + 1 });
+    }
+    return tramos;
+  }
+  return [];
 }
 
 // Keeps, in the model's priority order, at most 10 candidates whose quote is really on their page.

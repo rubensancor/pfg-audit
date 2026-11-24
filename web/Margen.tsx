@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { MOTIVOS, type Generacion, type Hilo } from '../server/hilos.ts';
 
-type Estado = { generacion: Generacion; hilos: Hilo[] };
+export type Estado = { generacion: Generacion; hilos: Hilo[] };
 
-// The hilos of the page being read, beside it.
-export function Margen({ id, pagina }: { id: string; pagina: number }) {
+// Discarded hilos stay out of the reading so they don't distract it.
+export const hilosDeLaPagina = (estado: Estado | undefined, pagina: number) =>
+  estado?.hilos.filter((h) => h.pagina === pagina && h.estado !== 'descartado') ?? [];
+
+// The memoria's hilos, polled while they are being generated in the background.
+export function useHilos(id: string) {
   const [estado, setEstado] = useState<Estado>();
   const [intento, setIntento] = useState(0);
 
-  // Polls while the hilos are being generated in the background.
   useEffect(() => {
     let activo = true;
     let temporizador: ReturnType<typeof setTimeout>;
@@ -31,10 +34,14 @@ export function Margen({ id, pagina }: { id: string; pagina: number }) {
     setIntento((i) => i + 1);
   }
 
+  return { estado, reintentar };
+}
+
+// The hilos of the page being read, beside it.
+export function Margen({ estado, pagina, reintentar }: { estado?: Estado; pagina: number; reintentar: () => Promise<void> }) {
   if (!estado) return <aside className="margen" />;
   const { generacion } = estado;
-  // Discarded hilos stay out of the margin so they don't distract the reading.
-  const deLaPagina = estado.hilos.filter((h) => h.pagina === pagina && h.estado !== 'descartado');
+  const deLaPagina = hilosDeLaPagina(estado, pagina);
 
   return (
     <aside className="margen" aria-label="Hilos de esta página">

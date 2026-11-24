@@ -1,17 +1,47 @@
 import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy } from 'pdfjs-dist';
 import trabajador from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
+import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useRef, useState } from 'react';
-import { Margen } from './Margen.tsx';
+import { localizarCita, type Tramo, type ItemTexto } from '../server/hilos.ts';
+import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
 
 GlobalWorkerOptions.workerSrc = trabajador;
 const ESCALA_MAX = 1.5;
 const ANCHO_MARGEN = 336; // .margen (20rem) plus the gap beside the page
 
+// The text layer drawn for a page: one pdf.js element per text item.
+type TextoPintado = { pagina: number; items: ItemTexto[]; divs: HTMLElement[] };
+
+// Highlights the tramos as pdf.js's own viewer does, splitting each item's element so the
+// highlight sits on the same coordinates pdf.js uses for the text.
+function resaltar({ items, divs }: TextoPintado, tramos: Tramo[]) {
+  divs.forEach((div, i) => (div.textContent = items[i].str));
+  for (const item of new Set(tramos.map((t) => t.item))) {
+    const deEste = tramos.filter((t) => t.item === item);
+    const { str } = items[item];
+    const partes: (string | HTMLElement)[] = [];
+    let cursor = 0;
+    for (const { desde, hasta } of deEste.sort((a, b) => a.desde - b.desde)) {
+      if (hasta <= cursor) continue; // overlapping citas
+      partes.push(str.slice(cursor, Math.max(cursor, desde)));
+      const marca = document.createElement('span');
+      marca.className = 'highlight appended';
+      marca.textContent = str.slice(Math.max(cursor, desde), hasta);
+      partes.push(marca);
+      cursor = hasta;
+    }
+    partes.push(str.slice(cursor));
+    divs[item].replaceChildren(...partes);
+  }
+}
+
 export function Lector({ id, paginasSinTexto }: { id: string; paginasSinTexto: number[] }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [pagina, setPagina] = useState(1);
   const [error, setError] = useState(false);
+  const [pintado, setPintado] = useState<TextoPintado>();
+  const { estado, reintentar } = useHilos(id);
   const lienzo = useRef<HTMLCanvasElement>(null);
   const capaTexto = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
@@ -46,12 +76,18 @@ export function Lector({ id, paginasSinTexto }: { id: string; paginasSinTexto: n
       capa.replaceChildren();
       const transform = densidad === 1 ? undefined : [densidad, 0, 0, densidad, 0, 0];
       const render = pag.render({ canvas, viewport, transform });
-      const texto = new TextLayer({ textContentSource: pag.streamTextContent(), container: capa, viewport });
+      const contenido = await pag.getTextContent();
+      if (cancelado) return;
+      const texto = new TextLayer({ textContentSource: contenido, container: capa, viewport });
       cancelar = () => {
         render.cancel();
         texto.cancel();
       };
       await Promise.all([render.promise, texto.render()]);
+      if (cancelado) return;
+      // Marked-content items carry no text and get no element.
+      const items = (contenido.items as TextItem[]).filter((i) => i.str !== undefined);
+      setPintado({ pagina, items, divs: texto.textDivs });
     };
     // A render cancelled by a quick page change rejects; nothing to report.
     pintar().catch(() => {});
@@ -60,6 +96,15 @@ export function Lector({ id, paginasSinTexto }: { id: string; paginasSinTexto: n
       cancelar();
     };
   }, [pdf, pagina]);
+
+  // Keyed on the citas, not on every poll, so re-highlighting doesn't clear the docente's selection.
+  const citas = pintado ? hilosDeLaPagina(estado, pintado.pagina).map((h) => h.cita) : [];
+  const claveCitas = JSON.stringify(citas);
+  useEffect(() => {
+    // shortcut: pdf.js caps the text elements on huge pages and then nothing is highlighted; map items to divs if real memorias hit it.
+    if (!pintado || pintado.divs.length < pintado.items.length) return;
+    resaltar(pintado, citas.flatMap((c) => localizarCita(c, pintado.items)));
+  }, [pintado, claveCitas]);
 
   if (error) return <p role="alert">No se ha podido abrir la memoria.</p>;
   if (!pdf) return <p>Abriendo la memoria…</p>;
@@ -88,7 +133,7 @@ export function Lector({ id, paginasSinTexto }: { id: string; paginasSinTexto: n
           <canvas ref={lienzo} />
           <div ref={capaTexto} className="textLayer" />
         </div>
-        <Margen id={id} pagina={pagina} />
+        <Margen estado={estado} pagina={pagina} reintentar={reintentar} />
       </div>
     </section>
   );
