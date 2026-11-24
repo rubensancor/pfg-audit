@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# Carpeta de datos por defecto: contiene memorias con datos personales.
+datos/
+.e2e-datos/
+test-results/
+playwright-report/

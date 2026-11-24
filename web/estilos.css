@@ -1,0 +1,103 @@
+:root {
+  --fondo: #f4f2ee;
+  --panel: #ffffff;
+  --texto: #1f1d1a;
+  --suave: #6b665e;
+  --acento: #2f5d8a;
+  --borde: #ddd8cf;
+  font-family: system-ui, sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: 18rem 1fr;
+  min-height: 100vh;
+}
+
+.memorias {
+  background: var(--panel);
+  border-right: 1px solid var(--borde);
+  padding: 1rem;
+}
+
+.memorias h1 {
+  font-size: 1.1rem;
+  margin: 0 0 1rem;
+}
+
+.zona-carga {
+  display: block;
+  padding: 1.25rem 1rem;
+  border: 2px dashed var(--borde);
+  border-radius: 8px;
+  color: var(--suave);
+  text-align: center;
+  cursor: pointer;
+}
+
+.zona-carga:hover,
+.zona-carga:focus-within {
+  border-color: var(--acento);
+  color: var(--acento);
+}
+
+.memorias ul {
+  list-style: none;
+  padding: 0;
+}
+
+.memorias li button {
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.memorias li button:hover,
+.memorias li button[aria-current='true'] {
+  background: var(--fondo);
+}
+
+.memorias small,
+main > p {
+  color: var(--suave);
+}
+
+main {
+  padding: 1rem;
+  overflow: auto;
+}
+
+.lector nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+/* pdf.js text layer variables, normally set by its full viewer. */
+.pagina {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  width: fit-content;
+  margin: 0 auto;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+}
+
+.pagina canvas {
+  display: block;
+}

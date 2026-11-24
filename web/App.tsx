@@ -1,0 +1,74 @@
+import { useEffect, useState, type DragEvent } from 'react';
+import type { ResumenMemoria } from '../server/almacen.ts';
+import { Lector } from './Lector.tsx';
+
+export function App() {
+  const [memorias, setMemorias] = useState<ResumenMemoria[]>([]);
+  const [abierta, setAbierta] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [cargando, setCargando] = useState(false);
+
+  const actualizarLista = async () => setMemorias(await (await fetch('/api/memorias')).json());
+  useEffect(() => void actualizarLista(), []);
+
+  async function cargar(archivo: File | undefined) {
+    if (!archivo) return;
+    setError(undefined);
+    setCargando(true);
+    try {
+      const res = await fetch('/api/memorias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/pdf', 'X-Nombre-Archivo': encodeURIComponent(archivo.name) },
+        body: archivo,
+      });
+      const cuerpo = await res.json();
+      if (!res.ok) throw new Error(cuerpo.error);
+      await actualizarLista();
+      setAbierta(cuerpo.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se ha podido cargar la memoria.');
+    } finally {
+      setCargando(false);
+    }
+  }
+
+  function soltar(e: DragEvent) {
+    e.preventDefault();
+    void cargar(e.dataTransfer.files[0]);
+  }
+
+  return (
+    <div className="app">
+      <aside className="memorias" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
+        <h1>Memorias</h1>
+        <label className="zona-carga">
+          {cargando ? 'Cargando…' : 'Arrastra aquí el PDF de una memoria o pulsa para elegirlo'}
+          <input
+            type="file"
+            accept="application/pdf"
+            hidden
+            onChange={(e) => {
+              void cargar(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </label>
+        {error && <p role="alert">{error}</p>}
+        {memorias.length === 0 ? (
+          <p>Aún no has cargado ninguna memoria.</p>
+        ) : (
+          <ul>
+            {memorias.map((m) => (
+              <li key={m.id}>
+                <button aria-current={m.id === abierta} onClick={() => setAbierta(m.id)}>
+                  {m.nombre} <small>({m.numPaginas} págs.)</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
+      <main>{abierta ? <Lector key={abierta} id={abierta} /> : <p>Elige una memoria para leerla.</p>}</main>
+    </div>
+  );
+}
