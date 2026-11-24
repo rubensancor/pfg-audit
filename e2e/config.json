@@ -1,3 +1,4 @@
 {
-  "carpetaDatos": "../.e2e-datos"
+  "carpetaDatos": "../.e2e-datos",
+  "modeloHilos": "doble"
 }

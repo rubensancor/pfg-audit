@@ -1,0 +1,141 @@
+import type { AddressInfo } from 'node:net';
+import { expect, test, vi } from 'vitest';
+import { arrancar } from '../server/app.ts';
+import type { Motivo } from '../server/hilos.ts';
+import { crearPdf } from './pdf.ts';
+import { servidorDePrueba } from './servidor.ts';
+
+const s = servidorDePrueba();
+
+const memoria = () =>
+  crearPdf([
+    [['Elegimos PostgreSQL frente a MongoDB', 'por la integridad referencial.']],
+    [['El sistema responde en 20 ms de media.']],
+  ]);
+
+// Polls the API like the reader does, until the generation is no longer running.
+async function hilosCuandoTermine(id: string) {
+  return vi.waitFor(async () => {
+    const r = await s.get(`/api/memorias/${id}/hilos`);
+    if (r.generacion.estado === 'generando') throw new Error('aún generando');
+    return r;
+  });
+}
+
+const candidato = (pagina: number, cita: string, motivo: Motivo = 'decision') => ({
+  pagina,
+  cita,
+  motivo,
+  porque: 'Conviene ver si sabe justificarlo.',
+  pregunta: '¿Por qué esa elección?',
+});
+
+test('cargar una memoria la devuelve al momento con los hilos generándose, y luego llegan los hilos', async () => {
+  let responder = (_: ReturnType<typeof candidato>[]) => {};
+  s.proponerHilos = () => new Promise((r) => (responder = r));
+
+  const cargada = await (await s.cargar(await memoria())).json();
+
+  expect(cargada.generacion).toEqual({ estado: 'generando' });
+  responder([
+    candidato(1, 'Elegimos PostgreSQL frente a MongoDB'),
+    candidato(2, 'responde en 20 ms de media', 'resultado'),
+  ]);
+  const { generacion, hilos } = await hilosCuandoTermine(cargada.id);
+  expect(generacion).toEqual({ estado: 'lista' });
+  expect(hilos).toEqual([
+    {
+      id: expect.any(String),
+      pagina: 1,
+      cita: 'Elegimos PostgreSQL frente a MongoDB',
+      motivo: 'decision',
+      porque: 'Conviene ver si sabe justificarlo.',
+      pregunta: '¿Por qué esa elección?',
+      origen: 'propuesto',
+      estado: 'pendiente',
+    },
+    expect.objectContaining({ pagina: 2, motivo: 'resultado', origen: 'propuesto', estado: 'pendiente' }),
+  ]);
+  expect((await s.get(`/api/memorias/${cargada.id}`)).generacion).toEqual({ estado: 'lista' });
+});
+
+test('solo se aceptan los hilos cuya cita aparece en su página, normalizando espacios, guiones y ligaduras', async () => {
+  const pdf = await crearPdf([
+    [['Los resultados con el algo-', 'ritmo propuesto mejoran la fiabilidad del machine-', 'learning.']],
+    [['Conclusiones del trabajo.']],
+  ]);
+  s.proponerHilos = async () => [
+    candidato(1, 'el algoritmo propuesto'), // hyphenated across two lines
+    candidato(1, 'Los   resultados\ncon'), // different whitespace
+    candidato(1, 'mejoran la ﬁabilidad'), // "fi" typographic ligature
+    candidato(1, 'del machine-learning'), // a real compound word split at the end of a line
+    candidato(1, 'Usamos redes neuronales profundas'), // invented
+    candidato(2, 'mejoran la fiabilidad'), // real quote, wrong page
+    candidato(9, 'Conclusiones del trabajo'), // page that does not exist
+    { ...candidato(2, 'Conclusiones del trabajo'), motivo: 'autoria' as Motivo }, // not one of the six motivos
+    { ...candidato(2, 'Conclusiones del trabajo'), motivo: 'constructor' as Motivo }, // nor an object built-in
+  ];
+
+  const { id } = await (await s.cargar(pdf)).json();
+  const { hilos } = await hilosCuandoTermine(id);
+
+  expect(hilos.map((h: { cita: string }) => h.cita)).toEqual([
+    'el algoritmo propuesto',
+    'Los   resultados\ncon',
+    'mejoran la ﬁabilidad',
+    'del machine-learning',
+  ]);
+});
+
+test('como mucho quedan 10 hilos, en el orden de prioridad del modelo', async () => {
+  const pdf = await crearPdf([[Array.from({ length: 12 }, (_, i) => `Frase número ${i + 1}.`)]]);
+  s.proponerHilos = async () => Array.from({ length: 12 }, (_, i) => candidato(1, `Frase número ${i + 1}.`));
+
+  const { id } = await (await s.cargar(pdf)).json();
+  const { hilos } = await hilosCuandoTermine(id);
+
+  expect(hilos.map((h: { cita: string }) => h.cita)).toEqual(
+    Array.from({ length: 10 }, (_, i) => `Frase número ${i + 1}.`),
+  );
+});
+
+test('una generación fallida dice por qué y se puede reintentar sin volver a cargar la memoria', async () => {
+  s.proponerHilos = async () => {
+    throw new Error('Antigravity ha fallado: cuota agotada');
+  };
+  const { id } = await (await s.cargar(await memoria())).json();
+
+  expect(await hilosCuandoTermine(id)).toEqual({
+    generacion: { estado: 'fallida', error: 'Antigravity ha fallado: cuota agotada' },
+    hilos: [],
+  });
+
+  s.proponerHilos = async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')];
+  const reintento = await fetch(`${s.base}/api/memorias/${id}/hilos/generar`, { method: 'POST' });
+
+  expect(reintento.status).toBe(202);
+  const { generacion, hilos } = await hilosCuandoTermine(id);
+  expect(generacion).toEqual({ estado: 'lista' });
+  expect(hilos).toHaveLength(1);
+  const otraVez = await fetch(`${s.base}/api/memorias/${id}/hilos/generar`, { method: 'POST' });
+  expect(otraVez.status).toBe(409);
+});
+
+test('una generación que se cortó porque se cerró la herramienta aparece como fallida y se puede reintentar', async () => {
+  s.proponerHilos = () => new Promise(() => {}); // never answers: the tool is closed mid-generation
+  const { id } = await (await s.cargar(await memoria())).json();
+
+  // The tool is started again on the same data folder.
+  const modelo = { proponerHilos: async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')] };
+  const otro = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
+  await new Promise((r) => otro.once('listening', r));
+  const base = `http://127.0.0.1:${(otro.address() as AddressInfo).port}`;
+  try {
+    const { generacion } = await (await fetch(`${base}/api/memorias/${id}/hilos`)).json();
+    expect(generacion.estado).toBe('fallida');
+    expect(generacion.error).toMatch(/se interrumpió/);
+    expect((await fetch(`${base}/api/memorias/${id}/hilos/generar`, { method: 'POST' })).status).toBe(202);
+  } finally {
+    otro.close();
+  }
+});

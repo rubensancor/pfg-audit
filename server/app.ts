@@ -1,14 +1,46 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
-import { crearAlmacen } from './almacen.ts';
-import type { Config } from './config.ts';
-import { MemoriaSinTexto, extraer } from './extraccion.ts';
+import { crearAlmacen, type Memoria } from './almacen.ts';
+import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
+import { aceptarPropuestos, type Generacion } from './hilos.ts';
+import type { Modelo } from './modelo.ts';
 
-function crearApp(config: Config) {
-  const almacen = crearAlmacen(config.carpetaDatos);
+type Opciones = { carpetaDatos: string; modelo: Modelo };
+
+function crearApp({ carpetaDatos, modelo }: Opciones) {
+  const almacen = crearAlmacen(carpetaDatos);
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
+  const enCurso = new Set<string>();
+
+  // Runs in the background: the docente can read while the hilos are generated.
+  async function generar(id: string, paginas: Pagina[]) {
+    enCurso.add(id);
+    try {
+      const candidatos = await modelo.proponerHilos({ paginas, carpeta: almacen.carpeta(id) });
+      await almacen.guardarHilos(id, aceptarPropuestos(candidatos, paginas));
+      await almacen.guardarGeneracion(id, { estado: 'lista' });
+    } catch (e) {
+      const error = e instanceof Error ? e.message : String(e);
+      // Fails too if the memoria was deleted meanwhile; nothing left to record then.
+      await almacen.guardarGeneracion(id, { estado: 'fallida', error }).catch(() => {});
+    } finally {
+      enCurso.delete(id);
+    }
+  }
+
+  // 'generando' with nothing running here means the tool was closed mid-generation.
+  function conGeneracionReal<T extends { id: string; generacion: Generacion }>(m: T): T {
+    if (m.generacion.estado !== 'generando' || enCurso.has(m.id)) return m;
+    const error = 'La generación se interrumpió porque se cerró la herramienta. Puedes reintentarla.';
+    return { ...m, generacion: { estado: 'fallida', error } };
+  }
+
+  async function obtener(id: string): Promise<Memoria | undefined> {
+    const memoria = await almacen.obtener(id);
+    return memoria && conGeneracionReal(memoria);
+  }
 
   app.post('/api/memorias', async (c) => {
     const pdf = new Uint8Array(await c.req.arrayBuffer());
@@ -20,14 +52,35 @@ function crearApp(config: Config) {
       if (e instanceof MemoriaSinTexto) return c.json({ error: e.message }, 422);
       return c.json({ error: 'El archivo no es un PDF válido.' }, 400);
     }
-    return c.json(await almacen.guardar(nombre, pdf, extraccion), 201);
+    const memoria = await almacen.guardar(nombre, pdf, extraccion);
+    void generar(memoria.id, memoria.paginas);
+    return c.json(memoria, 201);
   });
 
-  app.get('/api/memorias', async (c) => c.json(await almacen.listar()));
+  app.get('/api/memorias', async (c) => c.json((await almacen.listar()).map(conGeneracionReal)));
 
   app.get('/api/memorias/:id', async (c) => {
-    const memoria = await almacen.obtener(c.req.param('id'));
+    const memoria = await obtener(c.req.param('id'));
     return memoria ? c.json(memoria) : c.json(noEncontrada, 404);
+  });
+
+  app.get('/api/memorias/:id/hilos', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    return c.json({ generacion: memoria.generacion, hilos: await almacen.hilos(memoria.id) });
+  });
+
+  // Retries the initial generation without loading the memoria again.
+  app.post('/api/memorias/:id/hilos/generar', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    if (enCurso.has(memoria.id)) return c.json({ error: 'Los hilos ya se están generando.' }, 409);
+    if (memoria.generacion.estado === 'lista') return c.json({ error: 'Los hilos ya están generados.' }, 409);
+    const generacion = { estado: 'generando' } as const;
+    enCurso.add(memoria.id); // before saving the state, so no request sees it as interrupted
+    await almacen.guardarGeneracion(memoria.id, generacion);
+    void generar(memoria.id, memoria.paginas);
+    return c.json(generacion, 202);
   });
 
   app.delete('/api/memorias/:id', async (c) =>
@@ -45,6 +98,6 @@ function crearApp(config: Config) {
 }
 
 // Listens only on the local machine: memorias contain personal data.
-export function arrancar(config: Config, puerto: number) {
-  return serve({ fetch: crearApp(config).fetch, port: puerto, hostname: '127.0.0.1' });
+export function arrancar(opciones: Opciones, puerto: number) {
+  return serve({ fetch: crearApp(opciones).fetch, port: puerto, hostname: '127.0.0.1' });
 }

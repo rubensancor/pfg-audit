@@ -10,11 +10,14 @@ test('cargar un PDF muestra su primera página en el lector', async ({ page }) =
 
   await expect(page.getByRole('listitem').filter({ hasText: nombre })).toBeVisible();
   await expect(page.getByText('Página 1 de 2')).toBeVisible();
-  await expect(page.getByText('Texto de la primera página.')).toBeVisible();
+  await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Siguiente' }).click();
-  await expect(page.getByText('Texto de la segunda página.')).toBeVisible();
+  await expect(enLaPagina(page).getByText('Texto de la segunda página.')).toBeVisible();
 });
+
+// The rendered page itself (its pdf.js text layer), not the hilos in the margin.
+const enLaPagina = (page: Page) => page.locator('.pagina');
 
 async function cargarEnLector(page: Page, paginas: string[][][]) {
   const nombre = `memoria-${Date.now()}-${Math.random()}.pdf`;
@@ -39,12 +42,25 @@ test('el lector avisa de qué páginas no tienen texto', async ({ page }) => {
 test('borrar una memoria la quita de la lista y cierra el lector', async ({ page }) => {
   const nombre = await cargarEnLector(page, [[['Datos del estudiante.']]]);
   const enLista = page.getByRole('listitem').filter({ hasText: nombre });
-  await expect(page.getByText('Datos del estudiante.')).toBeVisible();
+  await expect(enLaPagina(page).getByText('Datos del estudiante.')).toBeVisible();
   await expect(enLista).toHaveCount(1);
 
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: `Borrar ${nombre}` }).click();
 
   await expect(enLista).toHaveCount(0);
-  await expect(page.getByText('Datos del estudiante.')).toHaveCount(0);
+  await expect(enLaPagina(page).getByText('Datos del estudiante.')).toHaveCount(0);
+});
+
+test('cada hilo aparece en el margen de su página, con su motivo', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+
+  await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
+  await expect(margen.getByText('Explicación')).toBeVisible();
+  await expect(margen.getByText('¿Qué quiere decir la página 2?')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(margen.getByText('¿Qué quiere decir la página 2?')).toBeVisible();
+  await expect(margen.getByText('¿Qué quiere decir la página 1?')).toHaveCount(0);
 });

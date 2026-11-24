@@ -1,0 +1,46 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach } from 'vitest';
+import { arrancar } from '../server/app.ts';
+import type { HiloCandidato } from '../server/hilos.ts';
+import type { EntradaHilos } from '../server/modelo.ts';
+
+// Starts the real server on a random port for each test, with the model double.
+export function servidorDePrueba() {
+  const s = {
+    base: '',
+    carpetaDatos: '',
+    // What the model double answers; each test sets its own.
+    proponerHilos: async (_: EntradaHilos): Promise<HiloCandidato[]> => [],
+    cargar(pdf: Uint8Array, nombre = 'memoria.pdf') {
+      return fetch(`${s.base}/api/memorias`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/pdf', 'X-Nombre-Archivo': encodeURIComponent(nombre) },
+        body: new Uint8Array(pdf),
+      });
+    },
+    async get(ruta: string) {
+      return (await fetch(`${s.base}${ruta}`)).json();
+    },
+  };
+  let cerrar = () => {};
+
+  beforeEach(async () => {
+    s.carpetaDatos = await mkdtemp(join(tmpdir(), 'pfg-audit-'));
+    s.proponerHilos = async () => [];
+    const modelo = { proponerHilos: (e: EntradaHilos) => s.proponerHilos(e) };
+    const servidor = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
+    await new Promise((r) => servidor.once('listening', r));
+    s.base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+    cerrar = () => servidor.close();
+  });
+
+  afterEach(async () => {
+    cerrar();
+    await rm(s.carpetaDatos, { recursive: true, force: true });
+  });
+
+  return s;
+}

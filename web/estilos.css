@@ -89,6 +89,64 @@ main {
   margin-bottom: 1rem;
 }
 
+/* The page in the centre, its hilos in the margin. */
+.cuerpo {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.margen {
+  flex: 0 0 20rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.nota {
+  color: var(--suave);
+  margin: 0;
+}
+
+.hilo {
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+
+.hilo p,
+.hilo blockquote {
+  margin: 0.5rem 0 0;
+}
+
+.motivo {
+  display: inline-block;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  background: var(--fondo);
+  color: var(--acento);
+}
+
+.pregunta {
+  font-weight: 600;
+}
+
+.porque {
+  color: var(--suave);
+  font-size: 0.9rem;
+}
+
+.hilo blockquote {
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--borde);
+  font-style: italic;
+  font-size: 0.9rem;
+}
+
 /* pdf.js text layer variables, normally set by its full viewer. */
 .pagina {
   --user-unit: 1;
@@ -96,8 +154,7 @@ main {
   --scale-round-x: 1px;
   --scale-round-y: 1px;
   position: relative;
-  width: fit-content;
-  margin: 0 auto;
+  flex: none;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
 }
 

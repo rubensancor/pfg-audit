@@ -1,3 +1,4 @@
 {
-  "carpetaDatos": "datos"
+  "carpetaDatos": "datos",
+  "modeloHilos": "gemini-3.8-flash-high"
 }
