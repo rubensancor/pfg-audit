@@ -250,3 +250,61 @@ main {
   border-left: 3px solid var(--aviso);
   background: var(--fondo-aviso);
 }
+
+.guion {
+  max-width: 45rem;
+  margin: 0 auto;
+}
+
+.guion nav {
+  justify-content: flex-start;
+}
+
+.guion h2 {
+  font-size: 1.2rem;
+}
+
+.guion ol {
+  list-style: none;
+  padding: 0;
+}
+
+/* Each entry stays whole on its printed page. */
+.guion ol > li {
+  margin-bottom: 1.25rem;
+  break-inside: avoid;
+}
+
+.guion h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.85rem;
+  color: var(--suave);
+}
+
+.guion blockquote {
+  margin: 0 0 0.5rem;
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--borde);
+  font-style: italic;
+}
+
+.guion .pregunta {
+  margin: 0;
+}
+
+@media print {
+  /* !important: rules like .lector nav would otherwise keep the controls shown. */
+  .no-imprimir {
+    display: none !important;
+  }
+
+  :root,
+  main {
+    background: none;
+    padding: 0;
+  }
+
+  .app {
+    display: block;
+  }
+}

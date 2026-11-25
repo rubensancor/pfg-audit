@@ -4,6 +4,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useRef, useState } from 'react';
 import { localizarCita, type Tramo, type ItemTexto } from '../server/hilos.ts';
+import { Guion } from './Guion.tsx';
 import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
 
 GlobalWorkerOptions.workerSrc = trabajador;
@@ -36,12 +37,13 @@ function resaltar({ items, divs }: TextoPintado, tramos: Tramo[]) {
   }
 }
 
-type Props = { id: string; paginasSinTexto: number[]; alCambiarEstado: () => void };
+type Props = { id: string; nombre: string; paginasSinTexto: number[]; alCambiarEstado: () => void };
 
-export function Lector({ id, paginasSinTexto, alCambiarEstado }: Props) {
+export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
   const [pagina, setPagina] = useState(1);
   const [error, setError] = useState(false);
+  const [verGuion, setVerGuion] = useState(false);
   const [pintado, setPintado] = useState<TextoPintado>();
   const { estado, reintentar, cambiar } = useHilos(id, alCambiarEstado);
   const lienzo = useRef<HTMLCanvasElement>(null);
@@ -113,29 +115,34 @@ export function Lector({ id, paginasSinTexto, alCambiarEstado }: Props) {
 
   return (
     <section className="lector">
-      <nav>
-        <button disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>
-          Anterior
-        </button>
-        <span>
-          Página {pagina} de {pdf.numPages}
-        </span>
-        <button disabled={pagina >= pdf.numPages} onClick={() => setPagina(pagina + 1)}>
-          Siguiente
-        </button>
-      </nav>
-      {paginasSinTexto.length > 0 && (
-        <p role="status" className="aviso">
-          Páginas sin texto: {paginasSinTexto.join(', ')}. Suelen ser figuras o tablas a página completa. La herramienta
-          no las ha leído, así que revísalas tú.
-        </p>
-      )}
-      <div className="cuerpo" ref={cuerpo}>
-        <div className="pagina">
-          <canvas ref={lienzo} />
-          <div ref={capaTexto} className="textLayer" />
+      {verGuion && <Guion id={id} nombre={nombre} volver={() => setVerGuion(false)} />}
+      {/* Hidden rather than unmounted, so the page stays drawn for when the docente comes back. */}
+      <div hidden={verGuion}>
+        <nav>
+          <button disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>
+            Anterior
+          </button>
+          <span>
+            Página {pagina} de {pdf.numPages}
+          </span>
+          <button disabled={pagina >= pdf.numPages} onClick={() => setPagina(pagina + 1)}>
+            Siguiente
+          </button>
+          <button onClick={() => setVerGuion(true)}>Ver el guion</button>
+        </nav>
+        {paginasSinTexto.length > 0 && (
+          <p role="status" className="aviso">
+            Páginas sin texto: {paginasSinTexto.join(', ')}. Suelen ser figuras o tablas a página completa. La
+            herramienta no las ha leído, así que revísalas tú.
+          </p>
+        )}
+        <div className="cuerpo" ref={cuerpo}>
+          <div className="pagina">
+            <canvas ref={lienzo} />
+            <div ref={capaTexto} className="textLayer" />
+          </div>
+          <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar} />
         </div>
-        <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar} />
       </div>
     </section>
   );

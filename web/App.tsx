@@ -50,7 +50,7 @@ export function App() {
 
   return (
     <div className="app">
-      <aside className="memorias" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
+      <aside className="memorias no-imprimir" onDragOver={(e) => e.preventDefault()} onDrop={soltar}>
         <h1>Memorias</h1>
         <label className="zona-carga">
           {cargando ? 'Cargando…' : 'Arrastra aquí el PDF de una memoria o pulsa para elegirlo'}
@@ -90,6 +90,7 @@ export function App() {
           <Lector
             key={memoriaAbierta.id}
             id={memoriaAbierta.id}
+            nombre={memoriaAbierta.nombre}
             paginasSinTexto={memoriaAbierta.paginasSinTexto}
             alCambiarEstado={() => void actualizarLista()}
           />

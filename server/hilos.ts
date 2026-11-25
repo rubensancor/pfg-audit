@@ -93,11 +93,39 @@ function normalizar(texto: string, unirGuiones: boolean): string {
     .join('');
 }
 
-function estaEn(cita: string, texto: string): boolean {
-  return [true, false].some((unir) => {
+// Where the quote starts in the original text, or -1 if it is not there (or empty).
+// The offset is the original's, so quotes matched under different normalizations still compare.
+function posicion(cita: string, texto: string): number {
+  for (const unir of [true, false]) {
     const buscada = normalizar(cita, unir);
-    return buscada !== '' && normalizar(texto, unir).includes(buscada);
-  });
+    const pagina = normalizarConOrigen(texto, unir);
+    const i = buscada ? pagina.map((ch) => ch.c).join('').indexOf(buscada) : -1;
+    if (i >= 0) return pagina[i].ini;
+  }
+  return -1;
+}
+
+function estaEn(cita: string, texto: string): boolean {
+  return posicion(cita, texto) >= 0;
+}
+
+export type EntradaGuion = Pick<Hilo, 'id' | 'pagina' | 'pregunta' | 'repreguntas'> & { cita?: string };
+
+// The elegidos in reading order: by page and, within a page, by where the quote is.
+// A hilo de página entera has no quote and goes first on its page.
+export function guion(hilos: Hilo[], paginas: Pagina[]): EntradaGuion[] {
+  const textoDe = new Map(paginas.map((p) => [p.numero, p.parrafos.join(' ')]));
+  return hilos
+    .filter((h) => h.estado === 'elegido')
+    .map((h) => ({ h, inicio: posicion(h.cita, textoDe.get(h.pagina) ?? '') }))
+    .sort((a, b) => a.h.pagina - b.h.pagina || a.inicio - b.inicio)
+    .map(({ h: { id, pagina, cita, pregunta, repreguntas } }) => ({
+      id,
+      pagina,
+      ...(cita && { cita }),
+      pregunta,
+      repreguntas,
+    }));
 }
 
 // A text item of a page as pdf.js gives it: the reader draws one element per item.

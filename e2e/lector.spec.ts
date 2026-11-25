@@ -106,3 +106,26 @@ test('el docente elige, descarta y edita un hilo, y la lista cuenta los elegidos
   await expect(descartados).toHaveCount(0);
   await expect(margen.getByRole('article')).toContainText('¿Qué significa esa frase?');
 });
+
+test('el guion muestra los hilos elegidos y se imprime sin los controles', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  await margen.getByRole('button', { name: 'Elegir' }).click();
+  await expect(margen).toContainText('En el guion');
+
+  await page.getByRole('button', { name: 'Ver el guion' }).click();
+  const guion = page.getByRole('region', { name: 'Guion' });
+  await expect(guion.getByRole('heading', { name: nombre })).toBeVisible();
+  await expect(guion.getByRole('listitem')).toHaveCount(1);
+  await expect(guion.getByRole('listitem')).toContainText('Página 1');
+  await expect(guion.getByRole('listitem')).toContainText('Texto de la primera página.');
+  await expect(guion.getByRole('listitem')).toContainText('¿Qué quiere decir la página 1?');
+
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Memorias' })).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
+
+  await page.getByRole('button', { name: 'Volver a la memoria' }).click();
+  await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
+});

@@ -3,7 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
-import { aceptarPropuestos, leerCambios, type Generacion } from './hilos.ts';
+import { aceptarPropuestos, guion, leerCambios, type Generacion } from './hilos.ts';
 import type { Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
@@ -70,6 +70,13 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     return c.json({ generacion: memoria.generacion, hilos: await almacen.hilos(memoria.id) });
+  });
+
+  // Derived from the hilos each time, so it never goes out of step with them.
+  app.get('/api/memorias/:id/guion', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    return c.json(guion(await almacen.hilos(memoria.id), memoria.paginas));
   });
 
   // Retries the initial generation without loading the memoria again.

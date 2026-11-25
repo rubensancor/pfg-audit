@@ -1,0 +1,51 @@
+import { useEffect, useState } from 'react';
+import type { EntradaGuion } from '../server/hilos.ts';
+
+// What the docente takes to the defensa: printed or saved as PDF from the browser.
+export function Guion({ id, nombre, volver }: { id: string; nombre: string; volver: () => void }) {
+  const [entradas, setEntradas] = useState<EntradaGuion[]>();
+  const [error, setError] = useState(false);
+
+  // Fetched each time it opens, so it has the docente's latest decisions.
+  useEffect(() => {
+    fetch(`/api/memorias/${id}/guion`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setEntradas, () => setError(true));
+  }, [id]);
+
+  return (
+    <section className="guion" aria-label="Guion">
+      <nav className="no-imprimir">
+        <button onClick={volver}>Volver a la memoria</button>
+        <button onClick={() => window.print()} disabled={!entradas?.length}>
+          Imprimir o guardar como PDF
+        </button>
+      </nav>
+      <h2>{nombre}</h2>
+      {error ? (
+        <p role="alert">No se ha podido obtener el guion.</p>
+      ) : !entradas ? (
+        <p>Preparando el guion…</p>
+      ) : entradas.length === 0 ? (
+        <p>Aún no has elegido ningún hilo. Los que elijas aparecerán aquí.</p>
+      ) : (
+        <ol>
+          {entradas.map((e) => (
+            <li key={e.id}>
+              <h3>Página {e.pagina}</h3>
+              {e.cita && <blockquote>{e.cita}</blockquote>}
+              <p className="pregunta">{e.pregunta}</p>
+              {e.repreguntas.length > 0 && (
+                <ul className="repreguntas" aria-label="Repreguntas">
+                  {e.repreguntas.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
