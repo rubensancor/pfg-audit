@@ -135,22 +135,24 @@ export function localizarCita(cita: string, items: ItemTexto[]): Tramo[] {
   return [];
 }
 
-// Keeps, in the model's priority order, at most 10 candidates whose quote is really on their page.
+// Keeps, in the model's priority order, at most 10 candidates whose quote is really in the memoria.
+// The model sometimes gives the page number printed in the footer, or the next page for a quote
+// at the end of one, so a hilo goes on the page nearest to the model's where its quote really is.
 export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[]): Hilo[] {
   const aceptados: Hilo[] = [];
   for (const c of candidatos) {
     if (aceptados.length === MAX_HILOS) break;
-    const pagina = paginas.find((p) => p.numero === c.pagina);
-    const valido =
-      pagina &&
-      Object.hasOwn(MOTIVOS, c.motivo) &&
-      [c.cita, c.porque, c.pregunta].every((t) => typeof t === 'string') &&
-      estaEn(c.cita, pagina.parrafos.join(' '));
-    if (!valido) continue;
-    const { pagina: numero, cita, motivo, porque, pregunta } = c;
+    const valido = Object.hasOwn(MOTIVOS, c.motivo) && [c.cita, c.porque, c.pregunta].every((t) => typeof t === 'string');
+    const pagina =
+      valido &&
+      [...paginas]
+        .sort((a, b) => Math.abs(a.numero - c.pagina) - Math.abs(b.numero - c.pagina))
+        .find((p) => estaEn(c.cita, p.parrafos.join(' ')));
+    if (!pagina) continue;
+    const { cita, motivo, porque, pregunta } = c;
     aceptados.push({
       id: crypto.randomUUID(),
-      pagina: numero,
+      pagina: pagina.numero,
       cita,
       motivo,
       porque,

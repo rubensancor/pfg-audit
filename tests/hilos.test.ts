@@ -60,7 +60,7 @@ test('cargar una memoria la devuelve al momento con los hilos generándose, y lu
   expect((await s.get(`/api/memorias/${cargada.id}`)).generacion).toEqual({ estado: 'lista' });
 });
 
-test('solo se aceptan los hilos cuya cita aparece en su página, normalizando espacios, guiones y ligaduras', async () => {
+test('solo se aceptan los hilos cuya cita aparece en la memoria, normalizando espacios, guiones y ligaduras', async () => {
   const pdf = await crearPdf([
     [['Los resultados con el algo-', 'ritmo propuesto mejoran la fiabilidad del machine-', 'learning.']],
     [['Conclusiones del trabajo.']],
@@ -71,8 +71,6 @@ test('solo se aceptan los hilos cuya cita aparece en su página, normalizando es
     candidato(1, 'mejoran la ﬁabilidad'), // "fi" typographic ligature
     candidato(1, 'del machine-learning'), // a real compound word split at the end of a line
     candidato(1, 'Usamos redes neuronales profundas'), // invented
-    candidato(2, 'mejoran la fiabilidad'), // real quote, wrong page
-    candidato(9, 'Conclusiones del trabajo'), // page that does not exist
     { ...candidato(2, 'Conclusiones del trabajo'), motivo: 'autoria' as Motivo }, // not one of the six motivos
     { ...candidato(2, 'Conclusiones del trabajo'), motivo: 'constructor' as Motivo }, // nor an object built-in
   ];
@@ -85,6 +83,44 @@ test('solo se aceptan los hilos cuya cita aparece en su página, normalizando es
     'Los   resultados\ncon',
     'mejoran la ﬁabilidad',
     'del machine-learning',
+  ]);
+});
+
+test('un hilo con el número del pie de página va a la página del PDF donde está su cita, la más cercana si se repite', async () => {
+  const pdf = await crearPdf([
+    [['Portada']],
+    [['Índice']],
+    [['Usamos una caché en memoria.', '1']],
+    [['La caché reduce la latencia.', '2']],
+    [['Anexo.', '3']],
+    [['La caché reduce la latencia.', '4']],
+  ]);
+  s.proponerHilos = async () => [
+    candidato(1, 'Usamos una caché en memoria.'), // printed 1, PDF 3
+    candidato(2, 'La caché reduce la latencia.', 'resultado'), // printed 2, PDF 4; also on PDF 6
+  ];
+
+  const { id } = await (await s.cargar(pdf)).json();
+  const { hilos } = await hilosCuandoTermine(id);
+
+  expect(hilos.map((h: { pagina: number; cita: string }) => [h.pagina, h.cita])).toEqual([
+    [3, 'Usamos una caché en memoria.'],
+    [4, 'La caché reduce la latencia.'],
+  ]);
+});
+
+test('un hilo cuya cita cierra una página y que el modelo pone en la siguiente va a la página de su cita', async () => {
+  const pdf = await crearPdf([
+    [['Introducción.', 'El esquema se actualiza solo en cada arranque.', '35']],
+    [['Diseño de la API.', '36']],
+  ]);
+  s.proponerHilos = async () => [candidato(2, 'El esquema se actualiza solo en cada arranque.')];
+
+  const { id } = await (await s.cargar(pdf)).json();
+  const { hilos } = await hilosCuandoTermine(id);
+
+  expect(hilos.map((h: { pagina: number; cita: string }) => [h.pagina, h.cita])).toEqual([
+    [1, 'El esquema se actualiza solo en cada arranque.'],
   ]);
 });
 
