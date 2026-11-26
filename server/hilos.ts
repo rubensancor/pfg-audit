@@ -1,5 +1,6 @@
 // Domain rules for hilos. No Node imports: the reader shares this module.
 import type { Pagina } from './extraccion.ts';
+import type { CausaFallo } from './modelo.ts';
 
 export const MOTIVOS = {
   decision: 'Decisión',
@@ -98,7 +99,11 @@ export function ambitoPedido(datos: unknown, paginas: Pagina[]): Pagina | string
   return typeof donde === 'string' ? donde : { numero: donde.pagina.numero, parrafos: [donde.texto] };
 }
 
-export type Generacion = { estado: 'generando' } | { estado: 'lista' } | { estado: 'fallida'; error: string };
+// causa: only when a call to the model failed, not when the generation was cut short.
+export type Generacion =
+  | { estado: 'generando' }
+  | { estado: 'lista' }
+  | { estado: 'fallida'; error: string; causa?: CausaFallo };
 
 export const MAX_HILOS = 10;
 

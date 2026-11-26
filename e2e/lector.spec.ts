@@ -36,7 +36,17 @@ test('una memoria sin texto se rechaza y el lector explica por qué', async ({ p
 test('el lector avisa de qué páginas no tienen texto', async ({ page }) => {
   await cargarEnLector(page, [[['Introducción.']], [], [['Resultados.']], []]);
 
-  await expect(page.getByRole('status')).toContainText('Páginas sin texto: 2, 4');
+  await expect(page.getByRole('status').filter({ hasText: 'Páginas sin texto' })).toContainText('Páginas sin texto: 2, 4');
+});
+
+test('el lector dice si Antigravity está listo y deja volver a comprobarlo', async ({ page }) => {
+  await page.goto('/');
+  const estado = page.getByRole('status').filter({ hasText: 'Antigravity' });
+  await expect(estado).toContainText('Antigravity está listo.');
+
+  await estado.getByRole('button', { name: 'Volver a comprobar' }).click();
+
+  await expect(estado).toContainText('Antigravity está listo.');
 });
 
 test('borrar una memoria la quita de la lista y cierra el lector', async ({ page }) => {

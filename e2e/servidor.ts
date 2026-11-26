@@ -7,6 +7,7 @@ const { carpetaDatos } = await leerConfig('e2e/config.json');
 
 // One hilo per page with text, quoting its first paragraph.
 const modelo: Modelo = {
+  disponibilidad: async () => ({ estado: 'listo' }),
   async proponerHilos({ paginas, ambito }) {
     // Asked about a part of the memoria: one hilo quoting the start of that part.
     if (ambito) {

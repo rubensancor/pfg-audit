@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import type { Pagina } from './extraccion.ts';
 import { MAX_HILOS, MOTIVOS, type Hilo, type HiloCandidato } from './hilos.ts';
 
@@ -23,14 +23,30 @@ export type EntradaChat = {
 };
 export type RespuestaChat = { respuesta: string; conversacion: string };
 
+// 'error': agy is there but its check failed for a reason other than the session (e.g. no network).
+export type Disponibilidad = { estado: 'listo' | 'no-instalado' | 'sin-sesion' | 'error'; detalle?: string };
+
 // The only interface the tests replace with a double.
 export type Modelo = {
   proponerHilos(entrada: EntradaHilos): Promise<HiloCandidato[]>;
   conversar(entrada: EntradaChat): Promise<RespuestaChat>;
+  disponibilidad(): Promise<Disponibilidad>;
 };
 
 export function crearModeloAgy(opciones: { modeloHilos: string; modeloChat: string }): Modelo {
   return {
+    // `agy models` needs the session but spends no quota (verified with agy 1.5.18).
+    disponibilidad() {
+      return new Promise((resolver) =>
+        execFile('agy', ['models'], { timeout: 60_000 }, (e, _salida, errores) => {
+          if (!e) return resolver({ estado: 'listo' });
+          if ((e as NodeJS.ErrnoException).code === 'ENOENT') return resolver({ estado: 'no-instalado' });
+          const detalle = errores.trim() || e.message;
+          resolver(causaDelFallo(detalle) === 'sesion' ? { estado: 'sin-sesion' } : { estado: 'error', detalle });
+        }),
+      );
+    },
+
     async proponerHilos({ paginas, carpeta, ambito }) {
       const resultado = await ejecutarAgy({
         carpeta,
@@ -55,6 +71,33 @@ export function crearModeloAgy(opciones: { modeloHilos: string; modeloChat: stri
       return { respuesta: resultado.response as string, conversacion: resultado.conversation_id as string };
     },
   };
+}
+
+// Why a call to the model failed, so the docente knows whether to retry (red, sesion) or wait (cuota).
+export type CausaFallo = 'cuota' | 'red' | 'sesion' | 'otro';
+
+const MENSAJES: Record<Exclude<CausaFallo, 'otro'>, string> = {
+  cuota: 'Se ha agotado la cuota de Antigravity: espera a que se renueve y reinténtalo.',
+  red: 'Antigravity no ha podido conectarse: comprueba la conexión a internet y reinténtalo.',
+  sesion: 'La sesión de Antigravity no está iniciada o ha caducado: ejecuta agy para iniciarla y reinténtalo.',
+};
+
+export class FalloModelo extends Error {
+  causa: CausaFallo;
+  constructor(causa: CausaFallo, detalle: string) {
+    super(causa === 'otro' ? `Antigravity ha fallado: ${detalle}` : MENSAJES[causa]);
+    this.causa = causa;
+  }
+}
+
+// From what agy prints on failure: its error text and the gRPC status in its AGY_ERROR line.
+// shortcut: matched on agy 1.5.18 wording (quota not seen live); update when agy changes its messages.
+export function causaDelFallo(texto: string): CausaFallo {
+  if (/authenticat|sign in|log in|UNAUTHENTICATED/i.test(texto)) return 'sesion';
+  if (/quota|RESOURCE_EXHAUSTED|rate.?limit|\b429\b/i.test(texto)) return 'cuota';
+  if (/UNAVAILABLE|DEADLINE_EXCEEDED|network|ECONN|ENOTFOUND|EAI_AGAIN|dial tcp|no such host|timed out/i.test(texto))
+    return 'red';
+  return 'otro';
 }
 
 // The model only sees text, each page marked with its PDF page number (the one the reader shows).
@@ -204,6 +247,7 @@ async function ejecutarAgy(opciones: {
     .find((e) => e.event === 'result')?.result;
   if (resultado?.status === 'SUCCESS' && (opciones.esquema ? resultado.structured_output : resultado.response))
     return resultado;
-  const causa = resultado?.error || errores.trim() || (codigo === null ? 'tardó demasiado y se detuvo' : `salió con código ${codigo}`);
-  throw new Error(`Antigravity ha fallado: ${causa}`);
+  const detalle = resultado?.error || errores.trim() || (codigo === null ? 'tardó demasiado y se detuvo' : `salió con código ${codigo}`);
+  // Not all of stderr: an unrelated line saying "log in" or "network" would mislead.
+  throw new FalloModelo(causaDelFallo(`${detalle}\n${errores.match(/^AGY_ERROR:.*$/m)?.[0] ?? ''}`), detalle);
 }

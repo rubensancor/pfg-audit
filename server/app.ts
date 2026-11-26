@@ -5,9 +5,14 @@ import { crearAlmacen, type Memoria } from './almacen.ts';
 import { avisoDeHilos, leerMensaje, partes, pedidoDeHilos, type Mensaje } from './chat.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
 import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion, type Hilo } from './hilos.ts';
-import type { Modelo } from './modelo.ts';
+import { FalloModelo, type Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
+
+// What the reader gets when a call to the model fails.
+function fallo(e: unknown) {
+  return { error: e instanceof Error ? e.message : String(e), causa: e instanceof FalloModelo ? e.causa : ('otro' as const) };
+}
 
 function crearApp({ carpetaDatos, modelo }: Opciones) {
   const almacen = crearAlmacen(carpetaDatos);
@@ -36,9 +41,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       });
       await almacen.guardarGeneracion(id, { estado: 'lista' });
     } catch (e) {
-      const error = e instanceof Error ? e.message : String(e);
       // Fails too if the memoria was deleted meanwhile; nothing left to record then.
-      await almacen.guardarGeneracion(id, { estado: 'fallida', error }).catch(() => {});
+      await almacen.guardarGeneracion(id, { estado: 'fallida', ...fallo(e) }).catch(() => {});
     } finally {
       enCurso.delete(id);
     }
@@ -55,6 +59,9 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const memoria = await almacen.obtener(id);
     return memoria && conGeneracionReal(memoria);
   }
+
+  // Checked again on each request: the docente may have signed in meanwhile.
+  app.get('/api/antigravity', async (c) => c.json(await modelo.disponibilidad()));
 
   app.post('/api/memorias', async (c) => {
     const pdf = new Uint8Array(await c.req.arrayBuffer());
@@ -124,7 +131,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     try {
       return c.json(await proponerSobre(memoria, [donde]), 201);
     } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+      return c.json(fallo(e), 502);
     }
   });
 
@@ -210,7 +217,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       // The new hilos go back too, so the reader puts them in the margin; the chat keeps only the notice.
       return c.json({ ...contestacion, ...(hilos && { hilos }) }, 201);
     } catch (e) {
-      return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+      return c.json(fallo(e), 502);
     } finally {
       conversando.delete(memoria.id);
     }
