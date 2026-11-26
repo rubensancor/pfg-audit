@@ -19,6 +19,9 @@ test('cargar un PDF muestra su primera página en el lector', async ({ page }) =
 
 // The rendered pages themselves (their pdf.js text layer), not the hilos in the margin.
 const enLaPagina = (page: Page) => page.locator('.pagina');
+// A page's group in the list of the memoria's hilos.
+const grupo = (page: Page, numero: number) =>
+  page.getByRole('complementary', { name: 'Hilos de la memoria' }).getByRole('region', { name: `Página ${numero}`, exact: true });
 const campoPagina = (page: Page) => page.getByRole('textbox', { name: 'Página', exact: true });
 
 async function irALaPagina(page: Page, numero: number) {
@@ -146,22 +149,83 @@ test('el interruptor fija el tema y se recuerda al recargar', async ({ page }) =
   expect(await fondo()).toBe(oscuro);
 });
 
-test('cada hilo aparece en el margen de su página, con su motivo', async ({ page }) => {
+test('cada hilo aparece en el grupo de su página, con su motivo, y «estás aquí» sigue a la página', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
 
-  await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
-  await expect(margen.getByRole('article').getByText('Explicación')).toBeVisible();
-  await expect(margen.getByText('¿Qué quiere decir la página 2?')).toHaveCount(0);
+  await expect(grupo(page, 1).getByRole('article')).toHaveText([/¿Qué quiere decir la página 1\?/]);
+  await expect(grupo(page, 1).getByRole('article').getByText('Explicación')).toBeVisible();
+  await expect(grupo(page, 2).getByRole('article')).toHaveText([/¿Qué quiere decir la página 2\?/]);
+  await expect(grupo(page, 1)).toContainText('estás aquí');
+  await expect(margen.getByText('estás aquí')).toHaveCount(1);
+
+  await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
+  await expect(grupo(page, 2)).toContainText('estás aquí');
+  await expect(grupo(page, 2)).toBeInViewport();
+  await expect(margen.getByText('estás aquí')).toHaveCount(1);
+});
+
+test('mover la lista de hilos a mano la deja quieta hasta el siguiente scroll de la página', async ({ page }) => {
+  const paginas = Array.from({ length: 10 }, (_, i) => [[`Texto de la página ${i + 1}.`]]);
+  await cargarEnLector(page, paginas);
+  const lista = page.locator('.margen .lista');
+  await expect(grupo(page, 10).getByRole('article')).toHaveCount(1);
+
+  await irALaPagina(page, 5);
+  await expect(grupo(page, 5).getByRole('heading')).toBeInViewport();
+  const antes = await lista.evaluate((el) => el.scrollTop);
+  await lista.hover();
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => lista.evaluate((el) => el.scrollTop)).toBeLessThan(antes);
+  const movida = await lista.evaluate((el) => el.scrollTop);
+
+  // A selection changes the page without scrolling it.
+  await enLaPagina(page).getByText('Texto de la página 6.').evaluate((el) => {
+    const rango = document.createRange();
+    rango.selectNodeContents(el);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(rango);
+  });
+  await expect(grupo(page, 6)).toContainText('estás aquí');
+  await page.waitForTimeout(300);
+  expect(await lista.evaluate((el) => el.scrollTop)).toBe(movida);
+
+  await page.evaluate(() => document.getSelection()!.removeAllRanges());
+  await irALaPagina(page, 8);
+  await expect(grupo(page, 8)).toContainText('estás aquí');
+  await expect(grupo(page, 8).getByRole('heading')).toBeInViewport();
+});
+
+test('pulsar un hilo lleva a su cita en la página', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']], [['Tres.']]]);
+  await expect(grupo(page, 2).getByRole('article')).toHaveCount(1);
+
+  await grupo(page, 2).getByText('¿Qué quiere decir la página 2?').click();
+
+  await expect(campoPagina(page)).toHaveValue('2');
+  await expect(enLaPagina(page).nth(1).locator('.highlight')).toBeInViewport();
+});
+
+test('«Pedir hilos ▾» pide hilos sobre la página y sobre un párrafo', async ({ page }) => {
+  // Different texts: the server leaves out a proposal whose cita another hilo already has.
+  await cargarEnLector(page, [[['Uno, el primero.']], [['Dos, el segundo.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
+  await expect(margen.getByRole('article')).toHaveCount(2);
+
+  await margen.getByRole('button', { name: 'Pedir hilos', exact: true }).click();
+  await margen.getByLabel('Párrafo').selectOption({ index: 0 });
+  await margen.getByRole('button', { name: 'Pedir hilos sobre el párrafo' }).click();
+  await expect(grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué dice «Uno, el pr»?' })).toBeVisible();
 
   await irALaPagina(page, 2);
-  await expect(margen.getByText('¿Qué quiere decir la página 2?')).toBeVisible();
-  await expect(margen.getByText('¿Qué quiere decir la página 1?')).toHaveCount(0);
+  await margen.getByRole('button', { name: 'Pedir hilos', exact: true }).click();
+  await margen.getByRole('button', { name: 'Pedir hilos sobre la página' }).click();
+  await expect(grupo(page, 2).getByRole('article').filter({ hasText: '¿Qué dice «Dos, el se»?' })).toBeVisible();
 });
 
 test('la cita de un hilo se resalta en su página, aunque cruce un guion de fin de línea', async ({ page }) => {
   await cargarEnLector(page, [[['Los resultados con el algo-', 'ritmo propuesto mejoran.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
 
   const resaltado = enLaPagina(page).locator('.highlight');
@@ -172,7 +236,7 @@ test('la cita de un hilo se resalta en su página, aunque cruce un guion de fin 
 // The class, not the colour: the colour is the stylesheet's, the motivo is what the docente reads.
 test('el resaltado de una cita lleva el motivo de su hilo y distingue el hilo elegido', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   const resaltado = enLaPagina(page).locator('.highlight');
   await expect(resaltado).toHaveClass(/\bm-explicacion\b/);
   await expect(resaltado).not.toHaveClass(/\belegido\b/);
@@ -184,9 +248,9 @@ test('el resaltado de una cita lleva el motivo de su hilo y distingue el hilo el
 
 test('la leyenda cuenta los hilos de cada motivo y pulsarla no filtra nada', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   const leyenda = margen.getByRole('list', { name: 'Motivos' });
-  await expect(margen.getByRole('article')).toHaveCount(1);
+  await expect(margen.getByRole('article')).toHaveCount(2);
   await expect(leyenda.getByRole('listitem')).toHaveText([
     'Decisión 0',
     'Afirmación sin respaldo 0',
@@ -197,12 +261,12 @@ test('la leyenda cuenta los hilos de cada motivo y pulsarla no filtra nada', asy
   ]);
 
   await leyenda.getByText('Decisión').click();
-  await expect(margen.getByRole('article')).toHaveCount(1);
+  await expect(margen.getByRole('article')).toHaveCount(2);
 });
 
 test('el docente elige, descarta y edita un hilo, y la lista cuenta los elegidos', async ({ page }) => {
   const nombre = await cargarEnLector(page, [[['Texto de la primera página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   const enLista = page.getByRole('listitem').filter({ hasText: nombre });
   const hilo = margen.getByRole('article');
   await expect(hilo).toContainText('Propuesto');
@@ -234,9 +298,9 @@ test('el docente elige, descarta y edita un hilo, y la lista cuenta los elegidos
 
 test('el guion muestra los hilos elegidos y se imprime sin los controles', async ({ page }) => {
   const nombre = await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
-  await margen.getByRole('button', { name: 'Elegir' }).click();
-  await expect(margen).toContainText('En el guion');
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
+  await grupo(page, 1).getByRole('button', { name: 'Elegir' }).click();
+  await expect(grupo(page, 1)).toContainText('En el guion');
 
   await page.getByRole('button', { name: 'Ver el guion' }).click();
   const guion = page.getByRole('region', { name: 'Guion' });
@@ -259,7 +323,7 @@ test('el guion muestra los hilos elegidos y se imprime sin los controles', async
 
 test('seleccionar texto permite crear un hilo propio con la selección como cita', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   await expect(margen.getByRole('article')).toHaveCount(1);
 
   await enLaPagina(page).getByText('Elegimos PostgreSQL frente a MongoDB.').evaluate((el) => {
@@ -284,7 +348,7 @@ test('seleccionar texto permite crear un hilo propio con la selección como cita
 
 test('seleccionar texto permite pedir hilos sobre la selección', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   await expect(margen.getByRole('article')).toHaveCount(1);
 
   await enLaPagina(page).getByText('Elegimos PostgreSQL frente a MongoDB.').evaluate((el) => {
@@ -319,19 +383,19 @@ test('pulsar una página citada en el chat lleva a esa página', async ({ page }
 test('desde el chat se piden hilos y se crea un hilo propio, y aparecen en el margen de su página', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
-  await expect(margen.getByRole('article')).toHaveCount(1); // the initial generation has ended
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
+  await expect(margen.getByRole('article')).toHaveCount(2); // the initial generation has ended
 
   await chat.getByLabel('Mensaje').fill('Dame hilos sobre esta página');
   await chat.getByRole('button', { name: 'Enviar' }).click();
   await expect(chat.getByText('He propuesto 1 hilo nuevo sobre')).toBeVisible();
-  await expect(margen.getByRole('article').filter({ hasText: '¿Qué dice «Texto de l»?' })).toContainText('Propuesto');
+  await expect(grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué dice «Texto de l»?' })).toContainText('Propuesto');
 
   await chat.getByRole('button', { name: 'Crear hilo con esta respuesta' }).click();
   await chat.getByLabel('Pregunta').fill('¿Qué falta aquí?');
   await chat.getByRole('button', { name: 'Crear hilo', exact: true }).click();
 
-  const propio = margen.getByRole('article').filter({ hasText: '¿Qué falta aquí?' });
+  const propio = grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué falta aquí?' });
   await expect(propio).toContainText('Propio');
   await expect(propio).toContainText('He propuesto 1 hilo nuevo sobre p. 1.');
 });
@@ -348,8 +412,9 @@ test('escribir un número en el campo de página lleva a esa página, sin pintar
 
   await expect(enLaPagina(page).getByText('Texto de la página 31.')).toBeInViewport();
   await expect(campoPagina(page)).toHaveValue('31');
-  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   // Only the first pages get hilos (MAX_HILOS); the margin's paragraphs show it is on page 31.
+  await margen.getByRole('button', { name: 'Pedir hilos', exact: true }).click();
   await expect(margen.getByLabel('Párrafo')).toContainText('Texto de la página 31.');
   expect(await page.locator('.pagina canvas').count()).toBeLessThan(10);
 });

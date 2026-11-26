@@ -467,6 +467,90 @@ main {
   margin: 0;
 }
 
+.margen .cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.margen .cab h2 {
+  flex: 1 0 100%;
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+/* The list scrolls on its own, under the header, so it can follow the page being read. */
+.margen .lista {
+  flex: 1;
+  min-height: 8rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.margen .lista > section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.grupo {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 6px 0 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--suave);
+  border-bottom: 1px solid var(--borde);
+}
+
+.grupo-actual .grupo {
+  color: var(--acento);
+  border-color: var(--acento);
+}
+
+.grupo span {
+  font-weight: 400;
+}
+
+.hilo[tabindex] {
+  cursor: pointer;
+}
+
+.hilo.lejos {
+  opacity: 0.55;
+}
+
+.hilo.lejos:hover,
+.hilo.lejos:focus-within {
+  opacity: 1;
+}
+
+/* «Pedir hilos ▾»: under its button where anchoring works, at the right of the window elsewhere. */
+.pop.menu {
+  left: auto;
+  right: 16px;
+  top: calc(var(--barra) + 3rem);
+  width: 18rem;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pop.menu:popover-open {
+  display: flex;
+}
+
+@supports (position-area: bottom) {
+  .pop.menu {
+    inset: auto;
+    position-area: bottom span-left;
+    margin-top: 4px;
+  }
+}
+
 .hilo {
   background: var(--panel);
   border: 1px solid var(--borde);

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { MOTIVOS, type CambiosHilo, type Generacion, type Hilo, type Motivo } from '../server/hilos.ts';
 
 export type Estado = { generacion: Generacion; hilos: Hilo[] };
@@ -246,37 +246,47 @@ function PedirHilos({ pagina, parrafos, seleccion, pedir }: { pagina: number; pa
     setPidiendo(false);
   }
 
+  // The page and the paragraph in a menu (a native popover); the selection, only while there is one, outside it.
   return (
-    <div className="acciones">
+    <>
       {seleccion && (
         <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'seleccion', cita: seleccion })}>
           Pedir hilos sobre la selección
         </button>
       )}
-      <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'pagina' })}>
-        Pedir hilos sobre la página
+      <button popoverTarget="pedir-hilos" disabled={pidiendo}>
+        Pedir hilos <span aria-hidden="true">▾</span>
       </button>
-      {parrafos.length > 0 && (
-        <>
-          <select aria-label="Párrafo" value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
-            {parrafos.map((p, i) => (
-              <option key={i} value={i}>
-                {p.slice(0, 60)}
-              </option>
-            ))}
-          </select>
-          <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'parrafo', cita: parrafos[parrafo] })}>
-            Pedir hilos sobre el párrafo
-          </button>
-        </>
-      )}
+      <div id="pedir-hilos" className="pop menu" popover="auto">
+        <button popoverTarget="pedir-hilos" popoverTargetAction="hide" onClick={() => void enviar({ ambito: 'pagina' })}>
+          Pedir hilos sobre la página
+        </button>
+        {parrafos.length > 0 && (
+          <>
+            <select aria-label="Párrafo" value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
+              {parrafos.map((p, i) => (
+                <option key={i} value={i}>
+                  {p.slice(0, 60)}
+                </option>
+              ))}
+            </select>
+            <button
+              popoverTarget="pedir-hilos"
+              popoverTargetAction="hide"
+              onClick={() => void enviar({ ambito: 'parrafo', cita: parrafos[parrafo] })}
+            >
+              Pedir hilos sobre el párrafo
+            </button>
+          </>
+        )}
+      </div>
       {pidiendo && <p role="status" className="nota">Pidiendo hilos…</p>}
       {aviso && <p role="alert">{aviso}</p>}
-    </div>
+    </>
   );
 }
 
-function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
+function TarjetaHilo({ hilo, cambiar, ir, deOtraPagina }: { hilo: Hilo; cambiar: Cambiar; ir: () => void; deOtraPagina?: boolean }) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string>();
   const decidir = (estado: Hilo['estado']) =>
@@ -286,7 +296,15 @@ function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
     );
 
   return (
-    <article className={`hilo hilo-${hilo.origen} hilo-${hilo.estado}`} aria-label={`Hilo: ${hilo.pregunta}`}>
+    // Clicking the card (not one of its controls) or Enter on it takes the reader to its cita.
+    <article
+      className={`hilo hilo-${hilo.origen} hilo-${hilo.estado}${deOtraPagina ? ' lejos' : ''}`}
+      aria-label={`Hilo: ${hilo.pregunta}`}
+      aria-description="Pulsa Intro para ir a su cita en la página"
+      tabIndex={0}
+      onClick={(e) => !(e.target as Element).closest('button, input, textarea, select, label') && ir()}
+      onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && ir()}
+    >
       <span className={`motivo m-${hilo.motivo}`}>
         <i className="punto" />
         {MOTIVOS[hilo.motivo]}
@@ -323,7 +341,8 @@ function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
   );
 }
 
-// The hilos of the page being read, beside it; the discarded ones of the whole memoria, apart.
+// Every hilo of the memoria, grouped by page; the list follows the page being read until the
+// docente moves it by hand, and again from their next scroll of the pages.
 export function Margen({
   estado,
   pagina,
@@ -331,6 +350,7 @@ export function Margen({
   cambiar,
   crear,
   pedir,
+  irACita,
   parrafos,
   seleccion,
 }: {
@@ -340,17 +360,55 @@ export function Margen({
   cambiar: Cambiar;
   crear: Crear;
   pedir: Pedir;
+  irACita: (hilo: Hilo) => void;
   parrafos: string[];
   seleccion: string;
 }) {
+  const lista = useRef<HTMLDivElement>(null);
+  const siguiendo = useRef(true);
+  const esperado = useRef<number>(undefined); // where the list was moved to by following
+
+  const seguir = () => {
+    const el = lista.current;
+    const grupo = el?.querySelector<HTMLElement>('.grupo-actual');
+    if (!el || !grupo || !siguiendo.current) return;
+    el.scrollTop += grupo.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    esperado.current = el.scrollTop; // read back: the browser clamps it at the end of the list
+  };
+  // On the count, not every change: choosing a hilo of another page mustn't move the list away from it.
+  useLayoutEffect(seguir, [pagina, estado?.hilos.length]);
+
+  useEffect(() => {
+    const alMover = (e: Event) => {
+      const el = lista.current;
+      if (!el) return;
+      if (e.target === el) {
+        if (esperado.current === undefined || Math.abs(el.scrollTop - esperado.current) > 1) siguiendo.current = false;
+        esperado.current = undefined;
+      } else if (!(e.target instanceof Element) || e.target.querySelector('.paginas')) {
+        // A scroll of the pages (main or the window), not of the chat's messages.
+        siguiendo.current = true;
+        seguir();
+      }
+    };
+    document.addEventListener('scroll', alMover, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', alMover, { capture: true });
+  }, []);
+
   if (!estado) return <aside className="margen" />;
   const { generacion } = estado;
-  const deLaPagina = hilosDeLaPagina(estado, pagina);
   const descartados = estado.hilos.filter((h) => h.estado === 'descartado');
   const vivos = estado.hilos.filter((h) => h.estado !== 'descartado');
+  // The pages with hilos, and the current one even without, so «estás aquí» always has its place.
+  const paginasConHilos = [...new Set([...vivos.map((h) => h.pagina), pagina])].sort((a, b) => a - b);
 
   return (
-    <aside className="margen" aria-label="Hilos de esta página">
+    <aside className="margen" aria-label="Hilos de la memoria">
+      <div className="cab">
+        <h2>Hilos de la memoria</h2>
+        <NuevoHilo key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
+        <PedirHilos key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
+      </div>
       {/* Only a key to the colours: it doesn't filter. */}
       <ul className="leyenda" aria-label="Motivos">
         {Object.entries(MOTIVOS).map(([clave, nombre]) => (
@@ -367,22 +425,33 @@ export function Margen({
           <button onClick={() => void reintentar()}>Reintentar</button>
         </div>
       )}
-      <NuevoHilo key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
-      <PedirHilos key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
-      {deLaPagina.map((h) => (
-        <TarjetaHilo key={h.id} hilo={h} cambiar={cambiar} />
-      ))}
-      {descartados.length > 0 && (
-        <details className="descartados">
-          <summary>Descartados ({descartados.length})</summary>
-          {descartados.map((h) => (
-            <section key={h.id}>
-              <h3>Página {h.pagina}</h3>
-              <TarjetaHilo hilo={h} cambiar={cambiar} />
-            </section>
-          ))}
-        </details>
-      )}
+      <div className="lista" ref={lista}>
+        {paginasConHilos.map((n) => (
+          <section key={n} aria-label={`Página ${n}`} className={n === pagina ? 'grupo-actual' : undefined}>
+            {/* shortcut: no section title yet; add it from the PDF's outline once the índice (#26) reads it. */}
+            <h3 className="grupo">
+              Página {n}
+              {n === pagina && <span>estás aquí</span>}
+            </h3>
+            {vivos
+              .filter((h) => h.pagina === n)
+              .map((h) => (
+                <TarjetaHilo key={h.id} hilo={h} cambiar={cambiar} ir={() => irACita(h)} deOtraPagina={n !== pagina} />
+              ))}
+          </section>
+        ))}
+        {descartados.length > 0 && (
+          <details className="descartados">
+            <summary>Descartados ({descartados.length})</summary>
+            {descartados.map((h) => (
+              <section key={h.id}>
+                <h3>Página {h.pagina}</h3>
+                <TarjetaHilo hilo={h} cambiar={cambiar} ir={() => irACita(h)} />
+              </section>
+            ))}
+          </details>
+        )}
+      </div>
     </aside>
   );
 }

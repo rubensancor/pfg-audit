@@ -3,7 +3,7 @@ import trabajador from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { localizarCita, type Tramo, type ItemTexto } from '../server/hilos.ts';
+import { localizarCita, type Hilo, type Tramo, type ItemTexto } from '../server/hilos.ts';
 import { Chat } from './Chat.tsx';
 import { Guion } from './Guion.tsx';
 import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
@@ -198,10 +198,11 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   // The current page follows the scroll.
   useEffect(() => {
     const calcular = () => {
-      // The page holds still while text is selected on it or the docente writes in its margin.
+      // The page holds still while text is selected on it or the docente writes in its margin
+      // (the margin's forms are for the current page and would start over).
       const sel = document.getSelection();
       if (sel && !sel.isCollapsed && paginaDe(paginas.current!, sel.anchorNode)) return;
-      if (document.activeElement?.closest('.margen')) return;
+      if (document.activeElement?.closest('.margen :is(form, select)')) return;
       const arriba = nav.current?.getBoundingClientRect().bottom ?? 0;
       let actual = 0;
       let mejor = 0;
@@ -226,6 +227,22 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const irA = (numero: number) => {
     setPagina(numero);
     mostrar(numero);
+  };
+
+  // The cita is highlighted only once its page is drawn near the view, so wait for it a moment.
+  // shortcut: a cita that can't be located leaves the reader at the top of its page, silently; say so if docentes get lost.
+  const buscando = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(buscando.current), []);
+  const irACita = (hilo: Hilo) => {
+    clearTimeout(buscando.current); // a hilo clicked before must not pull the view back
+    irA(hilo.pagina);
+    let intentos = 30;
+    const buscar = () => {
+      const marca = paginas.current?.children[hilo.pagina - 1]?.querySelector(`.h-${CSS.escape(hilo.id)}`);
+      if (marca) marca.scrollIntoView({ block: 'center' });
+      else if (--intentos > 0) buscando.current = setTimeout(buscar, 100);
+    };
+    buscar();
   };
 
   // Changing the size keeps the docente on the page they were reading.
@@ -301,7 +318,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                       escala={escala}
                       marcas={hilosDeLaPagina(estado, i + 1).map((h) => ({
                         cita: h.cita,
-                        clase: `m-${h.motivo}${h.estado === 'elegido' ? ' elegido' : ''}`,
+                        clase: `m-${h.motivo} h-${h.id}${h.estado === 'elegido' ? ' elegido' : ''}`,
                       }))}
                     />
                   ))}
@@ -309,6 +326,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar}
                 crear={crear}
                 pedir={pedir}
+                irACita={irACita}
                 parrafos={parrafos[pagina - 1] ?? []}
                 seleccion={seleccion}
               />
