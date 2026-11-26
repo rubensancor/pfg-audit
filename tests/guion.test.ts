@@ -45,9 +45,9 @@ test('el guion tiene solo los hilos elegidos, en orden de página y, dentro de c
 
   expect(res.status).toBe(200);
   expect((await res.json()).map(({ id: _, ...e }: { id: string }) => e)).toEqual([
-    { pagina: 1, cita: 'Elegimos PostgreSQL', pregunta: '¿Por qué PostgreSQL?', repreguntas: ['¿Y MongoDB?'] },
-    { pagina: 1, cita: 'por la integridad referencial', pregunta: 'A2', repreguntas: [] },
-    { pagina: 2, cita: 'responde en 20 ms', pregunta: 'B', repreguntas: [] },
+    { pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', pregunta: '¿Por qué PostgreSQL?', repreguntas: ['¿Y MongoDB?'] },
+    { pagina: 1, cita: 'por la integridad referencial', motivo: 'decision', pregunta: 'A2', repreguntas: [] },
+    { pagina: 2, cita: 'responde en 20 ms', motivo: 'decision', pregunta: 'B', repreguntas: [] },
   ]);
 });
 
@@ -67,7 +67,7 @@ test('un hilo de página entera va en el guion sin cita, antes que los de su pá
   const paginas = [{ numero: 1, parrafos: ['Figura 3. Arquitectura del sistema.'] }];
 
   expect(guion([hilo(1, 'Arquitectura', '¿Qué hace?'), hilo(1, '', '¿Qué muestra la figura?')], paginas)).toEqual([
-    { id: '¿Qué muestra la figura?', pagina: 1, pregunta: '¿Qué muestra la figura?', repreguntas: [] },
-    { id: '¿Qué hace?', pagina: 1, cita: 'Arquitectura', pregunta: '¿Qué hace?', repreguntas: [] },
+    { id: '¿Qué muestra la figura?', pagina: 1, motivo: 'decision', pregunta: '¿Qué muestra la figura?', repreguntas: [] },
+    { id: '¿Qué hace?', pagina: 1, cita: 'Arquitectura', motivo: 'decision', pregunta: '¿Qué hace?', repreguntas: [] },
   ]);
 });

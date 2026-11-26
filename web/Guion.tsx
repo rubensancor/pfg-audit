@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { EntradaGuion } from '../server/hilos.ts';
+import { MOTIVOS, type EntradaGuion } from '../server/hilos.ts';
 
 // What the docente takes to the defensa: printed or saved as PDF from the browser.
 export function Guion({ id, nombre, volver }: { id: string; nombre: string; volver: () => void }) {
@@ -32,7 +32,9 @@ export function Guion({ id, nombre, volver }: { id: string; nombre: string; volv
         <ol>
           {entradas.map((e) => (
             <li key={e.id}>
-              <h3>Página {e.pagina}</h3>
+              <h3>
+                Página {e.pagina} · {MOTIVOS[e.motivo]}
+              </h3>
               {e.cita && <blockquote>{e.cita}</blockquote>}
               <p className="pregunta">{e.pregunta}</p>
               {e.repreguntas.length > 0 && (

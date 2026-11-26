@@ -23,20 +23,23 @@ type TextoPintado = { items: ItemTexto[]; divs: HTMLElement[] };
 // A page's size at 100 %.
 type Tamano = { ancho: number; alto: number };
 
+// A cita to highlight and the classes that say its hilo's motivo and whether it is elegido.
+type Marca = { cita: string; clase: string };
+
 // Highlights the tramos as pdf.js's own viewer does, splitting each item's element so the
 // highlight sits on the same coordinates pdf.js uses for the text.
-function resaltar({ items, divs }: TextoPintado, tramos: Tramo[]) {
+function resaltar({ items, divs }: TextoPintado, tramos: (Tramo & { clase: string })[]) {
   divs.forEach((div, i) => (div.textContent = items[i].str));
   for (const item of new Set(tramos.map((t) => t.item))) {
     const deEste = tramos.filter((t) => t.item === item);
     const { str } = items[item];
     const partes: (string | HTMLElement)[] = [];
     let cursor = 0;
-    for (const { desde, hasta } of deEste.sort((a, b) => a.desde - b.desde)) {
+    for (const { desde, hasta, clase } of deEste.sort((a, b) => a.desde - b.desde)) {
       if (hasta <= cursor) continue; // overlapping citas
       partes.push(str.slice(cursor, Math.max(cursor, desde)));
       const marca = document.createElement('span');
-      marca.className = 'highlight appended';
+      marca.className = `highlight appended ${clase}`;
       marca.textContent = str.slice(Math.max(cursor, desde), hasta);
       partes.push(marca);
       cursor = hasta;
@@ -46,10 +49,10 @@ function resaltar({ items, divs }: TextoPintado, tramos: Tramo[]) {
   }
 }
 
-type PropsPagina = { pdf: PDFDocumentProxy; numero: number; tamano: Tamano; escala: number; citas: string[] };
+type PropsPagina = { pdf: PDFDocumentProxy; numero: number; tamano: Tamano; escala: number; marcas: Marca[] };
 
 // One page of the continuous scroll. It is drawn only near the view; elsewhere it just keeps its size.
-function Pagina({ pdf, numero, tamano, escala, citas }: PropsPagina) {
+function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
   const caja = useRef<HTMLDivElement>(null);
   const lienzo = useRef<HTMLCanvasElement>(null);
   const capaTexto = useRef<HTMLDivElement>(null);
@@ -103,13 +106,13 @@ function Pagina({ pdf, numero, tamano, escala, citas }: PropsPagina) {
     };
   }, [pdf, numero, escala, cerca]);
 
-  // Keyed on the citas, not on every poll, so re-highlighting doesn't clear the docente's selection.
-  const claveCitas = JSON.stringify(citas);
+  // Keyed on the marcas, not on every poll, so re-highlighting doesn't clear the docente's selection.
+  const claveMarcas = JSON.stringify(marcas);
   useEffect(() => {
     // shortcut: pdf.js caps the text elements on huge pages and then nothing is highlighted; map items to divs if real memorias hit it.
     if (!pintado || pintado.divs.length < pintado.items.length) return;
-    resaltar(pintado, citas.flatMap((c) => localizarCita(c, pintado.items)));
-  }, [pintado, claveCitas]);
+    resaltar(pintado, marcas.flatMap(({ cita, clase }) => localizarCita(cita, pintado.items).map((t) => ({ ...t, clase }))));
+  }, [pintado, claveMarcas]);
 
   const estilo = { width: tamano.ancho * escala, height: tamano.alto * escala, '--scale-factor': escala } as CSSProperties;
   return (
@@ -292,7 +295,10 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                       numero={i + 1}
                       tamano={tamano}
                       escala={escala}
-                      citas={hilosDeLaPagina(estado, i + 1).map((h) => h.cita)}
+                      marcas={hilosDeLaPagina(estado, i + 1).map((h) => ({
+                        cita: h.cita,
+                        clase: `m-${h.motivo}${h.estado === 'elegido' ? ' elegido' : ''}`,
+                      }))}
                     />
                   ))}
               </div>

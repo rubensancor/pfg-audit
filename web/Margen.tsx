@@ -287,7 +287,10 @@ function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
 
   return (
     <article className={`hilo hilo-${hilo.origen} hilo-${hilo.estado}`} aria-label={`Hilo: ${hilo.pregunta}`}>
-      <span className={`motivo motivo-${hilo.motivo}`}>{MOTIVOS[hilo.motivo]}</span>{' '}
+      <span className={`motivo m-${hilo.motivo}`}>
+        <i className="punto" />
+        {MOTIVOS[hilo.motivo]}
+      </span>{' '}
       <span className="origen">{ORIGENES[hilo.origen]}</span>
       {hilo.estado === 'elegido' && <span className="elegido">En el guion</span>}
       {editando ? (
@@ -344,9 +347,19 @@ export function Margen({
   const { generacion } = estado;
   const deLaPagina = hilosDeLaPagina(estado, pagina);
   const descartados = estado.hilos.filter((h) => h.estado === 'descartado');
+  const vivos = estado.hilos.filter((h) => h.estado !== 'descartado');
 
   return (
     <aside className="margen" aria-label="Hilos de esta página">
+      {/* Only a key to the colours: it doesn't filter. */}
+      <ul className="leyenda" aria-label="Motivos">
+        {Object.entries(MOTIVOS).map(([clave, nombre]) => (
+          <li key={clave} className={`m-${clave}`}>
+            <i className="punto" />
+            {nombre} <small>{vivos.filter((h) => h.motivo === clave).length}</small>
+          </li>
+        ))}
+      </ul>
       {generacion.estado === 'generando' && <p className="nota">Generando hilos… Puedes ir leyendo.</p>}
       {generacion.estado === 'fallida' && (
         <div role="alert" className="nota">

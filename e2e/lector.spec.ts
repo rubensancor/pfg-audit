@@ -74,7 +74,7 @@ test('cada hilo aparece en el margen de su página, con su motivo', async ({ pag
   const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
 
   await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
-  await expect(margen.getByText('Explicación')).toBeVisible();
+  await expect(margen.getByRole('article').getByText('Explicación')).toBeVisible();
   await expect(margen.getByText('¿Qué quiere decir la página 2?')).toHaveCount(0);
 
   await irALaPagina(page, 2);
@@ -90,6 +90,37 @@ test('la cita de un hilo se resalta en su página, aunque cruce un guion de fin 
   const resaltado = enLaPagina(page).locator('.highlight');
   await expect(resaltado).toHaveText(['Los resultados con el algo-', 'ritmo propuesto mejoran.']);
   await expect(resaltado.first()).toBeVisible();
+});
+
+// The class, not the colour: the colour is the stylesheet's, the motivo is what the docente reads.
+test('el resaltado de una cita lleva el motivo de su hilo y distingue el hilo elegido', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const resaltado = enLaPagina(page).locator('.highlight');
+  await expect(resaltado).toHaveClass(/\bm-explicacion\b/);
+  await expect(resaltado).not.toHaveClass(/\belegido\b/);
+
+  await margen.getByRole('button', { name: 'Elegir' }).click();
+  await expect(resaltado).toHaveClass(/\bm-explicacion\b/);
+  await expect(resaltado).toHaveClass(/\belegido\b/);
+});
+
+test('la leyenda cuenta los hilos de cada motivo y pulsarla no filtra nada', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  const leyenda = margen.getByRole('list', { name: 'Motivos' });
+  await expect(margen.getByRole('article')).toHaveCount(1);
+  await expect(leyenda.getByRole('listitem')).toHaveText([
+    'Decisión 0',
+    'Afirmación sin respaldo 0',
+    'Contradicción 0',
+    'Resultado 0',
+    'Explicación 2',
+    'Límite 0',
+  ]);
+
+  await leyenda.getByText('Decisión').click();
+  await expect(margen.getByRole('article')).toHaveCount(1);
 });
 
 test('el docente elige, descarta y edita un hilo, y la lista cuenta los elegidos', async ({ page }) => {
@@ -135,12 +166,14 @@ test('el guion muestra los hilos elegidos y se imprime sin los controles', async
   await expect(guion.getByRole('heading', { name: nombre })).toBeVisible();
   await expect(guion.getByRole('listitem')).toHaveCount(1);
   await expect(guion.getByRole('listitem')).toContainText('Página 1');
+  await expect(guion.getByRole('listitem')).toContainText('Explicación');
   await expect(guion.getByRole('listitem')).toContainText('Texto de la primera página.');
   await expect(guion.getByRole('listitem')).toContainText('¿Qué quiere decir la página 1?');
 
   await page.emulateMedia({ media: 'print' });
   await expect(page.getByRole('button')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Memorias' })).toBeHidden();
+  await expect(guion.getByRole('listitem')).toContainText('Explicación');
   await page.emulateMedia({ media: 'screen' });
 
   await page.getByRole('button', { name: 'Volver a la memoria' }).click();
@@ -161,7 +194,7 @@ test('seleccionar texto permite crear un hilo propio con la selección como cita
     document.getSelection()!.addRange(rango);
   });
   await margen.getByRole('button', { name: 'Crear hilo sobre la selección' }).click();
-  await margen.getByLabel('Motivo').selectOption('decision');
+  await margen.getByRole('combobox', { name: /Motivo/ }).selectOption('decision');
   await margen.getByLabel('Pregunta').fill('¿Por qué PostgreSQL?');
   await margen.getByRole('button', { name: 'Crear hilo' }).click();
 

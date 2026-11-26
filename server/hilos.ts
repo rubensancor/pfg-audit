@@ -165,7 +165,7 @@ function estaEn(cita: string, texto: string): boolean {
   return posicion(cita, texto) >= 0;
 }
 
-export type EntradaGuion = Pick<Hilo, 'id' | 'pagina' | 'pregunta' | 'repreguntas'> & { cita?: string };
+export type EntradaGuion = Pick<Hilo, 'id' | 'pagina' | 'motivo' | 'pregunta' | 'repreguntas'> & { cita?: string };
 
 // The elegidos in reading order: by page and, within a page, by where the quote is.
 // A hilo de página entera has no quote and goes first on its page.
@@ -175,10 +175,11 @@ export function guion(hilos: Hilo[], paginas: Pagina[]): EntradaGuion[] {
     .filter((h) => h.estado === 'elegido')
     .map((h) => ({ h, inicio: posicion(h.cita, textoDe.get(h.pagina) ?? '') }))
     .sort((a, b) => a.h.pagina - b.h.pagina || a.inicio - b.inicio)
-    .map(({ h: { id, pagina, cita, pregunta, repreguntas } }) => ({
+    .map(({ h: { id, pagina, cita, motivo, pregunta, repreguntas } }) => ({
       id,
       pagina,
       ...(cita && { cita }),
+      motivo,
       pregunta,
       repreguntas,
     }));

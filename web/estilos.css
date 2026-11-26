@@ -218,12 +218,65 @@ main {
   color: var(--acento);
 }
 
+/* The docente's palette for the motivos; it is the same in both themes. */
+.m-decision { --m: #0047ab; }
+.m-afirmacion-sin-respaldo { --m: #ff6a00; }
+.m-contradiccion { --m: #00a36c; }
+.m-resultado { --m: #6a0dad; }
+.m-explicacion { --m: #ffbf00; }
+.m-limite { --m: #e0218a; }
+
+/* pdf.js paints .highlight with this variable; a soft tint keeps the text readable. */
+.textLayer .highlight[class*=' m-'] {
+  --highlight-bg-color: color-mix(in srgb, var(--m) 20%, transparent);
+}
+
+/* Amber is light: it needs more tint to show on white. */
+.textLayer .highlight.m-explicacion {
+  --highlight-bg-color: color-mix(in srgb, var(--m) 35%, transparent);
+}
+
+/* An elegido's cita is underlined too, so it doesn't rely on the tint alone. */
+.textLayer .highlight.elegido {
+  box-shadow: inset 0 -2.5px var(--m);
+}
+
+.punto {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--m);
+}
+
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--suave);
+}
+
+.leyenda li {
+  display: flex;
+  align-items: center;
+}
+
+.leyenda small {
+  margin-left: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
 .pregunta {
   font: 500 15px/1.35 var(--serif);
 }
 
 .origen,
-.elegido {
+.hilo .elegido {
   font-size: 0.75rem;
   color: var(--suave);
 }
@@ -241,7 +294,7 @@ main {
   box-shadow: inset 0 0 0 2px var(--acento);
 }
 
-.elegido {
+.hilo .elegido {
   margin-left: 0.5rem;
   font-weight: 600;
   color: var(--acento);
