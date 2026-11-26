@@ -62,11 +62,88 @@ test('borrar una memoria la quita de la lista y cierra el lector', async ({ page
   await expect(enLaPagina(page).getByText('Datos del estudiante.')).toBeVisible();
   await expect(enLista).toHaveCount(1);
 
+  await page.getByRole('button', { name: 'Todas las memorias' }).click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: `Borrar ${nombre}` }).click();
 
   await expect(enLista).toHaveCount(0);
   await expect(enLaPagina(page).getByText('Datos del estudiante.')).toHaveCount(0);
+});
+
+test('cerrar una pestaña no borra la memoria y se reabre desde «＋»', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Datos del estudiante.']]]);
+  await expect(enLaPagina(page).getByText('Datos del estudiante.')).toBeVisible();
+
+  await page.getByRole('button', { name: `Cerrar ${nombre}` }).click();
+  await expect(enLaPagina(page)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Todas las memorias' }).click();
+  await page.getByRole('dialog', { name: 'Todas las memorias' }).getByRole('button', { name: nombre }).filter({ hasNotText: 'Borrar' }).click();
+  await expect(enLaPagina(page).getByText('Datos del estudiante.')).toBeVisible();
+});
+
+test('las pestañas abiertas reaparecen al recargar', async ({ page }) => {
+  const primera = await cargarEnLector(page, [[['Uno.']]]);
+  await expect(enLaPagina(page).getByText('Uno.')).toBeVisible();
+  const buffer = Buffer.from(await crearPdf([[['Dos.']]]));
+  const segunda = `memoria-${Date.now()}-b.pdf`;
+  await page.locator('input[type=file]').setInputFiles({ name: segunda, mimeType: 'application/pdf', buffer });
+  await expect(enLaPagina(page).getByText('Dos.')).toBeVisible();
+
+  await page.reload();
+
+  const pestanas = page.getByRole('list', { name: 'Memorias abiertas' });
+  await expect(pestanas.getByRole('listitem').filter({ hasText: primera })).toBeVisible();
+  await expect(pestanas.getByRole('listitem').filter({ hasText: segunda })).toBeVisible();
+  await expect(enLaPagina(page).getByText('Dos.')).toBeVisible();
+});
+
+test('sin memoria abierta se ven todas las memorias y la zona para soltar', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Uno.']]]);
+  await page.getByRole('button', { name: `Cerrar ${nombre}` }).click();
+
+  await expect(page.getByRole('heading', { name: 'Memorias', level: 2 })).toBeVisible();
+  await expect(page.getByText('Suelta aquí el PDF de una memoria')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: nombre })).toContainText('0 hilos elegidos');
+});
+
+test('soltar un PDF en cualquier parte de la ventana lo carga', async ({ page }) => {
+  await page.goto('/');
+  const bytes = [...(await crearPdf([[['Soltado.']]]))];
+  const datos = await page.evaluateHandle((b) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(b)], `soltada-${Date.now()}.pdf`, { type: 'application/pdf' }));
+    return dt;
+  }, bytes);
+
+  await page.getByRole('status').filter({ hasText: 'Antigravity' }).dispatchEvent('drop', { dataTransfer: datos });
+
+  await expect(enLaPagina(page).getByText('Soltado.')).toBeVisible();
+});
+
+test('si Antigravity no está listo, se ve el aviso con el motivo', async ({ page }) => {
+  await page.route('**/api/antigravity', (r) => r.fulfill({ json: { estado: 'sin-sesion' } }));
+  await page.goto('/');
+
+  const estado = page.getByRole('status').filter({ hasText: 'Antigravity' });
+  await expect(estado).toContainText('no tiene la sesión iniciada');
+  await expect(estado).toHaveClass(/\baviso\b/);
+  await expect(estado.getByRole('button', { name: 'Volver a comprobar' })).toBeVisible();
+});
+
+test('el interruptor fija el tema y se recuerda al recargar', async ({ page }) => {
+  await page.goto('/');
+  const fondo = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
+  const claro = await fondo();
+
+  await page.getByRole('button', { name: 'Tema oscuro' }).click();
+  await expect(page.getByRole('button', { name: 'Tema oscuro' })).toHaveAttribute('aria-pressed', 'true');
+  const oscuro = await fondo();
+  expect(oscuro).not.toBe(claro);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Tema oscuro' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await fondo()).toBe(oscuro);
 });
 
 test('cada hilo aparece en el margen de su página, con su motivo', async ({ page }) => {

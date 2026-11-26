@@ -11,6 +11,8 @@
   --peligro: #a33333;
   --aviso: #b07714;
   --fondo-aviso: #fbf3e2;
+  --suelo-barra: #dfe2e7;
+  --barra: 44px;
   --sans: 'IBM Plex Sans', system-ui, sans-serif;
   --serif: 'IBM Plex Serif', Georgia, serif;
   font: 14px/1.45 var(--sans);
@@ -18,9 +20,9 @@
   background: var(--fondo);
 }
 
-/* screen only: printed guiones keep dark text on white paper. */
+/* screen only: printed guiones keep dark text on white paper. The switch (data-tema) wins over the system. */
 @media screen and (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-tema='claro']) {
     --fondo: #15181c;
     --panel: #1e2227;
     --texto: #e6e8eb;
@@ -32,6 +34,29 @@
     --peligro: #f08a8a;
     --aviso: #e0b057;
     --fondo-aviso: #3a2f1a;
+    --suelo-barra: #111418;
+  }
+}
+
+@media screen {
+  :root[data-tema='oscuro'] {
+    color-scheme: dark;
+    --fondo: #15181c;
+    --panel: #1e2227;
+    --texto: #e6e8eb;
+    --suave: #9aa3ad;
+    --acento: #7fb0ef;
+    --sobre-ok: #0d1520;
+    --ok: #6fcf97;
+    --borde: #343a42;
+    --peligro: #f08a8a;
+    --aviso: #e0b057;
+    --fondo-aviso: #3a2f1a;
+    --suelo-barra: #111418;
+  }
+
+  :root[data-tema='claro'] {
+    color-scheme: light;
   }
 }
 
@@ -67,67 +92,313 @@ body {
 }
 
 .app {
-  display: grid;
-  grid-template-columns: 18rem 1fr;
+  display: flex;
+  flex-direction: column;
   /* main scrolls on its own, so the sticky controls beside the pages stay in view. */
   height: 100vh;
 }
 
-.memorias {
-  overflow-y: auto;
-  background: var(--panel);
-  border-right: 1px solid var(--borde);
-  padding: 1rem;
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.memorias h1 {
-  font-size: 1.1rem;
-  margin: 0 0 1rem;
+/* The workbench's top bar: logo, open memorias as tabs, ＋, Antigravity and the theme. */
+.barra {
+  flex: none;
+  height: var(--barra);
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 12px;
+  background: var(--suelo-barra);
+  border-bottom: 1px solid var(--borde);
+}
+
+.logo {
+  align-self: center;
+  display: flex;
+  margin: 0 14px 0 4px;
+  color: var(--texto);
+}
+
+.pestanas {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow-x: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pestana {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 6px 0 4px;
+  border-radius: 8px 8px 0 0;
+  font-size: 13px;
+}
+
+.pestana[aria-current='true'] {
+  background: var(--panel);
+  font-weight: 500;
+}
+
+.pestana button,
+.mas,
+.antigravity button {
+  border: 0;
+  background: none;
+  color: var(--suave);
+}
+
+.pestana button:first-child {
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pestana[aria-current='true'] button:first-child,
+.pestana .cerrar:hover {
+  color: var(--texto);
+}
+
+.pestana .n {
+  font-size: 11.5px;
+  background: var(--fondo);
+  border-radius: 999px;
+  padding: 0 6px;
+  color: var(--suave);
+}
+
+.pestana[aria-current='true'] .n {
+  color: var(--ok);
+}
+
+.mas {
+  height: 36px;
+  padding: 0 12px;
+  font-size: 18px;
+}
+
+.antigravity {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0 auto;
+  font-size: 12.5px;
+  color: var(--suave);
+}
+
+.antigravity i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+/* Not ready: below the bar, as a visible warning with the reason. */
+.antigravity.aviso {
+  max-width: none;
+  margin: 0;
+  font-size: 14px;
+  color: var(--texto);
+}
+
+.antigravity.aviso i {
+  background: var(--aviso);
+}
+
+.tema {
+  align-self: center;
+  display: flex;
+  margin-left: 10px;
+  padding: 2px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.tema button {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--suave);
+  font-size: 13px;
+}
+
+.tema button[aria-pressed='true'] {
+  background: var(--texto);
+  color: var(--panel);
+}
+
+.mensaje {
+  margin: 0;
+  padding: 0.5rem 1rem;
+}
+
+/* Every memoria, under ＋ (a native popover: Esc and clicking outside close it). */
+.pop {
+  inset: auto;
+  top: var(--barra);
+  left: 12px;
+  width: 22rem;
+  margin: 0;
+  padding: 8px;
+  color: var(--texto);
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.3);
+}
+
+.pop h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--suave);
+  margin: 4px 8px 6px;
+}
+
+.todas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.todas li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+}
+
+.todas li:hover {
+  background: var(--fondo);
+}
+
+.todas li button:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+  padding: 7px 8px;
+  border: 0;
+  background: none;
+}
+
+.todas small {
+  display: block;
+  color: var(--suave);
+  font-size: 12px;
+}
+
+.todas .abierta {
+  font-size: 11.5px;
+  color: var(--acento);
+}
+
+.todas .borrar {
+  border: 0;
+  background: none;
+  color: var(--suave);
+  font-size: 0.85rem;
+  /* Shown on hover or focus; opacity, not display, so it stays reachable. */
+  opacity: 0;
+}
+
+.todas li:hover .borrar,
+.todas .borrar:focus-visible {
+  opacity: 1;
+}
+
+.todas .borrar:hover {
+  color: var(--peligro);
+}
+
+.cargar {
+  display: block;
+  margin-top: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--borde);
+  color: var(--acento);
+  cursor: pointer;
+}
+
+/* No memoria open: every memoria, large, with the place to drop the PDF. */
+.vacio {
+  max-width: 760px;
+  margin: 56px auto 0;
+}
+
+.vacio h2 {
+  font: 500 26px var(--serif);
+  margin: 0 0 6px;
+}
+
+.vacio > p {
+  color: var(--suave);
+  margin: 0 0 22px;
+}
+
+.vacio .todas {
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+}
+
+.vacio .todas li + li {
+  border-top: 1px solid var(--borde);
+}
+
+.vacio .todas li button:first-child {
+  padding: 12px 16px;
 }
 
 .zona-carga {
   display: block;
-  padding: 1.25rem 1rem;
+  margin-bottom: 26px;
+  padding: 34px;
   border: 2px dashed var(--borde);
-  border-radius: 8px;
+  border-radius: 12px;
+  background: var(--panel);
   color: var(--suave);
   text-align: center;
   cursor: pointer;
 }
 
-.zona-carga:hover,
-.zona-carga:focus-within {
+.zona-carga b {
+  display: block;
+  color: var(--texto);
+  font-size: 16px;
+  margin-bottom: 4px;
+}
+
+.zona-carga:hover {
   border-color: var(--acento);
   color: var(--acento);
 }
 
-.memorias ul {
-  list-style: none;
-  padding: 0;
-}
-
-.memorias li button {
-  width: 100%;
-  text-align: left;
-  padding: 0.5rem;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  cursor: pointer;
-}
-
-.memorias li button:hover,
-.memorias li button[aria-current='true'] {
-  background: var(--fondo);
-}
-
-.memorias small,
 main > p {
   color: var(--suave);
 }
 
 main {
+  flex: 1;
+  min-height: 0;
   padding: 1rem;
   overflow: auto;
 }
@@ -184,7 +455,7 @@ main {
   flex: 0 0 20rem;
   position: sticky;
   top: 3rem;
-  max-height: calc(100vh - 4rem);
+  max-height: calc(100vh - 4rem - var(--barra));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -362,7 +633,7 @@ main {
   flex: 0 0 22rem;
   position: sticky;
   top: 0;
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100vh - 2rem - var(--barra));
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -461,28 +732,6 @@ main {
 
 .pagina canvas {
   display: block;
-}
-
-.memorias li {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.memorias li button:first-child {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.memorias li button.borrar {
-  width: auto;
-  color: var(--suave);
-  font-size: 0.85rem;
-}
-
-.memorias li button.borrar:hover {
-  color: var(--peligro);
 }
 
 .aviso {
