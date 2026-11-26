@@ -351,19 +351,26 @@ test('el guion muestra los hilos elegidos y se imprime sin los controles', async
   await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
 });
 
+// Selects some text on the pages, once the generated hilos' highlights have split the text layer.
+async function seleccionar(page: Page, texto: string) {
+  await expect(enLaPagina(page).locator('.highlight').first()).toBeAttached();
+  await enLaPagina(page).getByText(texto).first().evaluate((el, texto) => {
+    const nodo = el.firstChild!;
+    const desde = nodo.textContent!.indexOf(texto);
+    const rango = document.createRange();
+    rango.setStart(nodo, desde);
+    rango.setEnd(nodo, desde + texto.length);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(rango);
+  }, texto);
+}
+
 test('seleccionar texto permite crear un hilo propio con la selección como cita', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
   const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   await expect(margen.getByRole('article')).toHaveCount(1);
 
-  await enLaPagina(page).getByText('Elegimos PostgreSQL frente a MongoDB.').evaluate((el) => {
-    const texto = el.firstChild!;
-    const rango = document.createRange();
-    rango.setStart(texto, 9); // "PostgreSQL"
-    rango.setEnd(texto, 19);
-    document.getSelection()!.removeAllRanges();
-    document.getSelection()!.addRange(rango);
-  });
+  await seleccionar(page, 'PostgreSQL');
   await margen.getByRole('button', { name: 'Crear hilo sobre la selección' }).click();
   await margen.getByRole('combobox', { name: /Motivo/ }).selectOption('decision');
   await margen.getByLabel('Pregunta').fill('¿Por qué PostgreSQL?');
@@ -381,14 +388,7 @@ test('seleccionar texto permite pedir hilos sobre la selección', async ({ page 
   const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
   await expect(margen.getByRole('article')).toHaveCount(1);
 
-  await enLaPagina(page).getByText('Elegimos PostgreSQL frente a MongoDB.').evaluate((el) => {
-    const texto = el.firstChild!;
-    const rango = document.createRange();
-    rango.setStart(texto, 9); // "PostgreSQL"
-    rango.setEnd(texto, 19);
-    document.getSelection()!.removeAllRanges();
-    document.getSelection()!.addRange(rango);
-  });
+  await seleccionar(page, 'PostgreSQL');
   await margen.getByRole('button', { name: 'Pedir hilos sobre la selección' }).click();
 
   const nuevo = margen.getByRole('article').filter({ hasText: '¿Qué dice «PostgreSQL»?' });
