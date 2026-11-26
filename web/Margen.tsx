@@ -82,6 +82,14 @@ export function useHilos(id: string, alCambiarEstado: () => void) {
 
 const ORIGENES = { propuesto: 'Propuesto', propio: 'Propio' } as const;
 
+// «Todos» leaves the descartados out: they are only seen on their own filter.
+const FILTROS = {
+  todos: { nombre: 'Todos', cumple: (h: Hilo) => h.estado !== 'descartado' },
+  pendiente: { nombre: 'Pendientes', cumple: (h: Hilo) => h.estado === 'pendiente' },
+  elegido: { nombre: 'En el guion', cumple: (h: Hilo) => h.estado === 'elegido' },
+  descartado: { nombre: 'Descartados', cumple: (h: Hilo) => h.estado === 'descartado' },
+} as const;
+
 // The docente's form for the pregunta and the repreguntas.
 function Edicion({ hilo, cambiar, cerrar }: { hilo: Hilo; cambiar: Cambiar; cerrar: () => void }) {
   const [pregunta, setPregunta] = useState(hilo.pregunta);
@@ -367,6 +375,7 @@ export function Margen({
   const lista = useRef<HTMLDivElement>(null);
   const siguiendo = useRef(true);
   const esperado = useRef<number>(undefined); // where the list was moved to by following
+  const [filtro, setFiltro] = useState<keyof typeof FILTROS>('todos');
 
   const seguir = () => {
     const el = lista.current;
@@ -376,7 +385,7 @@ export function Margen({
     esperado.current = el.scrollTop; // read back: the browser clamps it at the end of the list
   };
   // On the count, not every change: choosing a hilo of another page mustn't move the list away from it.
-  useLayoutEffect(seguir, [pagina, estado?.hilos.length]);
+  useLayoutEffect(seguir, [pagina, estado?.hilos.length, filtro]);
 
   useEffect(() => {
     const alMover = (e: Event) => {
@@ -397,10 +406,10 @@ export function Margen({
 
   if (!estado) return <aside className="margen" />;
   const { generacion } = estado;
-  const descartados = estado.hilos.filter((h) => h.estado === 'descartado');
-  const vivos = estado.hilos.filter((h) => h.estado !== 'descartado');
+  const vivos = estado.hilos.filter(FILTROS.todos.cumple);
+  const visibles = estado.hilos.filter(FILTROS[filtro].cumple);
   // The pages with hilos, and the current one even without, so «estás aquí» always has its place.
-  const paginasConHilos = [...new Set([...vivos.map((h) => h.pagina), pagina])].sort((a, b) => a - b);
+  const paginasConHilos = [...new Set([...visibles.map((h) => h.pagina), pagina])].sort((a, b) => a - b);
 
   return (
     <aside className="margen" aria-label="Hilos de la memoria">
@@ -408,6 +417,13 @@ export function Margen({
         <h2>Hilos de la memoria</h2>
         <NuevoHilo key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
         <PedirHilos key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
+      </div>
+      <div className="filtros" role="group" aria-label="Filtrar por estado">
+        {Object.entries(FILTROS).map(([clave, { nombre, cumple }]) => (
+          <button key={clave} aria-pressed={filtro === clave} onClick={() => setFiltro(clave as keyof typeof FILTROS)}>
+            {nombre} <small>{estado.hilos.filter(cumple).length}</small>
+          </button>
+        ))}
       </div>
       {/* Only a key to the colours: it doesn't filter. */}
       <ul className="leyenda" aria-label="Motivos">
@@ -433,24 +449,13 @@ export function Margen({
               Página {n}
               {n === pagina && <span>estás aquí</span>}
             </h3>
-            {vivos
+            {visibles
               .filter((h) => h.pagina === n)
               .map((h) => (
                 <TarjetaHilo key={h.id} hilo={h} cambiar={cambiar} ir={() => irACita(h)} deOtraPagina={n !== pagina} />
               ))}
           </section>
         ))}
-        {descartados.length > 0 && (
-          <details className="descartados">
-            <summary>Descartados ({descartados.length})</summary>
-            {descartados.map((h) => (
-              <section key={h.id}>
-                <h3>Página {h.pagina}</h3>
-                <TarjetaHilo hilo={h} cambiar={cambiar} ir={() => irACita(h)} />
-              </section>
-            ))}
-          </details>
-        )}
       </div>
     </aside>
   );

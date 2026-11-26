@@ -22,6 +22,9 @@ const enLaPagina = (page: Page) => page.locator('.pagina');
 // A page's group in the list of the memoria's hilos.
 const grupo = (page: Page, numero: number) =>
   page.getByRole('complementary', { name: 'Hilos de la memoria' }).getByRole('region', { name: `Página ${numero}`, exact: true });
+// A filter of the hilos by estado, whose name ends in its count.
+const filtro = (page: Page, nombre: string) =>
+  page.getByRole('group', { name: 'Filtrar por estado' }).getByRole('button', { name: new RegExp(`^${nombre} \\d+$`) });
 const campoPagina = (page: Page) => page.getByRole('textbox', { name: 'Página', exact: true });
 
 async function irALaPagina(page: Page, numero: number) {
@@ -286,14 +289,40 @@ test('el docente elige, descarta y edita un hilo, y la lista cuenta los elegidos
 
   await hilo.getByRole('button', { name: 'Descartar' }).click();
   await expect(enLista).toContainText('0 hilos elegidos');
-  const descartados = margen.locator('details');
-  await expect(descartados.getByRole('article')).toBeHidden();
-  await descartados.getByText('Descartados (1)').click();
-  await expect(descartados.getByText('¿Qué significa esa frase?')).toBeVisible();
+  await expect(hilo).toHaveCount(0);
+  await filtro(page, 'Descartados').click();
+  await expect(hilo).toContainText('¿Qué significa esa frase?');
 
-  await descartados.getByRole('button', { name: 'Dejar pendiente' }).click();
-  await expect(descartados).toHaveCount(0);
-  await expect(margen.getByRole('article')).toContainText('¿Qué significa esa frase?');
+  await hilo.getByRole('button', { name: 'Dejar pendiente' }).click();
+  await expect(hilo).toHaveCount(0);
+  await filtro(page, 'Todos').click();
+  await expect(hilo).toContainText('¿Qué significa esa frase?');
+});
+
+test('los filtros cuentan los hilos de cada estado y muestran solo los de ese estado', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']], [['Texto de la tercera página.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de la memoria' });
+  const filtros = margen.getByRole('group', { name: 'Filtrar por estado' }).getByRole('button');
+  await expect(margen.getByRole('article')).toHaveCount(3);
+  await expect(filtros).toHaveText(['Todos 3', 'Pendientes 3', 'En el guion 0', 'Descartados 0']);
+  await expect(filtro(page, 'Todos')).toHaveAttribute('aria-pressed', 'true');
+
+  await grupo(page, 1).getByRole('button', { name: 'Elegir' }).click();
+  await grupo(page, 2).getByRole('button', { name: 'Descartar' }).click();
+  await expect(filtros).toHaveText(['Todos 2', 'Pendientes 1', 'En el guion 1', 'Descartados 1']);
+  await expect(margen.getByRole('article')).toHaveCount(2);
+
+  await filtro(page, 'Pendientes').click();
+  await expect(filtro(page, 'Pendientes')).toHaveAttribute('aria-pressed', 'true');
+  await expect(margen.getByRole('article')).toHaveText([/la página 3/]);
+  await filtro(page, 'En el guion').click();
+  await expect(margen.getByRole('article')).toHaveText([/la página 1/]);
+  await filtro(page, 'Descartados').click();
+  await expect(margen.getByRole('article')).toHaveText([/la página 2/]);
+
+  await margen.getByRole('button', { name: 'Elegir' }).click();
+  await expect(margen.getByRole('article')).toHaveCount(0);
+  await expect(filtros).toHaveText(['Todos 3', 'Pendientes 1', 'En el guion 2', 'Descartados 0']);
 });
 
 test('el guion muestra los hilos elegidos y se imprime sin los controles', async ({ page }) => {
