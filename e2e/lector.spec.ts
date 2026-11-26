@@ -154,3 +154,23 @@ test('seleccionar texto permite crear un hilo propio con la selección como cita
   await expect(propio.locator('blockquote')).toHaveText('PostgreSQL');
   await expect(enLaPagina(page).locator('.highlight').filter({ hasText: 'PostgreSQL' })).toHaveCount(1);
 });
+
+test('seleccionar texto permite pedir hilos sobre la selección', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  await expect(margen.getByRole('article')).toHaveCount(1);
+
+  await enLaPagina(page).getByText('Elegimos PostgreSQL frente a MongoDB.').evaluate((el) => {
+    const texto = el.firstChild!;
+    const rango = document.createRange();
+    rango.setStart(texto, 9); // "PostgreSQL"
+    rango.setEnd(texto, 19);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(rango);
+  });
+  await margen.getByRole('button', { name: 'Pedir hilos sobre la selección' }).click();
+
+  const nuevo = margen.getByRole('article').filter({ hasText: '¿Qué dice «PostgreSQL»?' });
+  await expect(nuevo).toContainText('Propuesto');
+  await expect(nuevo.locator('blockquote')).toHaveText('PostgreSQL');
+});

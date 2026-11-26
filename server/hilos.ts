@@ -47,24 +47,39 @@ export function leerCambios(datos: unknown): CambiosHilo | string {
   return cambios;
 }
 
-// A hilo propio as the docente sends it. A page-wide one has no cita; a paragraph's cita is the whole
-// paragraph; a selection's is any text found on the page.
-export function crearPropio(datos: unknown, paginas: Pagina[]): Hilo | string {
-  const { ambito, pagina, cita, motivo, pregunta } = (datos ?? {}) as Record<string, unknown>;
+// The ámbito the docente points at: a selection, a paragraph or a page. A page-wide one has no cita;
+// a paragraph's cita is the whole paragraph; a selection's is any text found on the page.
+// Gives the page and the text a hilo there must stay inside, or why the ámbito is not valid.
+function leerAmbito(datos: Record<string, unknown>, paginas: Pagina[]): { pagina: Pagina; texto: string } | string {
+  const { ambito, pagina, cita } = datos;
   const p = paginas.find((p) => p.numero === pagina);
   if (!p) return 'Esa página no existe.';
+  if (ambito === 'pagina') {
+    if (cita) return 'Un ámbito de página entera no lleva cita.';
+    return { pagina: p, texto: p.parrafos.join(' ') };
+  }
+  if (ambito === 'parrafo') {
+    if (typeof cita !== 'string' || !p.parrafos.includes(cita)) return 'Esa cita no es un párrafo de la página.';
+    return { pagina: p, texto: cita };
+  }
+  if (ambito === 'seleccion') {
+    if (typeof cita !== 'string' || !estaEn(cita, p.parrafos.join(' '))) return 'Esa cita no está en la página.';
+    return { pagina: p, texto: cita };
+  }
+  return 'Ese ámbito no existe.';
+}
+
+// A hilo propio as the docente sends it.
+export function crearPropio(datos: unknown, paginas: Pagina[]): Hilo | string {
+  const d = (datos ?? {}) as Record<string, unknown>;
+  const { ambito, cita, motivo, pregunta } = d;
+  const donde = leerAmbito(d, paginas);
+  if (typeof donde === 'string') return donde;
   if (typeof motivo !== 'string' || !Object.hasOwn(MOTIVOS, motivo)) return 'Ese motivo no existe.';
   if (typeof pregunta !== 'string' || !pregunta.trim()) return 'La pregunta no puede quedar vacía.';
-  if (ambito === 'pagina') {
-    if (cita) return 'Un hilo de página entera no lleva cita.';
-  } else if (ambito === 'parrafo') {
-    if (typeof cita !== 'string' || !p.parrafos.includes(cita)) return 'Esa cita no es un párrafo de la página.';
-  } else if (ambito === 'seleccion') {
-    if (typeof cita !== 'string' || !estaEn(cita, p.parrafos.join(' '))) return 'Esa cita no está en la página.';
-  } else return 'Ese ámbito no existe.';
   return {
     id: crypto.randomUUID(),
-    pagina: p.numero,
+    pagina: donde.pagina.numero,
     cita: ambito === 'pagina' ? '' : (cita as string),
     motivo: motivo as Motivo,
     porque: '',
@@ -73,6 +88,13 @@ export function crearPropio(datos: unknown, paginas: Pagina[]): Hilo | string {
     estado: 'pendiente',
     repreguntas: [],
   };
+}
+
+// The page and text where the docente asks for hilos, as a one-page memoria the candidates are checked
+// against; or why the ámbito is not valid.
+export function ambitoPedido(datos: unknown, paginas: Pagina[]): Pagina | string {
+  const donde = leerAmbito((datos ?? {}) as Record<string, unknown>, paginas);
+  return typeof donde === 'string' ? donde : { numero: donde.pagina.numero, parrafos: [donde.texto] };
 }
 
 export type Generacion = { estado: 'generando' } | { estado: 'lista' } | { estado: 'fallida'; error: string };
@@ -194,11 +216,16 @@ export function localizarCita(cita: string, items: ItemTexto[]): Tramo[] {
 // Keeps, in the model's priority order, at most 10 candidates whose quote is really in the memoria.
 // The model sometimes gives the page number printed in the footer, or the next page for a quote
 // at the end of one, so a hilo goes on the page nearest to the model's where its quote really is.
-export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[]): Hilo[] {
+// A quote that is already the cita of an existing hilo (discarded ones included) is left out.
+export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[], existentes: Hilo[] = []): Hilo[] {
   const aceptados: Hilo[] = [];
+  const vistas = new Set(existentes.map((h) => normalizar(h.cita, true)));
   for (const c of candidatos) {
     if (aceptados.length === MAX_HILOS) break;
-    const valido = Object.hasOwn(MOTIVOS, c.motivo) && [c.cita, c.porque, c.pregunta].every((t) => typeof t === 'string');
+    const valido =
+      Object.hasOwn(MOTIVOS, c.motivo) &&
+      [c.cita, c.porque, c.pregunta].every((t) => typeof t === 'string') &&
+      !vistas.has(normalizar(c.cita, true));
     const pagina =
       valido &&
       [...paginas]
@@ -206,6 +233,7 @@ export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[]
         .find((p) => estaEn(c.cita, p.parrafos.join(' ')));
     if (!pagina) continue;
     const { cita, motivo, porque, pregunta } = c;
+    vistas.add(normalizar(cita, true));
     aceptados.push({
       id: crypto.randomUUID(),
       pagina: pagina.numero,

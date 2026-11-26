@@ -7,7 +7,12 @@ const { carpetaDatos } = await leerConfig('e2e/config.json');
 
 // One hilo per page with text, quoting its first paragraph.
 const modelo: Modelo = {
-  async proponerHilos({ paginas }) {
+  async proponerHilos({ paginas, ambito }) {
+    // Asked about a part of a page: one hilo quoting the start of that part.
+    if (ambito) {
+      const cita = ambito.texto.slice(0, 10);
+      return [{ pagina: ambito.pagina, cita, motivo: 'explicacion', porque: 'Hilo de prueba.', pregunta: `¿Qué dice «${cita}»?` }];
+    }
     return paginas
       .filter((p) => p.parrafos.length > 0)
       .map((p) => ({

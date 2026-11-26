@@ -45,7 +45,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
   const [pintado, setPintado] = useState<TextoPintado>();
-  const { estado, reintentar, cambiar, crear } = useHilos(id, alCambiarEstado);
+  const { estado, reintentar, cambiar, crear, pedir } = useHilos(id, alCambiarEstado);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
   const lienzo = useRef<HTMLCanvasElement>(null);
@@ -164,6 +164,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
           </div>
           <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar}
             crear={crear}
+            pedir={pedir}
             parrafos={parrafos[pagina - 1] ?? []}
             seleccion={seleccion}
           />

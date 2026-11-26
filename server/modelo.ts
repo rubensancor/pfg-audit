@@ -1,20 +1,26 @@
 import { spawn } from 'node:child_process';
 import type { Pagina } from './extraccion.ts';
-import { MAX_HILOS, MOTIVOS, type HiloCandidato } from './hilos.ts';
+import { MAX_HILOS, MOTIVOS, type Hilo, type HiloCandidato } from './hilos.ts';
 
 // carpeta: the memoria's own folder, where agy runs (Antigravity keeps conversations per directory).
-export type EntradaHilos = { paginas: Pagina[]; carpeta: string };
+// ambito: when the docente asks for hilos on a part of the memoria, with the hilos that already exist
+// (discarded included) so the model repeats none.
+export type EntradaHilos = {
+  paginas: Pagina[];
+  carpeta: string;
+  ambito?: { pagina: number; texto: string; existentes: Hilo[] };
+};
 
 // The only interface the tests replace with a double.
 export type Modelo = { proponerHilos(entrada: EntradaHilos): Promise<HiloCandidato[]> };
 
 export function crearModeloAgy(opciones: { modeloHilos: string }): Modelo {
   return {
-    async proponerHilos({ paginas, carpeta }) {
+    async proponerHilos({ paginas, carpeta, ambito }) {
       const salida = await ejecutarAgy({
         carpeta,
         modelo: opciones.modeloHilos,
-        mensaje: `${INSTRUCCIONES_HILOS}\n\n${textoPaginado(paginas)}`,
+        mensaje: `${INSTRUCCIONES_HILOS}${ambito ? instruccionesAmbito(ambito) : ''}\n\n${textoPaginado(paginas)}`,
         esquema: ESQUEMA_HILOS,
       });
       return (salida as { hilos: HiloCandidato[] }).hilos;
@@ -27,6 +33,19 @@ export function textoPaginado(paginas: Pagina[]): string {
   return paginas
     .map((p) => `=== Página ${p.numero} ===\n${p.parrafos.length ? p.parrafos.join('\n\n') : '(página sin texto)'}`)
     .join('\n\n');
+}
+
+function instruccionesAmbito(ambito: NonNullable<EntradaHilos['ambito']>): string {
+  const existentes = ambito.existentes.map((h) => `- [${h.estado}] «${h.cita}» — ${h.pregunta}`).join('\n');
+  return `
+
+Esta vez el docente pide hilos solo sobre este texto de la página ${ambito.pagina}. La cita de cada hilo debe estar copiada literalmente dentro de él:
+<<<
+${ambito.texto}
+>>>
+
+Ya existen estos hilos, descartados incluidos. No repitas ninguno ni propongas otro sobre la misma cita:
+${existentes || '(ninguno)'}`;
 }
 
 const INSTRUCCIONES_HILOS = `Eres un asistente que ayuda a un docente de un tribunal a preparar la defensa de un Proyecto Fin de Grado (PFG). La defensa comprueba el dominio del estudiante: que entiende, justifica y sabe defender lo que dice su memoria.

@@ -3,7 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
-import { aceptarPropuestos, crearPropio, guion, leerCambios, type Generacion } from './hilos.ts';
+import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion } from './hilos.ts';
 import type { Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
@@ -109,6 +109,31 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (typeof hilo === 'string') return c.json({ error: hilo }, 400);
     await enCola(async () => almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]));
     return c.json(hilo, 201);
+  });
+
+  // "Hilos sobre esto": the model proposes hilos on a selection, a paragraph or a page.
+  app.post('/api/memorias/:id/hilos/proponer', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    // The initial generation rewrites hilos.json when it ends and would drop these.
+    if (enCurso.has(memoria.id)) return c.json({ error: 'Espera a que acabe la generación de hilos.' }, 409);
+    const donde = ambitoPedido(await c.req.json().catch(() => undefined), memoria.paginas);
+    if (typeof donde === 'string') return c.json({ error: donde }, 400);
+    const ambito = { pagina: donde.numero, texto: donde.parrafos[0], existentes: await almacen.hilos(memoria.id) };
+    let candidatos;
+    try {
+      candidatos = await modelo.proponerHilos({ paginas: memoria.paginas, carpeta: almacen.carpeta(memoria.id), ambito });
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+    }
+    // Checked against the hilos as they are now: the docente may have created one meanwhile.
+    const nuevos = await enCola(async () => {
+      const hilos = await almacen.hilos(memoria.id);
+      const aceptados = aceptarPropuestos(candidatos, [donde], hilos);
+      await almacen.guardarHilos(memoria.id, [...hilos, ...aceptados]);
+      return aceptados;
+    });
+    return c.json(nuevos, 201);
   });
 
   // The docente's decision on a hilo: its estado, its pregunta or its repreguntas.

@@ -8,6 +8,7 @@ export const hilosDeLaPagina = (estado: Estado | undefined, pagina: number) =>
   estado?.hilos.filter((h) => h.pagina === pagina && h.estado !== 'descartado') ?? [];
 
 export type Crear = (cuerpo: unknown) => Promise<void>;
+export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (hilo: Hilo, cambios: CambiosHilo) => Promise<void>;
 
 // The memoria's hilos, polled while they are being generated in the background.
@@ -61,7 +62,19 @@ export function useHilos(id: string, alCambiarEstado: () => void) {
     setEstado((e) => e && { ...e, hilos: [...e.hilos, hilo] });
   };
 
-  return { estado, reintentar, cambiar, crear };
+  // The model's answer takes a while, so the caller shows that it is waiting.
+  const pedir: Pedir = async (cuerpo) => {
+    const res = await fetch(`/api/memorias/${id}/hilos/proponer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+    const nuevos = await res.json();
+    if (!res.ok) throw new Error(nuevos.error);
+    setEstado((e) => e && { ...e, hilos: [...e.hilos, ...nuevos] });
+  };
+
+  return { estado, reintentar, cambiar, crear, pedir };
 }
 
 const ORIGENES = { propuesto: 'Propuesto', propio: 'Propio' } as const;
@@ -195,6 +208,53 @@ function NuevoHilo({ pagina, parrafos, seleccion, crear }: { pagina: number; par
   );
 }
 
+// Asks the model for hilos on the selection, a paragraph or the page being read.
+function PedirHilos({ pagina, parrafos, seleccion, pedir }: { pagina: number; parrafos: string[]; seleccion: string; pedir: Pedir }) {
+  const [parrafo, setParrafo] = useState(0);
+  const [pidiendo, setPidiendo] = useState(false);
+  const [aviso, setAviso] = useState<string>();
+
+  async function enviar(cuerpo: object) {
+    setPidiendo(true);
+    setAviso(undefined);
+    try {
+      await pedir({ pagina, ...cuerpo });
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : 'No se han podido pedir los hilos.');
+    }
+    setPidiendo(false);
+  }
+
+  return (
+    <div className="acciones">
+      {seleccion && (
+        <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'seleccion', cita: seleccion })}>
+          Pedir hilos sobre la selección
+        </button>
+      )}
+      <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'pagina' })}>
+        Pedir hilos sobre la página
+      </button>
+      {parrafos.length > 0 && (
+        <>
+          <select aria-label="Párrafo" value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
+            {parrafos.map((p, i) => (
+              <option key={i} value={i}>
+                {p.slice(0, 60)}
+              </option>
+            ))}
+          </select>
+          <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'parrafo', cita: parrafos[parrafo] })}>
+            Pedir hilos sobre el párrafo
+          </button>
+        </>
+      )}
+      {pidiendo && <p role="status" className="nota">Pidiendo hilos…</p>}
+      {aviso && <p role="alert">{aviso}</p>}
+    </div>
+  );
+}
+
 function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string>();
@@ -246,6 +306,7 @@ export function Margen({
   reintentar,
   cambiar,
   crear,
+  pedir,
   parrafos,
   seleccion,
 }: {
@@ -254,6 +315,7 @@ export function Margen({
   reintentar: () => Promise<void>;
   cambiar: Cambiar;
   crear: Crear;
+  pedir: Pedir;
   parrafos: string[];
   seleccion: string;
 }) {
@@ -272,6 +334,7 @@ export function Margen({
         </div>
       )}
       <NuevoHilo key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
+      <PedirHilos key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
       {deLaPagina.map((h) => (
         <TarjetaHilo key={h.id} hilo={h} cambiar={cambiar} />
       ))}
