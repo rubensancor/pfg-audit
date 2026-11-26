@@ -129,3 +129,28 @@ test('el guion muestra los hilos elegidos y se imprime sin los controles', async
   await page.getByRole('button', { name: 'Volver a la memoria' }).click();
   await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
 });
+
+test('seleccionar texto permite crear un hilo propio con la selección como cita', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  await expect(margen.getByRole('article')).toHaveCount(1);
+
+  await enLaPagina(page).getByText('Elegimos PostgreSQL frente a MongoDB.').evaluate((el) => {
+    const texto = el.firstChild!;
+    const rango = document.createRange();
+    rango.setStart(texto, 9); // "PostgreSQL"
+    rango.setEnd(texto, 19);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(rango);
+  });
+  await margen.getByRole('button', { name: 'Crear hilo sobre la selección' }).click();
+  await margen.getByLabel('Motivo').selectOption('decision');
+  await margen.getByLabel('Pregunta').fill('¿Por qué PostgreSQL?');
+  await margen.getByRole('button', { name: 'Crear hilo' }).click();
+
+  const propio = margen.getByRole('article').filter({ hasText: '¿Por qué PostgreSQL?' });
+  await expect(propio).toContainText('Propio');
+  await expect(propio).toContainText('Decisión');
+  await expect(propio.locator('blockquote')).toHaveText('PostgreSQL');
+  await expect(enLaPagina(page).locator('.highlight').filter({ hasText: 'PostgreSQL' })).toHaveCount(1);
+});

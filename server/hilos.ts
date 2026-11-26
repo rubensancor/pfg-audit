@@ -47,6 +47,34 @@ export function leerCambios(datos: unknown): CambiosHilo | string {
   return cambios;
 }
 
+// A hilo propio as the docente sends it. A page-wide one has no cita; a paragraph's cita is the whole
+// paragraph; a selection's is any text found on the page.
+export function crearPropio(datos: unknown, paginas: Pagina[]): Hilo | string {
+  const { ambito, pagina, cita, motivo, pregunta } = (typeof datos === 'object' && datos) as Record<string, unknown>;
+  const p = paginas.find((p) => p.numero === pagina);
+  if (!p) return 'Esa página no existe.';
+  if (typeof motivo !== 'string' || !Object.hasOwn(MOTIVOS, motivo)) return 'Ese motivo no existe.';
+  if (typeof pregunta !== 'string' || !pregunta.trim()) return 'La pregunta no puede quedar vacía.';
+  if (ambito === 'pagina') {
+    if (cita) return 'Un hilo de página entera no lleva cita.';
+  } else if (ambito === 'parrafo') {
+    if (typeof cita !== 'string' || !p.parrafos.includes(cita)) return 'Esa cita no es un párrafo de la página.';
+  } else if (ambito === 'seleccion') {
+    if (typeof cita !== 'string' || !estaEn(cita, p.parrafos.join(' '))) return 'Esa cita no está en la página.';
+  } else return 'Ese ámbito no existe.';
+  return {
+    id: crypto.randomUUID(),
+    pagina: p.numero,
+    cita: ambito === 'pagina' ? '' : (cita as string),
+    motivo: motivo as Motivo,
+    porque: '',
+    pregunta: pregunta.trim(),
+    origen: 'propio',
+    estado: 'pendiente',
+    repreguntas: [],
+  };
+}
+
 export type Generacion = { estado: 'generando' } | { estado: 'lista' } | { estado: 'fallida'; error: string };
 
 export const MAX_HILOS = 10;

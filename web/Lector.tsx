@@ -45,7 +45,9 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
   const [pintado, setPintado] = useState<TextoPintado>();
-  const { estado, reintentar, cambiar } = useHilos(id, alCambiarEstado);
+  const { estado, reintentar, cambiar, crear } = useHilos(id, alCambiarEstado);
+  const [parrafos, setParrafos] = useState<string[][]>([]);
+  const [seleccion, setSeleccion] = useState('');
   const lienzo = useRef<HTMLCanvasElement>(null);
   const capaTexto = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
@@ -55,6 +57,23 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     tarea.promise.then(setPdf, () => setError(true));
     return () => void tarea.destroy();
   }, [id]);
+
+  useEffect(() => {
+    void fetch(`/api/memorias/${id}`)
+      .then((r) => r.json())
+      .then((m) => setParrafos(m.paginas.map((p: { parrafos: string[] }) => p.parrafos)));
+  }, [id]);
+
+  // The text selected in the page, kept for the form of a hilo propio.
+  useEffect(() => {
+    const alSeleccionar = () => {
+      const sel = document.getSelection();
+      const dentro = !!sel && !sel.isCollapsed && !!capaTexto.current?.contains(sel.anchorNode);
+      setSeleccion(dentro ? sel.toString().trim() : '');
+    };
+    document.addEventListener('selectionchange', alSeleccionar);
+    return () => document.removeEventListener('selectionchange', alSeleccionar);
+  }, []);
 
   useEffect(() => {
     if (!pdf) return;
@@ -141,7 +160,11 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
             <canvas ref={lienzo} />
             <div ref={capaTexto} className="textLayer" />
           </div>
-          <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar} />
+          <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar}
+            crear={crear}
+            parrafos={parrafos[pagina - 1] ?? []}
+            seleccion={seleccion}
+          />
         </div>
       </div>
     </section>

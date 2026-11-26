@@ -3,7 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
-import { aceptarPropuestos, guion, leerCambios, type Generacion } from './hilos.ts';
+import { aceptarPropuestos, crearPropio, guion, leerCambios, type Generacion } from './hilos.ts';
 import type { Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
@@ -90,6 +90,17 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     await almacen.guardarGeneracion(memoria.id, generacion);
     void generar(memoria.id, memoria.paginas);
     return c.json(generacion, 202);
+  });
+
+  app.post('/api/memorias/:id/hilos', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const hilo = crearPropio(await c.req.json().catch(() => undefined), memoria.paginas);
+    if (typeof hilo === 'string') return c.json({ error: hilo }, 400);
+    const alta = cola.then(async () => almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]));
+    cola = alta.catch(() => {});
+    await alta;
+    return c.json(hilo, 201);
   });
 
   // The docente's decision on a hilo: its estado, its pregunta or its repreguntas.

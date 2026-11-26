@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { MOTIVOS, type CambiosHilo, type Generacion, type Hilo } from '../server/hilos.ts';
+import { MOTIVOS, type CambiosHilo, type Generacion, type Hilo, type Motivo } from '../server/hilos.ts';
 
 export type Estado = { generacion: Generacion; hilos: Hilo[] };
 
@@ -7,6 +7,7 @@ export type Estado = { generacion: Generacion; hilos: Hilo[] };
 export const hilosDeLaPagina = (estado: Estado | undefined, pagina: number) =>
   estado?.hilos.filter((h) => h.pagina === pagina && h.estado !== 'descartado') ?? [];
 
+export type Crear = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (hilo: Hilo, cambios: CambiosHilo) => Promise<void>;
 
 // The memoria's hilos, polled while they are being generated in the background.
@@ -49,7 +50,18 @@ export function useHilos(id: string, alCambiarEstado: () => void) {
     if (cambios.estado) alCambiarEstado();
   };
 
-  return { estado, reintentar, cambiar };
+  const crear: Crear = async (cuerpo) => {
+    const res = await fetch(`/api/memorias/${id}/hilos`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+    const hilo = await res.json();
+    if (!res.ok) throw new Error(hilo.error);
+    setEstado((e) => e && { ...e, hilos: [...e.hilos, hilo] });
+  };
+
+  return { estado, reintentar, cambiar, crear };
 }
 
 const ORIGENES = { propuesto: 'Propuesto', propio: 'Propio' } as const;
@@ -104,6 +116,84 @@ function Edicion({ hilo, cambiar, cerrar }: { hilo: Hilo; cambiar: Cambiar; cerr
   );
 }
 
+// The docente's form for a hilo propio on a selection, a paragraph or the whole page.
+function NuevoHilo({ pagina, parrafos, seleccion, crear }: { pagina: number; parrafos: string[]; seleccion: string; crear: Crear }) {
+  const [abierto, setAbierto] = useState(false);
+  const [ambito, setAmbito] = useState('pagina');
+  const [fijada, setFijada] = useState(''); // the selection when the form opened
+  const [parrafo, setParrafo] = useState(0);
+  const [motivo, setMotivo] = useState<Motivo>('explicacion');
+  const [pregunta, setPregunta] = useState('');
+  const [error, setError] = useState<string>();
+
+  function abrir() {
+    setFijada(seleccion);
+    setAmbito(seleccion ? 'seleccion' : 'pagina');
+    setAbierto(true);
+  }
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault();
+    const cita = ambito === 'seleccion' ? fijada : ambito === 'parrafo' ? parrafos[parrafo] : undefined;
+    try {
+      await crear({ ambito, pagina, cita, motivo, pregunta });
+      setPregunta('');
+      setAbierto(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se ha podido crear el hilo.');
+    }
+  }
+
+  if (!abierto)
+    return <button onClick={abrir}>{seleccion ? 'Crear hilo sobre la selección' : 'Nuevo hilo'}</button>;
+  return (
+    <form className="edicion" aria-label="Nuevo hilo" onSubmit={(e) => void enviar(e)}>
+      <label>
+        Ámbito
+        <select value={ambito} onChange={(e) => setAmbito(e.target.value)}>
+          {fijada && <option value="seleccion">Selección</option>}
+          {parrafos.length > 0 && <option value="parrafo">Párrafo</option>}
+          <option value="pagina">Página entera</option>
+        </select>
+      </label>
+      {ambito === 'seleccion' && <blockquote>{fijada}</blockquote>}
+      {ambito === 'parrafo' && (
+        <label>
+          Párrafo
+          <select value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
+            {parrafos.map((p, i) => (
+              <option key={i} value={i}>
+                {p.slice(0, 60)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Motivo
+        <select value={motivo} onChange={(e) => setMotivo(e.target.value as Motivo)}>
+          {Object.entries(MOTIVOS).map(([clave, nombre]) => (
+            <option key={clave} value={clave}>
+              {nombre}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Pregunta
+        <textarea value={pregunta} onChange={(e) => setPregunta(e.target.value)} required />
+      </label>
+      {error && <p role="alert">{error}</p>}
+      <div className="acciones">
+        <button type="submit">Crear hilo</button>
+        <button type="button" onClick={() => setAbierto(false)}>
+          Cancelar
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string>();
@@ -132,8 +222,8 @@ function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
           )}
         </>
       )}
-      <p className="porque">{hilo.porque}</p>
-      <blockquote>{hilo.cita}</blockquote>
+      {hilo.porque && <p className="porque">{hilo.porque}</p>}
+      {hilo.cita ? <blockquote>{hilo.cita}</blockquote> : <p className="porque">Página entera</p>}
       {error && <p role="alert">{error}</p>}
       {/* Hidden while editing: a decision moves the card and would drop the unsaved draft. */}
       {!editando && (
@@ -154,11 +244,17 @@ export function Margen({
   pagina,
   reintentar,
   cambiar,
+  crear,
+  parrafos,
+  seleccion,
 }: {
   estado?: Estado;
   pagina: number;
   reintentar: () => Promise<void>;
   cambiar: Cambiar;
+  crear: Crear;
+  parrafos: string[];
+  seleccion: string;
 }) {
   if (!estado) return <aside className="margen" />;
   const { generacion } = estado;
@@ -174,6 +270,7 @@ export function Margen({
           <button onClick={() => void reintentar()}>Reintentar</button>
         </div>
       )}
+      <NuevoHilo key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
       {deLaPagina.map((h) => (
         <TarjetaHilo key={h.id} hilo={h} cambiar={cambiar} />
       ))}
