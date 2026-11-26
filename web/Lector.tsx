@@ -206,7 +206,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
         const vista = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, arriba);
         if (vista > mejor) [actual, mejor] = [i + 1, vista];
       });
-      // Nothing in view (the guion is open): keep the page.
+      // Nothing in view: keep the page.
       if (actual) setPagina(actual);
     };
     calcular();
@@ -240,8 +240,8 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   return (
     <section className="lector">
       {verGuion && <Guion id={id} nombre={nombre} volver={() => setVerGuion(false)} />}
-      {/* Hidden rather than unmounted, so the reading keeps its place for when the docente comes back. */}
-      <div hidden={verGuion}>
+      {/* Left under the guion, not unmounted or hidden, so the reading keeps its scroll for the way back. */}
+      <div className={verGuion ? 'no-imprimir' : undefined}>
         <div className="con-chat">
           <div className="lectura">
             <nav ref={nav}>

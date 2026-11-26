@@ -277,6 +277,23 @@ test('escribir un número en el campo de página lleva a esa página, sin pintar
   expect(await page.locator('.pagina canvas').count()).toBeLessThan(10);
 });
 
+test('el guion tapa toda la ventana y al volver la memoria sigue en la misma página', async ({ page }) => {
+  await cargarEnLector(page, [[['Uno.']], [['Dos.']], [['Tres.']]]);
+  await irALaPagina(page, 3);
+  await expect(enLaPagina(page).getByText('Tres.')).toBeInViewport();
+
+  await page.getByRole('button', { name: 'Ver el guion' }).click();
+  const guion = page.getByRole('region', { name: 'Guion' });
+  await expect(guion).toBeVisible();
+  // What is on top at the corner where the Memorias list sits.
+  const encima = await page.evaluate(() => document.elementFromPoint(5, 5)?.closest('.guion') != null);
+  expect(encima).toBe(true);
+
+  await page.getByRole('button', { name: 'Volver a la memoria' }).click();
+  await expect(campoPagina(page)).toHaveValue('3');
+  await expect(enLaPagina(page).getByText('Tres.')).toBeInViewport();
+});
+
 test('el campo de página sigue al scroll', async ({ page }) => {
   await cargarEnLector(page, [[['Uno.']], [['Dos.']], [['Tres.']]]);
   await expect(campoPagina(page)).toHaveValue('1');
