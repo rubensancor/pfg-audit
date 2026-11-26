@@ -61,7 +61,11 @@ function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
 
   useEffect(() => {
     // A screen above and below, so the next page is usually drawn before it shows.
-    const observador = new IntersectionObserver(([e]) => setCerca(e.isIntersecting), { rootMargin: '100% 0px' });
+    // root: main scrolls the pages; with the viewport as root its clipping would cancel the margin.
+    const observador = new IntersectionObserver(([e]) => setCerca(e.isIntersecting), {
+      root: caja.current!.closest('main'),
+      rootMargin: '100% 0px',
+    });
     observador.observe(caja.current!);
     return () => observador.disconnect();
   }, []);
