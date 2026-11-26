@@ -310,10 +310,10 @@ function TarjetaHilo({ hilo, cambiar }: { hilo: Hilo; cambiar: Cambiar }) {
       {/* Hidden while editing: a decision moves the card and would drop the unsaved draft. */}
       {!editando && (
         <div className="acciones">
-          {hilo.estado !== 'elegido' && <button onClick={() => void decidir('elegido')}>Elegir</button>}
-          {hilo.estado !== 'pendiente' && <button onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
-          {hilo.estado !== 'descartado' && <button onClick={() => void decidir('descartado')}>Descartar</button>}
-          <button onClick={() => setEditando(true)}>Editar</button>
+          {hilo.estado !== 'elegido' && <button className="principal" onClick={() => void decidir('elegido')}>Elegir</button>}
+          {hilo.estado !== 'pendiente' && <button className="secundario" onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
+          {hilo.estado !== 'descartado' && <button className="secundario" onClick={() => void decidir('descartado')}>Descartar</button>}
+          <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
         </div>
       )}
     </article>

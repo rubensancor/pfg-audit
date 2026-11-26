@@ -1,16 +1,65 @@
 :root {
-  --fondo: #f4f2ee;
+  color-scheme: light dark;
+  --fondo: #eceef1;
   --panel: #ffffff;
-  --texto: #1f1d1a;
-  --suave: #6b665e;
-  --acento: #2f5d8a;
-  --borde: #ddd8cf;
-  --peligro: #a33;
-  --aviso: #c98a1a;
+  --texto: #1b1f24;
+  --suave: #5d6670;
+  --acento: #1f5fa8;
+  --sobre-ok: #ffffff;
+  --ok: #2d7a4a;
+  --borde: #d9dde3;
+  --peligro: #a33333;
+  --aviso: #b07714;
   --fondo-aviso: #fbf3e2;
-  font-family: system-ui, sans-serif;
+  --sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --serif: 'IBM Plex Serif', Georgia, serif;
+  font: 14px/1.45 var(--sans);
   color: var(--texto);
   background: var(--fondo);
+}
+
+/* screen only: printed guiones keep dark text on white paper. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    --fondo: #15181c;
+    --panel: #1e2227;
+    --texto: #e6e8eb;
+    --suave: #9aa3ad;
+    --acento: #7fb0ef;
+    --sobre-ok: #0d1520;
+    --ok: #6fcf97;
+    --borde: #343a42;
+    --peligro: #f08a8a;
+    --aviso: #e0b057;
+    --fondo-aviso: #3a2f1a;
+  }
+}
+
+button {
+  font: inherit;
+  color: var(--texto);
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* The one action that moves a hilo forward; the rest stay quiet beside it. */
+button.principal {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: var(--sobre-ok);
+  font-weight: 500;
+}
+
+button.secundario {
+  color: var(--suave);
 }
 
 body {
@@ -132,7 +181,7 @@ main {
 }
 
 .pregunta {
-  font-weight: 600;
+  font: 500 15px/1.35 var(--serif);
 }
 
 .origen,
@@ -312,6 +361,9 @@ main {
   --scale-round-y: 1px;
   position: relative;
   flex: none;
+  /* The PDF is printed on white; it stays white in the dark theme too. */
+  color-scheme: light;
+  background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
 }
 
