@@ -98,13 +98,15 @@ export function Chat({ id, pagina, seleccion, parrafos, irA, crear, alRecibirHil
       </ol>
       {error && <p role="alert">{error}</p>}
       <form onSubmit={(e) => void enviar(e)}>
-        {adjunta && (
+        {adjunta ? (
           <p className="adjunta">
             Sobre «{adjunta}»{' '}
             <button type="button" onClick={() => setAdjunta('')}>
               Quitar
             </button>
           </p>
+        ) : (
+          <p className="adjunta">Sobre la página {pagina}</p>
         )}
         <label>
           Mensaje

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { seccionDe, type Marcador } from './Indice.tsx';
 import { MOTIVOS, type CambiosHilo, type Generacion, type Hilo, type Motivo } from '../server/hilos.ts';
 
 export type Estado = { generacion: Generacion; hilos: Hilo[] };
@@ -353,6 +354,7 @@ function TarjetaHilo({ hilo, cambiar, ir, deOtraPagina }: { hilo: Hilo; cambiar:
 // docente moves it by hand, and again from their next scroll of the pages.
 export function Margen({
   estado,
+  marcadores,
   pagina,
   reintentar,
   cambiar,
@@ -363,6 +365,7 @@ export function Margen({
   seleccion,
 }: {
   estado?: Estado;
+  marcadores: Marcador[];
   pagina: number;
   reintentar: () => Promise<void>;
   cambiar: Cambiar;
@@ -442,11 +445,13 @@ export function Margen({
         </div>
       )}
       <div className="lista" ref={lista}>
-        {paginasConHilos.map((n) => (
+        {paginasConHilos.map((n) => {
+          const seccion = seccionDe(marcadores, n);
+          return (
           <section key={n} aria-label={`Página ${n}`} className={n === pagina ? 'grupo-actual' : undefined}>
-            {/* shortcut: the group names its page, not its section; lift the índice's marcadores (Indice.tsx) up to Lector to title it if docentes ask. */}
             <h3 className="grupo">
               Página {n}
+              {seccion && ` · ${seccion.titulo}`}
               {n === pagina && <span>estás aquí</span>}
             </h3>
             {visibles
@@ -455,7 +460,8 @@ export function Margen({
                 <TarjetaHilo key={h.id} hilo={h} cambiar={cambiar} ir={() => irACita(h)} deOtraPagina={n !== pagina} />
               ))}
           </section>
-        ))}
+          );
+        })}
       </div>
     </aside>
   );

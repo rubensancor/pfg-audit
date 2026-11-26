@@ -5,10 +5,10 @@ import { guardar, leer } from './preferencias.ts';
 
 // A section of the memoria: from its page up to, not including, `hasta`.
 type Seccion = { titulo: string; pagina: number; nivel: number; hasta: number };
-type Marcador = Omit<Seccion, 'hasta'>;
+export type Marcador = Omit<Seccion, 'hasta'>;
 
 // The PDF's bookmarks, flattened in reading order, each resolved to its page. Those that lead nowhere in the PDF are left out.
-async function leerMarcadores(pdf: PDFDocumentProxy): Promise<Marcador[]> {
+export async function leerMarcadores(pdf: PDFDocumentProxy): Promise<Marcador[]> {
   const planos: { titulo: string; destino: unknown; nivel: number }[] = [];
   type Item = { title: string; dest: unknown; items?: Item[] };
   const recorrer = (items: Item[] | null | undefined, nivel: number) =>
@@ -32,13 +32,17 @@ async function leerMarcadores(pdf: PDFDocumentProxy): Promise<Marcador[]> {
   return resueltos.filter((m) => m !== undefined);
 }
 
-const ALTO_MIN = 80;
+// The section the índice marks for a page: the bookmark whose range holds it, if any does.
+export const seccionDe = (marcadores: Marcador[], pagina: number) =>
+  marcadores.find((m, i) => pagina >= m.pagina && pagina < (marcadores[i + 1]?.pagina ?? Infinity));
 
-type Props = { pdf: PDFDocumentProxy; estado?: Estado; pagina: number; irA: (pagina: number) => void };
+const ALTO_MIN = 80;
+const ALTO_CHAT = 160; // room always left in the column for the chat below
+
+type Props = { marcadores: Marcador[]; estado?: Estado; pagina: number; irA: (pagina: number) => void };
 
 // The memoria's índice above the chat, with a divider between them. Folding it and the divider are remembered.
-export function Indice({ pdf, estado, pagina, irA }: Props) {
-  const [marcadores, setMarcadores] = useState<Marcador[]>([]);
+export function Indice({ marcadores, estado, pagina, irA }: Props) {
   const [plegado, setPlegado] = useState<boolean>(() => leer<unknown>('indice-plegado', false) === true);
   const [alto, setAlto] = useState<number>(() => {
     const guardado = leer<unknown>('indice-alto', 260);
@@ -47,10 +51,6 @@ export function Indice({ pdf, estado, pagina, irA }: Props) {
   const caja = useRef<HTMLDetailsElement>(null);
   const arrastre = useRef<{ y: number; alto: number }>(undefined);
 
-  useEffect(() => {
-    // Without bookmarks (or unreadable ones) the índice is the pages with hilos.
-    leerMarcadores(pdf).then(setMarcadores, () => setMarcadores([]));
-  }, [pdf]);
   useEffect(() => guardar('indice-plegado', plegado), [plegado]);
   useEffect(() => guardar('indice-alto', alto), [alto]);
 
@@ -62,11 +62,9 @@ export function Indice({ pdf, estado, pagina, irA }: Props) {
         .sort((a, b) => a - b)
         .map((p) => ({ titulo: `Página ${p}`, pagina: p, nivel: 0, hasta: p + 1 }));
 
-  // Kept within the column, so the chat below always has room.
-  const fijarAlto = (nuevo: number) => {
-    const columna = caja.current?.parentElement?.clientHeight ?? Infinity;
-    setAlto(Math.round(Math.max(ALTO_MIN, Math.min(columna - 160, nuevo))));
-  };
+  // Kept within the column, so the chat below always has room. Before the first paint there is no column yet.
+  const maximo = caja.current?.parentElement ? Math.max(ALTO_MIN, caja.current.parentElement.clientHeight - ALTO_CHAT) : alto;
+  const fijarAlto = (nuevo: number) => setAlto(Math.round(Math.max(ALTO_MIN, Math.min(maximo, nuevo))));
   const alPulsar = (e: PointerEvent) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     arrastre.current = { y: e.clientY, alto: caja.current!.offsetHeight };
@@ -130,8 +128,9 @@ export function Indice({ pdf, estado, pagina, irA }: Props) {
           role="separator"
           aria-orientation="horizontal"
           aria-label="Altura del índice"
-          aria-valuenow={alto}
+          aria-valuenow={Math.min(alto, maximo)}
           aria-valuemin={ALTO_MIN}
+          aria-valuemax={maximo}
           tabIndex={0}
           onPointerDown={alPulsar}
           onPointerMove={alMover}

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { localizarCita, type Hilo, type Tramo, type ItemTexto } from '../server/hilos.ts';
 import { Chat } from './Chat.tsx';
 import { Guion } from './Guion.tsx';
-import { Indice } from './Indice.tsx';
+import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
 import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
 
 GlobalWorkerOptions.workerSrc = trabajador;
@@ -144,6 +144,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [tamanoElegido, setTamanoElegido] = useState<number>();
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
+  const [marcadores, setMarcadores] = useState<Marcador[]>([]);
   const { estado, reintentar, cambiar, crear, pedir, anadir } = useHilos(id, alCambiarEstado);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
@@ -157,6 +158,11 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     tarea.promise.then(setPdf, () => setError(true));
     return () => void tarea.destroy();
   }, [id]);
+
+  // Read once for the índice and the margin. Without bookmarks (or unreadable ones) both go by page.
+  useEffect(() => {
+    if (pdf) leerMarcadores(pdf).then(setMarcadores, () => setMarcadores([]));
+  }, [pdf]);
 
   // Every page's size up front, so pages not yet drawn reserve their space and the scroll doesn't jump.
   useEffect(() => {
@@ -248,8 +254,9 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
 
   // Changing the size keeps the docente on the page they were reading.
   // shortcut: lands on the top of the page, not on the line being read; keep the offset within the page if docentes ask.
+  // Also on «Ancho»; on mount there are no pages yet, so it does nothing.
   useLayoutEffect(() => {
-    if (tamanoElegido) mostrar(pagina);
+    mostrar(pagina);
   }, [tamanoElegido]);
 
   // Steps of 10 %, from whatever size the page has now.
@@ -266,7 +273,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
       <div className={verGuion ? 'no-imprimir' : undefined}>
         <div className="con-chat">
           <div className="izquierda no-imprimir">
-            <Indice pdf={pdf} estado={estado} pagina={pagina} irA={irA} />
+            <Indice marcadores={marcadores} estado={estado} pagina={pagina} irA={irA} />
             <Chat
               id={id}
               pagina={pagina}
@@ -304,13 +311,16 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                   <button aria-label="Reducir" onClick={() => cambiarTamano(-1, escala)}>
                     −
                   </button>
+                  <button onClick={() => setTamanoElegido(undefined)}>Ancho</button>
                   <span>{Math.round(escala * 100)} %</span>
                   <button aria-label="Ampliar" onClick={() => cambiarTamano(1, escala)}>
                     +
                   </button>
                 </span>
               )}
-              <button onClick={() => setVerGuion(true)}>Ver el guion</button>
+              <button className="principal" onClick={() => setVerGuion(true)}>
+                Ver el guion
+              </button>
             </nav>
             {paginasSinTexto.length > 0 && (
               <p role="status" className="aviso">
@@ -336,7 +346,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                     />
                   ))}
               </div>
-              <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar}
+              <Margen estado={estado} marcadores={marcadores} pagina={pagina} reintentar={reintentar} cambiar={cambiar}
                 crear={crear}
                 pedir={pedir}
                 irACita={irACita}

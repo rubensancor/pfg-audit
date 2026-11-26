@@ -331,6 +331,7 @@ test('el guion muestra los hilos elegidos y se imprime sin los controles', async
   await grupo(page, 1).getByRole('button', { name: 'Elegir' }).click();
   await expect(grupo(page, 1)).toContainText('En el guion');
 
+  await expect(page.getByRole('button', { name: 'Ver el guion' })).toHaveClass('principal');
   await page.getByRole('button', { name: 'Ver el guion' }).click();
   const guion = page.getByRole('region', { name: 'Guion' });
   await expect(guion.getByRole('heading', { name: nombre })).toBeVisible();
@@ -407,6 +408,16 @@ test('pulsar una página citada en el chat lleva a esa página', async ({ page }
 
   await expect(campoPagina(page)).toHaveValue('2');
   await expect(enLaPagina(page).getByText('Texto de la segunda página.')).toBeVisible();
+});
+
+test('el chat dice sobre qué página trabaja y sigue al scroll', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  await expect(chat.getByText('Sobre la página 1')).toBeVisible();
+
+  await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
+
+  await expect(chat.getByText('Sobre la página 2')).toBeVisible();
 });
 
 test('desde el chat se piden hilos y se crea un hilo propio, y aparecen en el margen de su página', async ({ page }) => {
@@ -492,6 +503,11 @@ test('− / + cambian el tamaño de la página y el porcentaje', async ({ page }
   await page.getByRole('button', { name: 'Reducir' }).click();
   await page.getByRole('button', { name: 'Reducir' }).click();
   expect(await ancho()).toBeLessThan(anchoAntes);
+
+  await page.getByRole('button', { name: 'Ampliar' }).click();
+  await page.getByRole('button', { name: 'Ancho' }).click();
+  await expect(tamano).toHaveText(`${antes} %`);
+  expect(await ancho()).toBe(anchoAntes);
 });
 
 test('seleccionar texto de otra página la convierte en la página actual', async ({ page }) => {
@@ -526,6 +542,8 @@ test('el índice sale de los marcadores, cuenta los hilos de cada sección, marc
   await expect(intro).toContainText('3 hilos');
   await expect(resultados).toContainText('p. 4');
   await expect(intro).toHaveAttribute('aria-current', 'location');
+  await expect(grupo(page, 3).getByRole('heading')).toHaveText('Página 3 · Introducción');
+  await expect(grupo(page, 4).getByRole('heading')).toHaveText('Página 4 · Resultados');
 
   await grupo(page, 4).getByRole('button', { name: 'Elegir' }).click();
   await expect(resultados).toContainText('1 elegido');
@@ -546,6 +564,7 @@ test('sin marcadores, el índice es la lista de páginas con hilos', async ({ pa
 
   await expect(indice(page).getByRole('button')).toHaveText([/^Página 1\s*1 hilo$/, /^Página 3\s*1 hilo$/]);
   await expect(indice(page).getByRole('button', { name: /^Página 1/ })).toHaveAttribute('aria-current', 'location');
+  await expect(grupo(page, 3).getByRole('heading')).toHaveText('Página 3');
 
   await indice(page).getByRole('button', { name: /^Página 3/ }).click();
   await expect(campoPagina(page)).toHaveValue('3');
@@ -557,6 +576,10 @@ test('plegar el índice y mover el divisor se recuerdan al recargar', async ({ p
   const divisor = page.getByRole('separator', { name: 'Altura del índice' });
   const caja = page.locator('details.indice');
   const antes = (await caja.boundingBox())!.height;
+  const valor = async (nombre: string) => Number(await divisor.getAttribute(`aria-value${nombre}`));
+  expect(await valor('min')).toBeLessThanOrEqual(await valor('now'));
+  expect(await valor('now')).toBeLessThanOrEqual(await valor('max'));
+  expect(await valor('max')).toBeLessThan((await page.viewportSize())!.height);
 
   const d = (await divisor.boundingBox())!;
   await page.mouse.move(d.x + d.width / 2, d.y + 3);
