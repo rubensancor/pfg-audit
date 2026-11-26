@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { partes } from '../server/chat.ts';
 import { leerConfig } from '../server/config.ts';
 import { extraer } from '../server/extraccion.ts';
 import { MOTIVOS, aceptarPropuestos } from '../server/hilos.ts';
@@ -28,6 +29,34 @@ test.runIf(process.env.PFG_AUDIT_AGY)(
     }
   },
   20 * 60 * 1000,
+);
+
+test.runIf(process.env.PFG_AUDIT_AGY)(
+  'agy conversa sobre la memoria citando sus páginas y continúa la misma conversación',
+  async () => {
+    const { paginas } = await extraer(await crearPdf(MEMORIA));
+    const carpeta = await mkdtemp(join(tmpdir(), 'pfg-audit-agy-'));
+    try {
+      const modelo = crearModeloAgy(await leerConfig('config.json'));
+
+      const primera = await modelo.conversar({ paginas, carpeta, mensaje: '¿Qué base de datos eligen?', pagina: 1 });
+      expect(partes(primera.respuesta, paginas)).toContainEqual({ pagina: 1, existe: true });
+
+      // Only answerable from the previous turn: this message doesn't name the database.
+      const segunda = await modelo.conversar({
+        paginas,
+        carpeta,
+        mensaje: '¿Y qué motivo dan para esa elección?',
+        pagina: 1,
+        conversacion: primera.conversacion,
+      });
+      expect(segunda.conversacion).toBe(primera.conversacion);
+      expect(segunda.respuesta).toMatch(/moderna/i);
+    } finally {
+      await rm(carpeta, { recursive: true, force: true });
+    }
+  },
+  10 * 60 * 1000,
 );
 
 // A tiny made-up memoria: never a real one, they contain personal data.

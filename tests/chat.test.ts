@@ -1,0 +1,99 @@
+import { expect, test } from 'vitest';
+import type { EntradaChat } from '../server/modelo.ts';
+import { crearPdf } from './pdf.ts';
+import { servidorDePrueba } from './servidor.ts';
+
+const s = servidorDePrueba();
+
+async function conMemoria() {
+  const { id } = await (
+    await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']], [['El sistema responde en 20 ms.']]]))
+  ).json();
+  const enviar = (cuerpo: unknown) =>
+    fetch(`${s.base}/api/memorias/${id}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cuerpo),
+    });
+  return { id, enviar };
+}
+
+test('un mensaje llega al modelo con la página actual y la selección, y se recibe la respuesta', async () => {
+  const { enviar } = await conMemoria();
+  let recibido: EntradaChat | undefined;
+  s.conversar = async (e) => {
+    recibido = e;
+    return { respuesta: 'Lo justifica por la integridad.', conversacion: 'c1' };
+  };
+
+  const res = await enviar({ mensaje: '¿Esto lo justifica?', pagina: 1, seleccion: 'PostgreSQL' });
+
+  expect(res.status).toBe(201);
+  expect(await res.json()).toEqual({ rol: 'chat', partes: ['Lo justifica por la integridad.'] });
+  expect(recibido).toMatchObject({ mensaje: '¿Esto lo justifica?', pagina: 1, seleccion: 'PostgreSQL', conversacion: undefined });
+  expect(recibido!.paginas.map((p) => p.numero)).toEqual([1, 2]);
+});
+
+test('la conversación de una memoria se guarda, continúa y no se mezcla con la de otra', async () => {
+  const una = await conMemoria();
+  const otra = await conMemoria();
+  const continuadas: (string | undefined)[] = [];
+  s.conversar = async ({ mensaje, conversacion }) => {
+    continuadas.push(conversacion);
+    return { respuesta: `Respuesta a ${mensaje}`, conversacion: conversacion ?? `conv-${mensaje}` };
+  };
+
+  await una.enviar({ mensaje: 'Primera', pagina: 1 });
+  await una.enviar({ mensaje: 'Segunda', pagina: 2, seleccion: 'responde' });
+  await otra.enviar({ mensaje: 'De la otra', pagina: 1 });
+
+  expect(continuadas[0]).toBeUndefined();
+  expect(continuadas[1]).toBe('conv-Primera');
+  expect(continuadas[2]).toBeUndefined();
+  expect(await s.get(`/api/memorias/${una.id}/chat`)).toEqual({
+    mensajes: [
+      { rol: 'docente', texto: 'Primera', pagina: 1 },
+      { rol: 'chat', partes: ['Respuesta a Primera'] },
+      { rol: 'docente', texto: 'Segunda', pagina: 2, seleccion: 'responde' },
+      { rol: 'chat', partes: ['Respuesta a Segunda'] },
+    ],
+  });
+  expect((await s.get(`/api/memorias/${otra.id}/chat`)).mensajes.map((m: { texto?: string }) => m.texto)).toEqual([
+    'De la otra',
+    undefined,
+  ]);
+});
+
+test('las páginas citadas se reconocen y las que no existen se marcan como inválidas', async () => {
+  const { id, enviar } = await conMemoria();
+  s.conversar = async () => ({ respuesta: 'Elige PostgreSQL [p. 1] y mide 20 ms [p.2], pero no 9 [p. 9].', conversacion: 'c' });
+
+  const respuesta = await (await enviar({ mensaje: '¿Qué elige?', pagina: 1 })).json();
+
+  const esperadas = [
+    'Elige PostgreSQL ',
+    { pagina: 1, existe: true },
+    ' y mide 20 ms ',
+    { pagina: 2, existe: true },
+    ', pero no 9 ',
+    { pagina: 9, existe: false },
+    '.',
+  ];
+  expect(respuesta.partes).toEqual(esperadas);
+  expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1].partes).toEqual(esperadas);
+});
+
+test('un mensaje inválido se rechaza y un fallo del modelo se cuenta sin guardar nada', async () => {
+  const { id, enviar } = await conMemoria();
+  for (const cuerpo of [null, { mensaje: '  ', pagina: 1 }, { mensaje: 'Hola', pagina: 9 }, { mensaje: 'Hola', pagina: 1, seleccion: 3 }])
+    expect((await enviar(cuerpo)).status).toBe(400);
+
+  s.conversar = async () => {
+    throw new Error('Antigravity ha fallado: cuota agotada');
+  };
+  const res = await enviar({ mensaje: 'Hola', pagina: 1 });
+  expect(res.status).toBe(502);
+  expect((await res.json()).error).toMatch(/cuota agotada/);
+  expect(await s.get(`/api/memorias/${id}/chat`)).toEqual({ mensajes: [] });
+  expect((await fetch(`${s.base}/api/memorias/00000000-0000-0000-0000-000000000000/chat`)).status).toBe(404);
+});

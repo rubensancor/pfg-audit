@@ -23,6 +23,10 @@ const modelo: Modelo = {
         pregunta: `¿Qué quiere decir la página ${p.numero}?`,
       }));
   },
+  // Cites the last page, so a test can follow the citation away from page 1.
+  async conversar({ paginas }) {
+    return { respuesta: `Lo explica en la última página [p. ${paginas.length}].`, conversacion: 'doble' };
+  },
 };
 
 arrancar({ carpetaDatos, modelo }, Number(process.env.PORT));

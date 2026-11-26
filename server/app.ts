@@ -2,6 +2,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
+import { leerMensaje, partes, type Mensaje } from './chat.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
 import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion } from './hilos.ts';
 import type { Modelo } from './modelo.ts';
@@ -13,6 +14,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
   const enCurso = new Set<string>();
+  const conversando = new Set<string>();
   // Changes to hilos run one after another, so none overwrites another's hilos.json.
   let cola: Promise<unknown> = Promise.resolve();
   function enCola<T>(tarea: () => Promise<T>): Promise<T> {
@@ -151,6 +153,41 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       return hilos[i];
     });
     return hilo ? c.json(hilo) : c.json({ error: 'No existe ese hilo.' }, 404);
+  });
+
+  app.get('/api/memorias/:id/chat', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    return c.json({ mensajes: (await almacen.chat(memoria.id)).mensajes });
+  });
+
+  // Saved only once answered, so a failed message leaves the conversation as it was.
+  app.post('/api/memorias/:id/chat', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const pregunta = leerMensaje(await c.req.json().catch(() => undefined), memoria.paginas);
+    if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
+    // Two messages at once would both start a conversation and one would be lost.
+    if (conversando.has(memoria.id)) return c.json({ error: 'Espera a la respuesta del mensaje anterior.' }, 409);
+    conversando.add(memoria.id);
+    try {
+      const chat = await almacen.chat(memoria.id);
+      const { respuesta, conversacion } = await modelo.conversar({
+        paginas: memoria.paginas,
+        carpeta: almacen.carpeta(memoria.id),
+        mensaje: pregunta.texto,
+        pagina: pregunta.pagina,
+        seleccion: pregunta.seleccion,
+        conversacion: chat.conversacion,
+      });
+      const contestacion: Mensaje = { rol: 'chat', partes: partes(respuesta, memoria.paginas) };
+      await almacen.guardarChat(memoria.id, { conversacion, mensajes: [...chat.mensajes, pregunta, contestacion] });
+      return c.json(contestacion, 201);
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
+    } finally {
+      conversando.delete(memoria.id);
+    }
   });
 
   app.delete('/api/memorias/:id', async (c) =>

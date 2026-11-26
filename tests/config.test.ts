@@ -6,7 +6,7 @@ import { leerConfig } from '../server/config.ts';
 
 test('la carpeta de datos se toma del archivo de configuración, relativa a él', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'pfg-audit-config-'));
-  await writeFile(join(dir, 'config.json'), JSON.stringify({ carpetaDatos: 'mis-datos', modeloHilos: 'm' }));
+  await writeFile(join(dir, 'config.json'), JSON.stringify({ carpetaDatos: 'mis-datos', modeloHilos: 'm', modeloChat: 'c' }));
 
-  expect(await leerConfig(join(dir, 'config.json'))).toEqual({ carpetaDatos: join(dir, 'mis-datos'), modeloHilos: 'm' });
+  expect(await leerConfig(join(dir, 'config.json'))).toEqual({ carpetaDatos: join(dir, 'mis-datos'), modeloHilos: 'm', modeloChat: 'c' });
 });

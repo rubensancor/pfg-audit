@@ -174,3 +174,17 @@ test('seleccionar texto permite pedir hilos sobre la selección', async ({ page 
   await expect(nuevo).toContainText('Propuesto');
   await expect(nuevo.locator('blockquote')).toHaveText('PostgreSQL');
 });
+
+test('pulsar una página citada en el chat lleva a esa página', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  await expect(page.getByText('Página 1 de 2')).toBeVisible();
+
+  await chat.getByLabel('Mensaje').fill('¿Dónde lo explica?');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await expect(chat.getByText('¿Dónde lo explica?')).toBeVisible();
+  await chat.getByRole('button', { name: 'Ir a la página 2' }).click();
+
+  await expect(page.getByText('Página 2 de 2')).toBeVisible();
+  await expect(enLaPagina(page).getByText('Texto de la segunda página.')).toBeVisible();
+});

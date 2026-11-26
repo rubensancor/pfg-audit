@@ -11,19 +11,47 @@ export type EntradaHilos = {
   ambito?: { pagina: number; texto: string; existentes: Hilo[] };
 };
 
-// The only interface the tests replace with a double.
-export type Modelo = { proponerHilos(entrada: EntradaHilos): Promise<HiloCandidato[]> };
+// conversacion: the Antigravity conversation to continue; without it a new one starts.
+export type EntradaChat = {
+  paginas: Pagina[];
+  carpeta: string;
+  mensaje: string;
+  pagina: number;
+  seleccion?: string;
+  conversacion?: string;
+};
+export type RespuestaChat = { respuesta: string; conversacion: string };
 
-export function crearModeloAgy(opciones: { modeloHilos: string }): Modelo {
+// The only interface the tests replace with a double.
+export type Modelo = {
+  proponerHilos(entrada: EntradaHilos): Promise<HiloCandidato[]>;
+  conversar(entrada: EntradaChat): Promise<RespuestaChat>;
+};
+
+export function crearModeloAgy(opciones: { modeloHilos: string; modeloChat: string }): Modelo {
   return {
     async proponerHilos({ paginas, carpeta, ambito }) {
-      const salida = await ejecutarAgy({
+      const resultado = await ejecutarAgy({
         carpeta,
         modelo: opciones.modeloHilos,
         mensaje: `${INSTRUCCIONES_HILOS}${ambito ? instruccionesAmbito(ambito) : ''}\n\n${textoPaginado(paginas)}`,
         esquema: ESQUEMA_HILOS,
       });
-      return (salida as { hilos: HiloCandidato[] }).hilos;
+      return (resultado.structured_output as { hilos: HiloCandidato[] }).hilos;
+    },
+
+    // The memoria goes only in the first message: the conversation keeps it for the next ones.
+    async conversar({ paginas, carpeta, mensaje, pagina, seleccion, conversacion }) {
+      const contexto = `[El docente está en la página ${pagina}.]${
+        seleccion ? `\n[Ha seleccionado este texto de esa página:\n<<<\n${seleccion}\n>>>]` : ''
+      }\n\nMensaje del docente:\n${mensaje}`;
+      const resultado = await ejecutarAgy({
+        carpeta,
+        modelo: opciones.modeloChat,
+        mensaje: conversacion ? contexto : `${INSTRUCCIONES_CHAT}\n\n${textoPaginado(paginas)}\n\n${contexto}`,
+        conversacion,
+      });
+      return { respuesta: resultado.response as string, conversacion: resultado.conversation_id as string };
     },
   };
 }
@@ -75,6 +103,18 @@ Reglas:
 - No propongas repreguntas: solo una pregunta de apertura por hilo.
 - No uses herramientas ni leas archivos: todo lo que necesitas está en este mensaje.`;
 
+const INSTRUCCIONES_CHAT = `Eres un asistente que ayuda a un docente de un tribunal a leer la memoria de un Proyecto Fin de Grado (PFG) y a preparar su defensa. La defensa comprueba el dominio del estudiante: que entiende, justifica y sabe defender lo que dice su memoria.
+
+Debajo tienes el texto de la memoria, página a página. Cada página empieza con una línea «=== Página N ===». Cada mensaje del docente llega con la página que está leyendo y, si lo hay, el texto que ha seleccionado en ella.
+
+Reglas:
+- Lo que digas de la memoria sácalo solo de su texto. Detrás de cada afirmación sobre la memoria escribe la página de la que sale, con el formato [p. N], donde N es el número de la línea «=== Página N ===». Una marca por página: [p. 3] [p. 5].
+- Si la memoria no dice algo, dilo así, sin rellenarlo con conocimiento general.
+- Responde en el idioma en que está escrito el mensaje del docente, aunque la memoria o estas instrucciones estén en otro.
+- Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
+- No califiques la memoria ni propongas notas.
+- No uses herramientas ni leas archivos: todo lo que necesitas está en la conversación.`;
+
 const ESQUEMA_HILOS = {
   type: 'object',
   properties: {
@@ -111,7 +151,14 @@ const LIMITE_MS = 15 * 60 * 1000;
 // The memoria text goes through stdin (stream-json input), never as an argument: a long memoria
 // exceeds the command-line limit on some systems (about 32 000 characters on Windows).
 // Verified with agy 1.5.13: plain --print ignores stdin, so stream-json is required.
-async function ejecutarAgy(opciones: { carpeta: string; modelo: string; mensaje: string; esquema: object }): Promise<unknown> {
+// Gives agy's result event: structured_output with a schema, response otherwise, and conversation_id.
+async function ejecutarAgy(opciones: {
+  carpeta: string;
+  modelo: string;
+  mensaje: string;
+  esquema?: object;
+  conversacion?: string;
+}): Promise<Record<string, unknown>> {
   const args = [
     '--print=',
     '--model',
@@ -120,8 +167,8 @@ async function ejecutarAgy(opciones: { carpeta: string; modelo: string; mensaje:
     'stream-json',
     '--output-format',
     'stream-json',
-    '--json-schema',
-    JSON.stringify(opciones.esquema),
+    ...(opciones.esquema ? ['--json-schema', JSON.stringify(opciones.esquema)] : []),
+    ...(opciones.conversacion ? ['--conversation', opciones.conversacion] : []),
     '--settings',
     JSON.stringify(AJUSTES),
   ];
@@ -153,7 +200,8 @@ async function ejecutarAgy(opciones: { carpeta: string; modelo: string; mensaje:
       }
     })
     .find((e) => e.event === 'result')?.result;
-  if (resultado?.status === 'SUCCESS' && resultado.structured_output) return resultado.structured_output;
+  if (resultado?.status === 'SUCCESS' && (opciones.esquema ? resultado.structured_output : resultado.response))
+    return resultado;
   const causa = resultado?.error || errores.trim() || (codigo === null ? 'tardó demasiado y se detuvo' : `salió con código ${codigo}`);
   throw new Error(`Antigravity ha fallado: ${causa}`);
 }

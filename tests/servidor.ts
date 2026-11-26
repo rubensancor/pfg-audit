@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
 import { arrancar } from '../server/app.ts';
 import type { HiloCandidato } from '../server/hilos.ts';
-import type { EntradaHilos } from '../server/modelo.ts';
+import type { EntradaChat, EntradaHilos, RespuestaChat } from '../server/modelo.ts';
 
 // Starts the real server on a random port for each test, with the model double.
 export function servidorDePrueba() {
@@ -14,6 +14,7 @@ export function servidorDePrueba() {
     carpetaDatos: '',
     // What the model double answers; each test sets its own.
     proponerHilos: async (_: EntradaHilos): Promise<HiloCandidato[]> => [],
+    conversar: async (_: EntradaChat): Promise<RespuestaChat> => ({ respuesta: '', conversacion: 'c' }),
     cargar(pdf: Uint8Array, nombre = 'memoria.pdf') {
       return fetch(`${s.base}/api/memorias`, {
         method: 'POST',
@@ -30,7 +31,8 @@ export function servidorDePrueba() {
   beforeEach(async () => {
     s.carpetaDatos = await mkdtemp(join(tmpdir(), 'pfg-audit-'));
     s.proponerHilos = async () => [];
-    const modelo = { proponerHilos: (e: EntradaHilos) => s.proponerHilos(e) };
+    s.conversar = async () => ({ respuesta: '', conversacion: 'c' });
+    const modelo = { proponerHilos: (e: EntradaHilos) => s.proponerHilos(e), conversar: (e: EntradaChat) => s.conversar(e) };
     const servidor = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
     await new Promise((r) => servidor.once('listening', r));
     s.base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;

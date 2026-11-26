@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Chat } from './chat.ts';
 import type { Extraccion } from './extraccion.ts';
 import type { Generacion, Hilo } from './hilos.ts';
 
@@ -73,6 +74,10 @@ export function crearAlmacen(carpetaDatos: string) {
     hilos,
 
     guardarHilos: (id: string, hilos: Hilo[]) => escribir(id, 'hilos.json', hilos),
+
+    chat: async (id: string): Promise<Chat> => (await leer<Chat>(id, 'chat.json')) ?? { mensajes: [] },
+
+    guardarChat: (id: string, chat: Chat) => escribir(id, 'chat.json', chat),
 
     async listar(): Promise<ResumenMemoria[]> {
       const ids = await readdir(carpetaDatos).catch(() => []);

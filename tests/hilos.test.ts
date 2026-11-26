@@ -163,7 +163,7 @@ test('una generación que se cortó porque se cerró la herramienta aparece como
   const { id } = await (await s.cargar(await memoria())).json();
 
   // The tool is started again on the same data folder.
-  const modelo = { proponerHilos: async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')] };
+  const modelo = { proponerHilos: async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')], conversar: s.conversar };
   const otro = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
   await new Promise((r) => otro.once('listening', r));
   const base = `http://127.0.0.1:${(otro.address() as AddressInfo).port}`;
