@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -38,6 +38,7 @@ test('un hilo propio sobre una selección, un párrafo o una página entera apar
 test('un hilo propio inválido se rechaza', async () => {
   const { id, crear } = await conMemoria();
   const invalidos = [
+    null,
     { ...base, ambito: 'seleccion', cita: 'texto que no está' },
     { ...base, ambito: 'seleccion' },
     { ...base, ambito: 'parrafo', cita: 'PostgreSQL' }, // a fragment, not a whole paragraph
@@ -53,4 +54,23 @@ test('un hilo propio inválido se rechaza', async () => {
 test('un hilo propio de una memoria que no existe da 404', async () => {
   const res = await fetch(`${s.base}/api/memorias/00000000-0000-0000-0000-000000000000/hilos`, { method: 'POST', body: '{}' });
   expect(res.status).toBe(404);
+});
+
+test('un hilo propio creado mientras se generan los propuestos no se pierde', async () => {
+  let terminar = () => {};
+  s.proponerHilos = () =>
+    new Promise((r) => {
+      terminar = () => r([{ pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'x', pregunta: '¿Propuesto?' }]);
+    });
+  const { id, crear } = await conMemoria();
+  expect((await crear({ ...base, ambito: 'pagina' })).status).toBe(201);
+
+  terminar();
+  await vi.waitFor(async () => {
+    const { generacion } = await s.get(`/api/memorias/${id}/hilos`);
+    expect(generacion.estado).toBe('lista');
+  });
+
+  const { hilos } = await s.get(`/api/memorias/${id}/hilos`);
+  expect(hilos.map((h: { pregunta: string }) => h.pregunta).sort()).toEqual(['¿Por qué?', '¿Propuesto?']);
 });

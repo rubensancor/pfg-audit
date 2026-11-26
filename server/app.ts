@@ -13,15 +13,25 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
   const enCurso = new Set<string>();
-  // Hilo edits run one after another, so two quick ones never overwrite each other's hilos.json.
+  // Changes to hilos run one after another, so none overwrites another's hilos.json.
   let cola: Promise<unknown> = Promise.resolve();
+  function enCola<T>(tarea: () => Promise<T>): Promise<T> {
+    const resultado = cola.then(tarea);
+    cola = resultado.catch(() => {});
+    return resultado;
+  }
 
   // Runs in the background: the docente can read while the hilos are generated.
   async function generar(id: string, paginas: Pagina[]) {
     enCurso.add(id);
     try {
       const candidatos = await modelo.proponerHilos({ paginas, carpeta: almacen.carpeta(id) });
-      await almacen.guardarHilos(id, aceptarPropuestos(candidatos, paginas));
+      const propuestos = aceptarPropuestos(candidatos, paginas);
+      // The docente may have created hilos propios while the model was working.
+      await enCola(async () => {
+        const propios = (await almacen.hilos(id)).filter((h) => h.origen === 'propio');
+        await almacen.guardarHilos(id, [...propuestos, ...propios]);
+      });
       await almacen.guardarGeneracion(id, { estado: 'lista' });
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
@@ -97,9 +107,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (!memoria) return c.json(noEncontrada, 404);
     const hilo = crearPropio(await c.req.json().catch(() => undefined), memoria.paginas);
     if (typeof hilo === 'string') return c.json({ error: hilo }, 400);
-    const alta = cola.then(async () => almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]));
-    cola = alta.catch(() => {});
-    await alta;
+    await enCola(async () => almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]));
     return c.json(hilo, 201);
   });
 
@@ -109,7 +117,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (!memoria) return c.json(noEncontrada, 404);
     const cambios = leerCambios(await c.req.json().catch(() => undefined));
     if (typeof cambios === 'string') return c.json({ error: cambios }, 400);
-    const cambio = cola.then(async () => {
+    const hilo = await enCola(async () => {
       const hilos = await almacen.hilos(memoria.id);
       const i = hilos.findIndex((h) => h.id === c.req.param('hilo'));
       if (i < 0) return undefined;
@@ -117,8 +125,6 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       await almacen.guardarHilos(memoria.id, hilos);
       return hilos[i];
     });
-    cola = cambio.catch(() => {});
-    const hilo = await cambio;
     return hilo ? c.json(hilo) : c.json({ error: 'No existe ese hilo.' }, 404);
   });
 

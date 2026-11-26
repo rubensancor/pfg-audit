@@ -134,6 +134,7 @@ function NuevoHilo({ pagina, parrafos, seleccion, crear }: { pagina: number; par
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
+    setError(undefined);
     const cita = ambito === 'seleccion' ? fijada : ambito === 'parrafo' ? parrafos[parrafo] : undefined;
     try {
       await crear({ ambito, pagina, cita, motivo, pregunta });

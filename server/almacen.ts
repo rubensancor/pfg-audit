@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Extraccion } from './extraccion.ts';
 import type { Generacion, Hilo } from './hilos.ts';
@@ -24,7 +24,12 @@ export function crearAlmacen(carpetaDatos: string) {
   }
 
   // Never creates the folder: a generation that ends after the memoria was deleted must not bring it back.
-  const escribir = (id: string, nombre: string, datos: unknown) => writeFile(archivo(id, nombre), JSON.stringify(datos));
+  // Written aside and renamed, so a request never reads a half-written file.
+  async function escribir(id: string, nombre: string, datos: unknown) {
+    const temporal = archivo(id, `${nombre}.${randomUUID()}.tmp`);
+    await writeFile(temporal, JSON.stringify(datos));
+    await rename(temporal, archivo(id, nombre));
+  }
 
   async function obtener(id: string): Promise<Memoria | undefined> {
     if (!ID.test(id)) return undefined;
@@ -83,7 +88,8 @@ export function crearAlmacen(carpetaDatos: string) {
     // Removes the whole subfolder: the PDF and everything generated from it.
     async borrar(id: string): Promise<boolean> {
       if (!(await obtener(id))) return false;
-      await rm(carpeta(id), { recursive: true, force: true });
+      // Retries: a generation still running may write into the folder while it is being removed.
+      await rm(carpeta(id), { recursive: true, force: true, maxRetries: 3 });
       return true;
     },
 

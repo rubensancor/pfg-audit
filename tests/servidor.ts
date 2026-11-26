@@ -39,7 +39,7 @@ export function servidorDePrueba() {
 
   afterEach(async () => {
     cerrar();
-    await rm(s.carpetaDatos, { recursive: true, force: true });
+    await rm(s.carpetaDatos, { recursive: true, force: true, maxRetries: 3 });
   });
 
   return s;

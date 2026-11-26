@@ -61,7 +61,9 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   useEffect(() => {
     void fetch(`/api/memorias/${id}`)
       .then((r) => r.json())
-      .then((m) => setParrafos(m.paginas.map((p: { parrafos: string[] }) => p.parrafos)));
+      .then((m) => setParrafos(m.paginas.map((p: { parrafos: string[] }) => p.parrafos)))
+      // Without them the form just doesn't offer the paragraph ámbito.
+      .catch(() => {});
   }, [id]);
 
   // The text selected in the page, kept for the form of a hilo propio.
