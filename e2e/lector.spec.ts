@@ -9,15 +9,22 @@ test('cargar un PDF muestra su primera página en el lector', async ({ page }) =
   await page.locator('input[type=file]').setInputFiles({ name: nombre, mimeType: 'application/pdf', buffer: Buffer.from(pdf) });
 
   await expect(page.getByRole('listitem').filter({ hasText: nombre })).toBeVisible();
-  await expect(page.getByText('Página 1 de 2')).toBeVisible();
+  await expect(campoPagina(page)).toHaveValue('1');
+  await expect(page.getByText('de 2')).toBeVisible();
   await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
   await expect(enLaPagina(page).getByText('Texto de la segunda página.')).toBeVisible();
 });
 
-// The rendered page itself (its pdf.js text layer), not the hilos in the margin.
+// The rendered pages themselves (their pdf.js text layer), not the hilos in the margin.
 const enLaPagina = (page: Page) => page.locator('.pagina');
+const campoPagina = (page: Page) => page.getByRole('textbox', { name: 'Página', exact: true });
+
+async function irALaPagina(page: Page, numero: number) {
+  await campoPagina(page).fill(String(numero));
+  await campoPagina(page).press('Enter');
+}
 
 async function cargarEnLector(page: Page, paginas: string[][][]) {
   const nombre = `memoria-${Date.now()}-${Math.random()}.pdf`;
@@ -70,7 +77,7 @@ test('cada hilo aparece en el margen de su página, con su motivo', async ({ pag
   await expect(margen.getByText('Explicación')).toBeVisible();
   await expect(margen.getByText('¿Qué quiere decir la página 2?')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await irALaPagina(page, 2);
   await expect(margen.getByText('¿Qué quiere decir la página 2?')).toBeVisible();
   await expect(margen.getByText('¿Qué quiere decir la página 1?')).toHaveCount(0);
 });
@@ -188,14 +195,14 @@ test('seleccionar texto permite pedir hilos sobre la selección', async ({ page 
 test('pulsar una página citada en el chat lleva a esa página', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
-  await expect(page.getByText('Página 1 de 2')).toBeVisible();
+  await expect(campoPagina(page)).toHaveValue('1');
 
   await chat.getByLabel('Mensaje').fill('¿Dónde lo explica?');
   await chat.getByRole('button', { name: 'Enviar' }).click();
   await expect(chat.getByText('¿Dónde lo explica?')).toBeVisible();
   await chat.getByRole('button', { name: 'Ir a la página 2' }).click();
 
-  await expect(page.getByText('Página 2 de 2')).toBeVisible();
+  await expect(campoPagina(page)).toHaveValue('2');
   await expect(enLaPagina(page).getByText('Texto de la segunda página.')).toBeVisible();
 });
 
@@ -217,4 +224,65 @@ test('desde el chat se piden hilos y se crea un hilo propio, y aparecen en el ma
   const propio = margen.getByRole('article').filter({ hasText: '¿Qué falta aquí?' });
   await expect(propio).toContainText('Propio');
   await expect(propio).toContainText('He propuesto 1 hilo nuevo sobre p. 1.');
+});
+
+test('escribir un número en el campo de página lleva a esa página, sin pintar toda la memoria', async ({ page }) => {
+  const paginas = Array.from({ length: 60 }, (_, i) => [[`Texto de la página ${i + 1}.`]]);
+  await cargarEnLector(page, paginas);
+  await expect(enLaPagina(page).getByText('Texto de la página 1.')).toBeVisible();
+  await expect(page.getByText('de 60')).toBeVisible();
+  await expect(enLaPagina(page)).toHaveCount(60);
+  expect(await page.locator('.pagina canvas').count()).toBeLessThan(10);
+
+  await irALaPagina(page, 31);
+
+  await expect(enLaPagina(page).getByText('Texto de la página 31.')).toBeInViewport();
+  await expect(campoPagina(page)).toHaveValue('31');
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  // Only the first pages get hilos (MAX_HILOS); the margin's paragraphs show it is on page 31.
+  await expect(margen.getByLabel('Párrafo')).toContainText('Texto de la página 31.');
+  expect(await page.locator('.pagina canvas').count()).toBeLessThan(10);
+});
+
+test('el campo de página sigue al scroll', async ({ page }) => {
+  await cargarEnLector(page, [[['Uno.']], [['Dos.']], [['Tres.']]]);
+  await expect(campoPagina(page)).toHaveValue('1');
+
+  await enLaPagina(page).nth(2).scrollIntoViewIfNeeded();
+
+  await expect(campoPagina(page)).toHaveValue('3');
+});
+
+test('− / + cambian el tamaño de la página y el porcentaje', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
+  const tamano = page.getByText(/^\d+ %$/);
+  const porcentaje = async () => Number((await tamano.textContent())!.split(' ')[0]);
+  const antes = await porcentaje();
+  const ancho = async () => (await enLaPagina(page).boundingBox())!.width;
+  const anchoAntes = await ancho();
+
+  await page.getByRole('button', { name: 'Ampliar' }).click();
+
+  await expect(tamano).not.toHaveText(`${antes} %`);
+  expect(await porcentaje()).toBeGreaterThan(antes);
+  expect(await ancho()).toBeGreaterThan(anchoAntes);
+
+  await page.getByRole('button', { name: 'Reducir' }).click();
+  await page.getByRole('button', { name: 'Reducir' }).click();
+  expect(await ancho()).toBeLessThan(anchoAntes);
+});
+
+test('seleccionar texto de otra página la convierte en la página actual', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await expect(campoPagina(page)).toHaveValue('1');
+
+  await enLaPagina(page).getByText('Texto de la segunda página.').evaluate((el) => {
+    const rango = document.createRange();
+    rango.selectNodeContents(el);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(rango);
+  });
+
+  await expect(campoPagina(page)).toHaveValue('2');
 });

@@ -69,10 +69,12 @@ body {
 .app {
   display: grid;
   grid-template-columns: 18rem 1fr;
-  min-height: 100vh;
+  /* main scrolls on its own, so the sticky controls beside the pages stay in view. */
+  height: 100vh;
 }
 
 .memorias {
+  overflow-y: auto;
   background: var(--panel);
   border-right: 1px solid var(--borde);
   padding: 1rem;
@@ -138,16 +140,52 @@ main {
   margin-bottom: 1rem;
 }
 
+/* The page field and the size stay in view while the pages scroll under them. */
+.lectura > nav {
+  position: sticky;
+  top: -1rem; /* main's padding */
+  z-index: 1;
+  padding: 0.5rem 0;
+  background: var(--fondo);
+}
+
+.lectura > nav input {
+  font: inherit;
+  text-align: center;
+  color: var(--texto);
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+}
+
+.tamano {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.paginas {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
 /* The page in the centre, its hilos in the margin. */
 .cuerpo {
   display: flex;
   gap: 1rem;
-  justify-content: center;
+  /* safe: an enlarged page overflows to the right, where it can be scrolled to. */
+  justify-content: safe center;
   align-items: flex-start;
 }
 
 .margen {
   flex: 0 0 20rem;
+  position: sticky;
+  top: 3rem;
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -365,6 +403,7 @@ main {
   color-scheme: light;
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+  scroll-margin-top: 3.5rem; /* below the sticky nav */
 }
 
 .pagina canvas {
@@ -456,5 +495,10 @@ main {
 
   .app {
     display: block;
+    height: auto;
+  }
+
+  main {
+    overflow: visible;
   }
 }

@@ -2,18 +2,26 @@ import { GlobalWorkerOptions, TextLayer, getDocument, type PDFDocumentProxy } fr
 import trabajador from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { localizarCita, type Tramo, type ItemTexto } from '../server/hilos.ts';
 import { Chat } from './Chat.tsx';
 import { Guion } from './Guion.tsx';
 import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
 
 GlobalWorkerOptions.workerSrc = trabajador;
-const ESCALA_MAX = 1.5;
 const ANCHO_MARGEN = 336; // .margen (20rem) plus the gap beside the page
+const [ESCALA_MIN, ESCALA_MAX] = [0.3, 4];
+
+// The page of the continuous scroll that holds a node, counted from 1; 0 if none does.
+const paginaDe = (paginas: HTMLElement, nodo: Node | null | undefined) => {
+  const caja = (nodo instanceof Element ? nodo : nodo?.parentElement)?.closest('.pagina');
+  return caja ? Array.from(paginas.children).indexOf(caja) + 1 : 0;
+};
 
 // The text layer drawn for a page: one pdf.js element per text item.
-type TextoPintado = { pagina: number; items: ItemTexto[]; divs: HTMLElement[] };
+type TextoPintado = { items: ItemTexto[]; divs: HTMLElement[] };
+// A page's size at 100 %.
+type Tamano = { ancho: number; alto: number };
 
 // Highlights the tramos as pdf.js's own viewer does, splitting each item's element so the
 // highlight sits on the same coordinates pdf.js uses for the text.
@@ -38,26 +46,126 @@ function resaltar({ items, divs }: TextoPintado, tramos: Tramo[]) {
   }
 }
 
+type PropsPagina = { pdf: PDFDocumentProxy; numero: number; tamano: Tamano; escala: number; citas: string[] };
+
+// One page of the continuous scroll. It is drawn only near the view; elsewhere it just keeps its size.
+function Pagina({ pdf, numero, tamano, escala, citas }: PropsPagina) {
+  const caja = useRef<HTMLDivElement>(null);
+  const lienzo = useRef<HTMLCanvasElement>(null);
+  const capaTexto = useRef<HTMLDivElement>(null);
+  const [cerca, setCerca] = useState(false);
+  const [pintado, setPintado] = useState<TextoPintado>();
+
+  useEffect(() => {
+    // A screen above and below, so the next page is usually drawn before it shows.
+    const observador = new IntersectionObserver(([e]) => setCerca(e.isIntersecting), { rootMargin: '100% 0px' });
+    observador.observe(caja.current!);
+    return () => observador.disconnect();
+  }, []);
+
+  useEffect(() => {
+    setPintado(undefined);
+    if (!cerca) return;
+    let cancelado = false;
+    let cancelar = () => {};
+    const pintar = async () => {
+      const pag = await pdf.getPage(numero);
+      if (cancelado) return;
+      const viewport = pag.getViewport({ scale: escala });
+      const canvas = lienzo.current!;
+      // Draw at the screen's pixel density so the text stays sharp on high-resolution screens.
+      const densidad = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(viewport.width * densidad);
+      canvas.height = Math.floor(viewport.height * densidad);
+      canvas.style.width = `${viewport.width}px`;
+      canvas.style.height = `${viewport.height}px`;
+      capaTexto.current!.replaceChildren();
+      const transform = densidad === 1 ? undefined : [densidad, 0, 0, densidad, 0, 0];
+      const render = pag.render({ canvas, viewport, transform });
+      const contenido = await pag.getTextContent();
+      if (cancelado) return;
+      const texto = new TextLayer({ textContentSource: contenido, container: capaTexto.current!, viewport });
+      cancelar = () => {
+        render.cancel();
+        texto.cancel();
+      };
+      await Promise.all([render.promise, texto.render()]);
+      if (cancelado) return;
+      // Marked-content items carry no text and get no element.
+      const items = (contenido.items as TextItem[]).filter((i) => i.str !== undefined);
+      setPintado({ items, divs: texto.textDivs });
+    };
+    // A render cancelled by a quick scroll or resize rejects; nothing to report.
+    pintar().catch(() => {});
+    return () => {
+      cancelado = true;
+      cancelar();
+    };
+  }, [pdf, numero, escala, cerca]);
+
+  // Keyed on the citas, not on every poll, so re-highlighting doesn't clear the docente's selection.
+  const claveCitas = JSON.stringify(citas);
+  useEffect(() => {
+    // shortcut: pdf.js caps the text elements on huge pages and then nothing is highlighted; map items to divs if real memorias hit it.
+    if (!pintado || pintado.divs.length < pintado.items.length) return;
+    resaltar(pintado, citas.flatMap((c) => localizarCita(c, pintado.items)));
+  }, [pintado, claveCitas]);
+
+  const estilo = { width: tamano.ancho * escala, height: tamano.alto * escala, '--scale-factor': escala } as CSSProperties;
+  return (
+    <div ref={caja} className="pagina" style={estilo}>
+      {cerca && (
+        <>
+          <canvas ref={lienzo} />
+          <div ref={capaTexto} className="textLayer" />
+        </>
+      )}
+    </div>
+  );
+}
+
 type Props = { id: string; nombre: string; paginasSinTexto: number[]; alCambiarEstado: () => void };
 
 export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
+  const [tamanos, setTamanos] = useState<Tamano[]>();
+  // The page that fills most of the view; the margin and the chat work on it.
   const [pagina, setPagina] = useState(1);
+  const [campo, setCampo] = useState<string>();
+  const [ajuste, setAjuste] = useState<number>();
+  const [tamanoElegido, setTamanoElegido] = useState<number>();
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
-  const [pintado, setPintado] = useState<TextoPintado>();
   const { estado, reintentar, cambiar, crear, pedir, anadir } = useHilos(id, alCambiarEstado);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
-  const lienzo = useRef<HTMLCanvasElement>(null);
-  const capaTexto = useRef<HTMLDivElement>(null);
   const cuerpo = useRef<HTMLDivElement>(null);
+  const paginas = useRef<HTMLDivElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const escala = tamanoElegido ?? ajuste;
 
   useEffect(() => {
     const tarea = getDocument({ url: `/api/memorias/${id}/pdf` });
     tarea.promise.then(setPdf, () => setError(true));
     return () => void tarea.destroy();
   }, [id]);
+
+  // Every page's size up front, so pages not yet drawn reserve their space and the scroll doesn't jump.
+  useEffect(() => {
+    if (!pdf) return;
+    const todas = Array.from({ length: pdf.numPages }, (_, i) => pdf.getPage(i + 1));
+    Promise.all(todas)
+      .then((ps) => setTamanos(ps.map((p) => p.getViewport({ scale: 1 })).map((v) => ({ ancho: v.width, alto: v.height }))))
+      .catch(() => setError(true));
+  }, [pdf]);
+
+  // Fit the widest page beside its margin.
+  // shortcut: not recomputed when the window is resized; add a ResizeObserver if docentes ask.
+  useLayoutEffect(() => {
+    if (!tamanos) return;
+    const ancho = (cuerpo.current!.clientWidth - ANCHO_MARGEN) / Math.max(...tamanos.map((t) => t.ancho));
+    setAjuste(Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, ancho)));
+  }, [tamanos]);
 
   useEffect(() => {
     void fetch(`/api/memorias/${id}`)
@@ -67,70 +175,61 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
       .catch(() => {});
   }, [id]);
 
-  // The text selected in the page, kept for the form of a hilo propio.
+  // The text selected in the pages, kept for the form of a hilo propio.
   useEffect(() => {
     const alSeleccionar = () => {
       const sel = document.getSelection();
-      const dentro = !!sel && !sel.isCollapsed && !!capaTexto.current?.contains(sel.anchorNode);
-      setSeleccion(dentro ? sel.toString().trim() : '');
+      const enPagina = sel && !sel.isCollapsed ? paginaDe(paginas.current!, sel.anchorNode) : 0;
+      setSeleccion(enPagina ? sel!.toString().trim() : '');
+      // A hilo on the selection belongs to the page it was selected on.
+      if (enPagina) setPagina(enPagina);
     };
     document.addEventListener('selectionchange', alSeleccionar);
     return () => document.removeEventListener('selectionchange', alSeleccionar);
   }, []);
 
+  // The current page follows the scroll.
   useEffect(() => {
-    if (!pdf) return;
-    let cancelado = false;
-    let cancelar = () => {};
-    const pintar = async () => {
-      const pag = await pdf.getPage(pagina);
-      if (cancelado) return;
-      // Fit the page beside its margin.
-      // shortcut: not recomputed when the window is resized; add a ResizeObserver if docentes ask.
-      const disponible = cuerpo.current!.clientWidth - ANCHO_MARGEN;
-      const escala = Math.min(ESCALA_MAX, Math.max(0.5, disponible / pag.getViewport({ scale: 1 }).width));
-      const viewport = pag.getViewport({ scale: escala });
-      const canvas = lienzo.current!;
-      const capa = capaTexto.current!;
-      // Draw at the screen's pixel density so the text stays sharp on high-resolution screens.
-      const densidad = window.devicePixelRatio || 1;
-      canvas.width = Math.floor(viewport.width * densidad);
-      canvas.height = Math.floor(viewport.height * densidad);
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      capa.parentElement!.style.setProperty('--scale-factor', String(escala));
-      capa.replaceChildren();
-      const transform = densidad === 1 ? undefined : [densidad, 0, 0, densidad, 0, 0];
-      const render = pag.render({ canvas, viewport, transform });
-      const contenido = await pag.getTextContent();
-      if (cancelado) return;
-      const texto = new TextLayer({ textContentSource: contenido, container: capa, viewport });
-      cancelar = () => {
-        render.cancel();
-        texto.cancel();
-      };
-      await Promise.all([render.promise, texto.render()]);
-      if (cancelado) return;
-      // Marked-content items carry no text and get no element.
-      const items = (contenido.items as TextItem[]).filter((i) => i.str !== undefined);
-      setPintado({ pagina, items, divs: texto.textDivs });
+    const calcular = () => {
+      // The page holds still while text is selected on it or the docente writes in its margin.
+      const sel = document.getSelection();
+      if (sel && !sel.isCollapsed && paginaDe(paginas.current!, sel.anchorNode)) return;
+      if (document.activeElement?.closest('.margen')) return;
+      const arriba = nav.current?.getBoundingClientRect().bottom ?? 0;
+      let actual = 0;
+      let mejor = 0;
+      Array.from(paginas.current?.children ?? []).forEach((el, i) => {
+        const r = el.getBoundingClientRect();
+        const vista = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, arriba);
+        if (vista > mejor) [actual, mejor] = [i + 1, vista];
+      });
+      // Nothing in view (the guion is open): keep the page.
+      if (actual) setPagina(actual);
     };
-    // A render cancelled by a quick page change rejects; nothing to report.
-    pintar().catch(() => {});
+    calcular();
+    document.addEventListener('scroll', calcular, { capture: true, passive: true });
+    window.addEventListener('resize', calcular);
     return () => {
-      cancelado = true;
-      cancelar();
+      document.removeEventListener('scroll', calcular, { capture: true });
+      window.removeEventListener('resize', calcular);
     };
-  }, [pdf, pagina]);
+  }, [escala, tamanos]);
 
-  // Keyed on the citas, not on every poll, so re-highlighting doesn't clear the docente's selection.
-  const citas = pintado ? hilosDeLaPagina(estado, pintado.pagina).map((h) => h.cita) : [];
-  const claveCitas = JSON.stringify(citas);
-  useEffect(() => {
-    // shortcut: pdf.js caps the text elements on huge pages and then nothing is highlighted; map items to divs if real memorias hit it.
-    if (!pintado || pintado.divs.length < pintado.items.length) return;
-    resaltar(pintado, citas.flatMap((c) => localizarCita(c, pintado.items)));
-  }, [pintado, claveCitas]);
+  const mostrar = (numero: number) => paginas.current?.children[numero - 1]?.scrollIntoView();
+  const irA = (numero: number) => {
+    setPagina(numero);
+    mostrar(numero);
+  };
+
+  // Changing the size keeps the docente on the page they were reading.
+  // shortcut: lands on the top of the page, not on the line being read; keep the offset within the page if docentes ask.
+  useLayoutEffect(() => {
+    if (tamanoElegido) mostrar(pagina);
+  }, [tamanoElegido]);
+
+  // Steps of 10 %, from whatever size the page has now.
+  const cambiarTamano = (pasos: number, actual: number) =>
+    setTamanoElegido(Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, Math.round(actual * 10 + pasos) / 10)));
 
   if (error) return <p role="alert">No se ha podido abrir la memoria.</p>;
   if (!pdf) return <p>Abriendo la memoria…</p>;
@@ -138,20 +237,42 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   return (
     <section className="lector">
       {verGuion && <Guion id={id} nombre={nombre} volver={() => setVerGuion(false)} />}
-      {/* Hidden rather than unmounted, so the page stays drawn for when the docente comes back. */}
+      {/* Hidden rather than unmounted, so the reading keeps its place for when the docente comes back. */}
       <div hidden={verGuion}>
         <div className="con-chat">
           <div className="lectura">
-            <nav>
-              <button disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)}>
-                Anterior
-              </button>
-              <span>
-                Página {pagina} de {pdf.numPages}
-              </span>
-              <button disabled={pagina >= pdf.numPages} onClick={() => setPagina(pagina + 1)}>
-                Siguiente
-              </button>
+            <nav ref={nav}>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const n = Math.round(Number(campo));
+                  if (campo?.trim() && Number.isFinite(n)) irA(Math.min(pdf.numPages, Math.max(1, n)));
+                  setCampo(undefined);
+                }}
+              >
+                Página{' '}
+                <input
+                  aria-label="Página"
+                  inputMode="numeric"
+                  size={3}
+                  value={campo ?? pagina}
+                  onChange={(e) => setCampo(e.target.value)}
+                  onFocus={(e) => e.target.select()}
+                  onBlur={() => setCampo(undefined)}
+                />{' '}
+                de {pdf.numPages}
+              </form>
+              {escala && (
+                <span className="tamano">
+                  <button aria-label="Reducir" onClick={() => cambiarTamano(-1, escala)}>
+                    −
+                  </button>
+                  <span>{Math.round(escala * 100)} %</span>
+                  <button aria-label="Ampliar" onClick={() => cambiarTamano(1, escala)}>
+                    +
+                  </button>
+                </span>
+              )}
               <button onClick={() => setVerGuion(true)}>Ver el guion</button>
             </nav>
             {paginasSinTexto.length > 0 && (
@@ -161,9 +282,19 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               </p>
             )}
             <div className="cuerpo" ref={cuerpo}>
-              <div className="pagina">
-                <canvas ref={lienzo} />
-                <div ref={capaTexto} className="textLayer" />
+              <div className="paginas" ref={paginas}>
+                {tamanos &&
+                  escala &&
+                  tamanos.map((tamano, i) => (
+                    <Pagina
+                      key={i}
+                      pdf={pdf}
+                      numero={i + 1}
+                      tamano={tamano}
+                      escala={escala}
+                      citas={hilosDeLaPagina(estado, i + 1).map((h) => h.cita)}
+                    />
+                  ))}
               </div>
               <Margen estado={estado} pagina={pagina} reintentar={reintentar} cambiar={cambiar}
                 crear={crear}
@@ -178,7 +309,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
             pagina={pagina}
             seleccion={seleccion}
             parrafos={parrafos[pagina - 1] ?? []}
-            irA={setPagina}
+            irA={irA}
             crear={crear}
             alRecibirHilos={anadir}
           />
