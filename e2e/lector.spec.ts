@@ -507,3 +507,73 @@ test('seleccionar texto de otra página la convierte en la página actual', asyn
 
   await expect(campoPagina(page)).toHaveValue('2');
 });
+
+const indice = (page: Page) => page.getByRole('navigation', { name: 'Índice' });
+
+test('el índice sale de los marcadores, cuenta los hilos de cada sección, marca la actual y lleva a su página', async ({ page }) => {
+  const paginas = Array.from({ length: 6 }, (_, i) => [[`Texto de la página ${i + 1}.`]]);
+  const nombre = `memoria-${Date.now()}-${Math.random()}.pdf`;
+  await page.goto('/');
+  const buffer = Buffer.from(await crearPdf(paginas, [
+    { titulo: 'Introducción', pagina: 1 },
+    { titulo: 'Resultados', pagina: 4 },
+  ]));
+  await page.locator('input[type=file]').setInputFiles({ name: nombre, mimeType: 'application/pdf', buffer });
+  await expect(grupo(page, 6).getByRole('article')).toHaveCount(1);
+
+  const intro = indice(page).getByRole('button', { name: /^Introducción/ });
+  const resultados = indice(page).getByRole('button', { name: /^Resultados/ });
+  await expect(intro).toContainText('3 hilos');
+  await expect(resultados).toContainText('p. 4');
+  await expect(intro).toHaveAttribute('aria-current', 'location');
+
+  await grupo(page, 4).getByRole('button', { name: 'Elegir' }).click();
+  await expect(resultados).toContainText('1 elegido');
+
+  await resultados.click();
+  await expect(campoPagina(page)).toHaveValue('4');
+  await expect(enLaPagina(page).getByText('Texto de la página 4.')).toBeInViewport();
+  await expect(resultados).toHaveAttribute('aria-current', 'location');
+  await expect(intro).not.toHaveAttribute('aria-current');
+
+  await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
+  await expect(campoPagina(page)).toHaveValue('2');
+  await expect(intro).toHaveAttribute('aria-current', 'location');
+});
+
+test('sin marcadores, el índice es la lista de páginas con hilos', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [], [['Texto de la tercera página.']]]);
+
+  await expect(indice(page).getByRole('button')).toHaveText([/^Página 1\s*1 hilo$/, /^Página 3\s*1 hilo$/]);
+  await expect(indice(page).getByRole('button', { name: /^Página 1/ })).toHaveAttribute('aria-current', 'location');
+
+  await indice(page).getByRole('button', { name: /^Página 3/ }).click();
+  await expect(campoPagina(page)).toHaveValue('3');
+  await expect(indice(page).getByRole('button', { name: /^Página 3/ })).toHaveAttribute('aria-current', 'location');
+});
+
+test('plegar el índice y mover el divisor se recuerdan al recargar', async ({ page }) => {
+  await cargarEnLector(page, [[['Uno.']]]);
+  const divisor = page.getByRole('separator', { name: 'Altura del índice' });
+  const caja = page.locator('details.indice');
+  const antes = (await caja.boundingBox())!.height;
+
+  const d = (await divisor.boundingBox())!;
+  await page.mouse.move(d.x + d.width / 2, d.y + 3);
+  await page.mouse.down();
+  await page.mouse.move(d.x + d.width / 2, d.y + 103, { steps: 5 });
+  await page.mouse.up();
+  const despues = (await caja.boundingBox())!.height;
+  expect(despues).toBeGreaterThan(antes + 90);
+
+  await page.reload();
+  await expect(caja).toBeVisible();
+  expect((await caja.boundingBox())!.height).toBe(despues);
+
+  await page.getByText('Índice', { exact: true }).click();
+  await expect(indice(page)).toBeHidden();
+  await expect(divisor).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('complementary', { name: 'Chat con la memoria' })).toBeVisible();
+  await expect(indice(page)).toBeHidden();
+});

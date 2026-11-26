@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { localizarCita, type Hilo, type Tramo, type ItemTexto } from '../server/hilos.ts';
 import { Chat } from './Chat.tsx';
 import { Guion } from './Guion.tsx';
+import { Indice } from './Indice.tsx';
 import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
 
 GlobalWorkerOptions.workerSrc = trabajador;
@@ -264,6 +265,18 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
       {/* Left under the guion, not unmounted or hidden, so the reading keeps its scroll for the way back. */}
       <div className={verGuion ? 'no-imprimir' : undefined}>
         <div className="con-chat">
+          <div className="izquierda no-imprimir">
+            <Indice pdf={pdf} estado={estado} pagina={pagina} irA={irA} />
+            <Chat
+              id={id}
+              pagina={pagina}
+              seleccion={seleccion}
+              parrafos={parrafos[pagina - 1] ?? []}
+              irA={irA}
+              crear={crear}
+              alRecibirHilos={anadir}
+            />
+          </div>
           <div className="lectura">
             <nav ref={nav}>
               <form
@@ -332,15 +345,6 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               />
             </div>
           </div>
-          <Chat
-            id={id}
-            pagina={pagina}
-            seleccion={seleccion}
-            parrafos={parrafos[pagina - 1] ?? []}
-            irA={irA}
-            crear={crear}
-            alRecibirHilos={anadir}
-          />
         </div>
       </div>
     </section>

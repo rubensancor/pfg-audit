@@ -2,6 +2,7 @@ import { useEffect, useState, type DragEvent } from 'react';
 import type { ResumenMemoria } from '../server/almacen.ts';
 import type { Disponibilidad } from '../server/modelo.ts';
 import { Lector } from './Lector.tsx';
+import { guardar, leer } from './preferencias.ts';
 
 const ESTADOS: Record<Disponibilidad['estado'], string> = {
   listo: 'Antigravity está listo.',
@@ -11,23 +12,6 @@ const ESTADOS: Record<Disponibilidad['estado'], string> = {
 };
 
 type Tema = 'claro' | 'oscuro';
-
-// Browser preferences: without storage (private window, blocked site data) the app just doesn't remember them.
-function leer<T>(clave: string, porDefecto: T): T {
-  try {
-    const valor = localStorage.getItem(clave);
-    return valor === null ? porDefecto : JSON.parse(valor);
-  } catch {
-    return porDefecto;
-  }
-}
-function guardar(clave: string, valor: unknown) {
-  try {
-    localStorage.setItem(clave, JSON.stringify(valor));
-  } catch {
-    // Nothing to do: the preference is only lost on reload.
-  }
-}
 
 const elegidos = (m: ResumenMemoria) => `${m.elegidos} ${m.elegidos === 1 ? 'hilo elegido' : 'hilos elegidos'}`;
 

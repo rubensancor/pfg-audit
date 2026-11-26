@@ -444,7 +444,7 @@ export function Margen({
       <div className="lista" ref={lista}>
         {paginasConHilos.map((n) => (
           <section key={n} aria-label={`Página ${n}`} className={n === pagina ? 'grupo-actual' : undefined}>
-            {/* shortcut: no section title yet; add it from the PDF's outline once the índice (#26) reads it. */}
+            {/* shortcut: the group names its page, not its section; lift the índice's marcadores (Indice.tsx) up to Lector to title it if docentes ask. */}
             <h3 className="grupo">
               Página {n}
               {n === pagina && <span>estás aquí</span>}

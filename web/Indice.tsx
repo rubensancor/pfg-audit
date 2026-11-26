@@ -1,0 +1,144 @@
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import type { Estado } from './Margen.tsx';
+import { guardar, leer } from './preferencias.ts';
+
+// A section of the memoria: from its page up to, not including, `hasta`.
+type Seccion = { titulo: string; pagina: number; nivel: number; hasta: number };
+type Marcador = Omit<Seccion, 'hasta'>;
+
+// The PDF's bookmarks, flattened in reading order, each resolved to its page. Those that lead nowhere in the PDF are left out.
+async function leerMarcadores(pdf: PDFDocumentProxy): Promise<Marcador[]> {
+  const planos: { titulo: string; destino: unknown; nivel: number }[] = [];
+  type Item = { title: string; dest: unknown; items?: Item[] };
+  const recorrer = (items: Item[] | null | undefined, nivel: number) =>
+    items?.forEach((i) => {
+      planos.push({ titulo: i.title, destino: i.dest, nivel });
+      recorrer(i.items, nivel + 1);
+    });
+  recorrer(await pdf.getOutline(), 0);
+  const resueltos = await Promise.all(
+    planos.map(async ({ titulo, destino, nivel }) => {
+      try {
+        const d = typeof destino === 'string' ? await pdf.getDestination(destino) : destino;
+        if (!Array.isArray(d)) return undefined;
+        const pagina = typeof d[0] === 'number' ? d[0] + 1 : (await pdf.getPageIndex(d[0])) + 1;
+        return { titulo, pagina, nivel };
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  return resueltos.filter((m) => m !== undefined);
+}
+
+const ALTO_MIN = 80;
+
+type Props = { pdf: PDFDocumentProxy; estado?: Estado; pagina: number; irA: (pagina: number) => void };
+
+// The memoria's índice above the chat, with a divider between them. Folding it and the divider are remembered.
+export function Indice({ pdf, estado, pagina, irA }: Props) {
+  const [marcadores, setMarcadores] = useState<Marcador[]>([]);
+  const [plegado, setPlegado] = useState<boolean>(() => leer<unknown>('indice-plegado', false) === true);
+  const [alto, setAlto] = useState<number>(() => {
+    const guardado = leer<unknown>('indice-alto', 260);
+    return typeof guardado === 'number' ? guardado : 260;
+  });
+  const caja = useRef<HTMLDetailsElement>(null);
+  const arrastre = useRef<{ y: number; alto: number }>(undefined);
+
+  useEffect(() => {
+    // Without bookmarks (or unreadable ones) the índice is the pages with hilos.
+    leerMarcadores(pdf).then(setMarcadores, () => setMarcadores([]));
+  }, [pdf]);
+  useEffect(() => guardar('indice-plegado', plegado), [plegado]);
+  useEffect(() => guardar('indice-alto', alto), [alto]);
+
+  const vivos = estado?.hilos.filter((h) => h.estado !== 'descartado') ?? [];
+  // A chapter whose first subsection starts on its page gets an empty range, as in the B5 mock: its hilos count under the subsection.
+  const secciones: Seccion[] = marcadores.length
+    ? marcadores.map((m, i) => ({ ...m, hasta: marcadores[i + 1]?.pagina ?? Infinity }))
+    : [...new Set(vivos.map((h) => h.pagina))]
+        .sort((a, b) => a - b)
+        .map((p) => ({ titulo: `Página ${p}`, pagina: p, nivel: 0, hasta: p + 1 }));
+
+  // Kept within the column, so the chat below always has room.
+  const fijarAlto = (nuevo: number) => {
+    const columna = caja.current?.parentElement?.clientHeight ?? Infinity;
+    setAlto(Math.round(Math.max(ALTO_MIN, Math.min(columna - 160, nuevo))));
+  };
+  const alPulsar = (e: PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    arrastre.current = { y: e.clientY, alto: caja.current!.offsetHeight };
+  };
+  const alMover = (e: PointerEvent) => {
+    if (arrastre.current) fijarAlto(arrastre.current.alto + e.clientY - arrastre.current.y);
+  };
+  const alTeclear = (e: KeyboardEvent) => {
+    const paso = { ArrowUp: -20, ArrowDown: 20 }[e.key];
+    if (!paso) return;
+    e.preventDefault();
+    fijarAlto(alto + paso);
+  };
+
+  return (
+    <>
+      <details
+        ref={caja}
+        className="indice"
+        open={!plegado}
+        onToggle={(e) => setPlegado(!e.currentTarget.open)}
+        style={plegado ? undefined : { height: alto }}
+      >
+        <summary>Índice</summary>
+        <nav aria-label="Índice">
+          <ol>
+            {secciones.map((s, i) => {
+              const deEsta = vivos.filter((h) => h.pagina >= s.pagina && h.pagina < s.hasta);
+              const elegidos = deEsta.filter((h) => h.estado === 'elegido').length;
+              const actual = pagina >= s.pagina && pagina < s.hasta;
+              return (
+                <li key={i} style={{ paddingLeft: s.nivel * 12 }}>
+                  <button aria-current={actual ? 'location' : undefined} onClick={() => irA(s.pagina)}>
+                    <span className="titulo">{s.titulo}</span>
+                    {deEsta.length > 0 && (
+                      <i>
+                        {deEsta.length}
+                        <span className="solo-lectores"> {deEsta.length === 1 ? 'hilo' : 'hilos'}</span>
+                      </i>
+                    )}
+                    {elegidos > 0 && (
+                      <i className="elegidos">
+                        {elegidos}
+                        <span className="solo-lectores"> {elegidos === 1 ? 'elegido' : 'elegidos'}</span>
+                        <span aria-hidden="true"> ✓</span>
+                      </i>
+                    )}
+                    {marcadores.length > 0 && <small>p. {s.pagina}</small>}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          {!secciones.length && <p className="nota">Todavía no hay hilos.</p>}
+        </nav>
+      </details>
+      {!plegado && (
+        // A pointer-driven splitter, reachable by keyboard too (↑/↓).
+        <div
+          className="divisor"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Altura del índice"
+          aria-valuenow={alto}
+          aria-valuemin={ALTO_MIN}
+          tabIndex={0}
+          onPointerDown={alPulsar}
+          onPointerMove={alMover}
+          onPointerUp={() => (arrastre.current = undefined)}
+          onKeyDown={alTeclear}
+        />
+      )}
+    </>
+  );
+}
