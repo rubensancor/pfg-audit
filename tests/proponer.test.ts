@@ -23,7 +23,7 @@ async function conMemoria() {
       ]),
     )
   ).json();
-  await esperarLista(id);
+  await s.esperarLista(id);
   const pedir = (cuerpo: unknown) =>
     fetch(`${s.base}/api/memorias/${id}/hilos/proponer`, {
       method: 'POST',
@@ -34,17 +34,9 @@ async function conMemoria() {
   return { id, pedir, citas };
 }
 
-async function esperarLista(id: string) {
-  for (let i = 0; i < 100; i++) {
-    if ((await s.get(`/api/memorias/${id}/hilos`)).generacion.estado === 'lista') return;
-    await new Promise((r) => setTimeout(r, 20));
-  }
-  throw new Error('la generación no termina');
-}
-
 test('pedir hilos sobre una selección, un párrafo o una página los devuelve propuestos y pendientes', async () => {
   const { pedir, citas } = await conMemoria();
-  s.proponerHilos = async ({ ambito }: EntradaHilos) => [candidato(ambito!.texto.slice(0, 11))];
+  s.proponerHilos = async ({ ambito }: EntradaHilos) => [candidato(ambito!.paginas[0].parrafos[0].slice(0, 11))];
 
   for (const cuerpo of [
     { ambito: 'seleccion', pagina: 1, cita: 'PostgreSQL frente' },
@@ -76,7 +68,7 @@ test('se descartan los hilos cuya cita no está dentro del ámbito pedido', asyn
 test('llegan como mucho 10 hilos por petición', async () => {
   const frases = Array.from({ length: 12 }, (_, i) => `Frase número ${i + 1}.`);
   const { id } = await (await s.cargar(await crearPdf([[frases]]))).json();
-  await esperarLista(id);
+  await s.esperarLista(id);
   s.proponerHilos = async () => frases.map((f) => candidato(f));
 
   const res = await fetch(`${s.base}/api/memorias/${id}/hilos/proponer`, {

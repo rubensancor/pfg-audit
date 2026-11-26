@@ -25,6 +25,14 @@ export function servidorDePrueba() {
     async get(ruta: string) {
       return (await fetch(`${s.base}${ruta}`)).json();
     },
+    // Until the initial generation of a memoria's hilos ends.
+    async esperarLista(id: string) {
+      for (let i = 0; i < 100; i++) {
+        if ((await s.get(`/api/memorias/${id}/hilos`)).generacion.estado === 'lista') return;
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      throw new Error('la generación no termina');
+    },
   };
   let cerrar = () => {};
 

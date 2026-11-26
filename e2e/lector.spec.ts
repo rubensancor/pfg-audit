@@ -188,3 +188,23 @@ test('pulsar una página citada en el chat lleva a esa página', async ({ page }
   await expect(page.getByText('Página 2 de 2')).toBeVisible();
   await expect(enLaPagina(page).getByText('Texto de la segunda página.')).toBeVisible();
 });
+
+test('desde el chat se piden hilos y se crea un hilo propio, y aparecen en el margen de su página', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Hilos de esta página' });
+  await expect(margen.getByRole('article')).toHaveCount(1); // the initial generation has ended
+
+  await chat.getByLabel('Mensaje').fill('Dame hilos sobre esta página');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await expect(chat.getByText('He propuesto 1 hilo nuevo sobre')).toBeVisible();
+  await expect(margen.getByRole('article').filter({ hasText: '¿Qué dice «Texto de l»?' })).toContainText('Propuesto');
+
+  await chat.getByRole('button', { name: 'Crear hilo con esta respuesta' }).click();
+  await chat.getByLabel('Pregunta').fill('¿Qué falta aquí?');
+  await chat.getByRole('button', { name: 'Crear hilo', exact: true }).click();
+
+  const propio = margen.getByRole('article').filter({ hasText: '¿Qué falta aquí?' });
+  await expect(propio).toContainText('Propio');
+  await expect(propio).toContainText('He propuesto 1 hilo nuevo sobre p. 1.');
+});

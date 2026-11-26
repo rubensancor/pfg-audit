@@ -3,12 +3,13 @@ import type { Pagina } from './extraccion.ts';
 import { MAX_HILOS, MOTIVOS, type Hilo, type HiloCandidato } from './hilos.ts';
 
 // carpeta: the memoria's own folder, where agy runs (Antigravity keeps conversations per directory).
-// ambito: when the docente asks for hilos on a part of the memoria, with the hilos that already exist
-// (discarded included) so the model repeats none.
+// ambito: when the docente asks for hilos on a part of the memoria, its pages (cut down to the
+// selection or paragraph, if any), with the hilos that already exist (discarded included) so the
+// model repeats none.
 export type EntradaHilos = {
   paginas: Pagina[];
   carpeta: string;
-  ambito?: { pagina: number; texto: string; existentes: Hilo[] };
+  ambito?: { paginas: Pagina[]; existentes: Hilo[] };
 };
 
 // conversacion: the Antigravity conversation to continue; without it a new one starts.
@@ -67,9 +68,9 @@ function instruccionesAmbito(ambito: NonNullable<EntradaHilos['ambito']>): strin
   const existentes = ambito.existentes.map((h) => `- [${h.estado}] «${h.cita}» — ${h.pregunta}`).join('\n');
   return `
 
-Esta vez el docente pide hilos solo sobre este texto de la página ${ambito.pagina}. La cita de cada hilo debe estar copiada literalmente dentro de él:
+Esta vez el docente pide hilos solo sobre este texto de la memoria. La cita de cada hilo debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:
 <<<
-${ambito.texto}
+${textoPaginado(ambito.paginas)}
 >>>
 
 Ya existen estos hilos, descartados incluidos. No repitas ninguno ni propongas otro sobre la misma cita:
@@ -110,6 +111,7 @@ Debajo tienes el texto de la memoria, página a página. Cada página empieza co
 Reglas:
 - Lo que digas de la memoria sácalo solo de su texto. Detrás de cada afirmación sobre la memoria escribe la página de la que sale, con el formato [p. N], donde N es el número de la línea «=== Página N ===». Una marca por página: [p. 3] [p. 5].
 - Si la memoria no dice algo, dilo así, sin rellenarlo con conocimiento general.
+- Si el docente te pide hilos (puntos de la memoria donde comprobar el dominio del estudiante, o preguntas para la defensa) sobre una parte de la memoria, no los escribas tú: los propone la herramienta. Responde con una frase breve y la marca [hilos p. A-B], donde A y B son la primera y la última página de esa parte; para una sola página, [hilos p. A]. Si te pide hilos sobre «esto», usa la página en la que está. Si no sabes qué páginas son, pregúntaselo en lugar de poner la marca.
 - Responde en el idioma en que está escrito el mensaje del docente, aunque la memoria o estas instrucciones estén en otro.
 - Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
 - No califiques la memoria ni propongas notas.

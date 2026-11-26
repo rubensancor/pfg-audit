@@ -71,10 +71,13 @@ export function useHilos(id: string, alCambiarEstado: () => void) {
     });
     const nuevos = await res.json();
     if (!res.ok) throw new Error(nuevos.error);
-    setEstado((e) => e && { ...e, hilos: [...e.hilos, ...nuevos] });
+    anadir(nuevos);
   };
 
-  return { estado, reintentar, cambiar, crear, pedir };
+  // Hilos created elsewhere, such as those asked for in the chat.
+  const anadir = (nuevos: Hilo[]) => setEstado((e) => e && { ...e, hilos: [...e.hilos, ...nuevos] });
+
+  return { estado, reintentar, cambiar, crear, pedir, anadir };
 }
 
 const ORIGENES = { propuesto: 'Propuesto', propio: 'Propio' } as const;
@@ -130,7 +133,20 @@ function Edicion({ hilo, cambiar, cerrar }: { hilo: Hilo; cambiar: Cambiar; cerr
 }
 
 // The docente's form for a hilo propio on a selection, a paragraph or the whole page.
-function NuevoHilo({ pagina, parrafos, seleccion, crear }: { pagina: number; parrafos: string[]; seleccion: string; crear: Crear }) {
+// porque: the chat answer the hilo comes from, kept so what it helped discover isn't lost.
+export function NuevoHilo({
+  pagina,
+  parrafos,
+  seleccion,
+  crear,
+  porque,
+}: {
+  pagina: number;
+  parrafos: string[];
+  seleccion: string;
+  crear: Crear;
+  porque?: string;
+}) {
   const [abierto, setAbierto] = useState(false);
   const [ambito, setAmbito] = useState('pagina');
   const [fijada, setFijada] = useState(''); // the selection when the form opened
@@ -150,7 +166,7 @@ function NuevoHilo({ pagina, parrafos, seleccion, crear }: { pagina: number; par
     setError(undefined);
     const cita = ambito === 'seleccion' ? fijada : ambito === 'parrafo' ? parrafos[parrafo] : undefined;
     try {
-      await crear({ ambito, pagina, cita, motivo, pregunta });
+      await crear({ ambito, pagina, cita, motivo, pregunta, porque });
       setPregunta('');
       setAbierto(false);
     } catch (e) {
@@ -159,9 +175,14 @@ function NuevoHilo({ pagina, parrafos, seleccion, crear }: { pagina: number; par
   }
 
   if (!abierto)
-    return <button onClick={abrir}>{seleccion ? 'Crear hilo sobre la selección' : 'Nuevo hilo'}</button>;
+    return (
+      <button onClick={abrir}>
+        {porque ? 'Crear hilo con esta respuesta' : seleccion ? 'Crear hilo sobre la selección' : 'Nuevo hilo'}
+      </button>
+    );
   return (
     <form className="edicion" aria-label="Nuevo hilo" onSubmit={(e) => void enviar(e)}>
+      {porque && <p className="nota">Se crea en la página que estás leyendo, la {pagina}. Pulsa una página citada para llevarlo allí.</p>}
       <label>
         Ámbito
         <select value={ambito} onChange={(e) => setAmbito(e.target.value)}>

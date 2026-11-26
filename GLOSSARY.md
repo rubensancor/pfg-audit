@@ -41,7 +41,7 @@ Punto concreto de la memoria, con su página, donde conviene comprobar el domini
 _Avoid_: sugerencia, pista, punto débil
 
 **Ámbito**:
-El trozo de la memoria al que se ancla un hilo: una página, un párrafo o una selección de texto.
+El trozo de la memoria al que se ancla un hilo: una página, un párrafo o una selección de texto. Al pedir hilos en el chat, también varias páginas seguidas («el capítulo 4»).
 
 **Hilo propuesto**:
 Hilo que sugiere la herramienta.

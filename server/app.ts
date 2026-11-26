@@ -2,9 +2,9 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
-import { leerMensaje, partes, type Mensaje } from './chat.ts';
+import { avisoDeHilos, leerMensaje, partes, pedidoDeHilos, type Mensaje } from './chat.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
-import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion } from './hilos.ts';
+import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion, type Hilo } from './hilos.ts';
 import type { Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
@@ -121,22 +121,44 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (enCurso.has(memoria.id)) return c.json({ error: 'Espera a que acabe la generación de hilos.' }, 409);
     const donde = ambitoPedido(await c.req.json().catch(() => undefined), memoria.paginas);
     if (typeof donde === 'string') return c.json({ error: donde }, 400);
-    const ambito = { pagina: donde.numero, texto: donde.parrafos[0], existentes: await almacen.hilos(memoria.id) };
-    let candidatos;
     try {
-      candidatos = await modelo.proponerHilos({ paginas: memoria.paginas, carpeta: almacen.carpeta(memoria.id), ambito });
+      return c.json(await proponerSobre(memoria, [donde]), 201);
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
     }
+  });
+
+  // The hilos the model proposes on the pages of an ámbito, saved and returned.
+  async function proponerSobre(memoria: Memoria, ambito: Pagina[]): Promise<Hilo[]> {
+    const candidatos = await modelo.proponerHilos({
+      paginas: memoria.paginas,
+      carpeta: almacen.carpeta(memoria.id),
+      ambito: { paginas: ambito, existentes: await almacen.hilos(memoria.id) },
+    });
     // Checked against the hilos as they are now: the docente may have created one meanwhile.
-    const nuevos = await enCola(async () => {
+    return enCola(async () => {
       const hilos = await almacen.hilos(memoria.id);
-      const aceptados = aceptarPropuestos(candidatos, [donde], hilos);
+      const aceptados = aceptarPropuestos(candidatos, ambito, hilos);
       await almacen.guardarHilos(memoria.id, [...hilos, ...aceptados]);
       return aceptados;
     });
-    return c.json(nuevos, 201);
-  });
+  }
+
+  // A request for hilos in the chat is a request for hilos on the pages the model marks.
+  // Gives the notice that replaces the mark and the hilos proposed. A failure is only told in the
+  // notice, so the docente keeps the rest of the answer.
+  async function hilosDelChat(memoria: Memoria, { desde, hasta }: { desde: number; hasta: number }) {
+    const ambito = memoria.paginas.filter((p) => p.numero >= desde && p.numero <= hasta);
+    if (enCurso.has(memoria.id)) return { aviso: 'Los hilos iniciales aún se están generando: pídemelos cuando acaben.' };
+    if (!ambito.length) return { aviso: 'La memoria no tiene esas páginas.' };
+    const [primera, ultima] = [ambito[0].numero, ambito.at(-1)!.numero];
+    try {
+      const hilos = await proponerSobre(memoria, ambito);
+      return { aviso: avisoDeHilos(primera, ultima, hilos.length), hilos };
+    } catch (e) {
+      return { aviso: avisoDeHilos(primera, ultima, e instanceof Error ? e : new Error(String(e))) };
+    }
+  }
 
   // The docente's decision on a hilo: its estado, its pregunta or its repreguntas.
   app.patch('/api/memorias/:id/hilos/:hilo', async (c) => {
@@ -180,9 +202,13 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
         seleccion: pregunta.seleccion,
         conversacion: chat.conversacion,
       });
-      const contestacion: Mensaje = { rol: 'chat', partes: partes(respuesta, memoria.paginas) };
+      const pedido = pedidoDeHilos(respuesta);
+      const { aviso, hilos } = pedido ? await hilosDelChat(memoria, pedido) : {};
+      const texto = pedido ? respuesta.replace(pedido.marca, aviso!) : respuesta;
+      const contestacion: Mensaje = { rol: 'chat', partes: partes(texto, memoria.paginas) };
       await almacen.guardarChat(memoria.id, { conversacion, mensajes: [...chat.mensajes, pregunta, contestacion] });
-      return c.json(contestacion, 201);
+      // The new hilos go back too, so the reader puts them in the margin; the chat keeps only the notice.
+      return c.json({ ...contestacion, ...(hilos && { hilos }) }, 201);
     } catch (e) {
       return c.json({ error: e instanceof Error ? e.message : String(e) }, 502);
     } finally {

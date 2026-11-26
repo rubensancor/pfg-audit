@@ -1,10 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Mensaje, Parte } from '../server/chat.ts';
+import type { Hilo } from '../server/hilos.ts';
+import { NuevoHilo, type Crear } from './Margen.tsx';
 
-type Props = { id: string; pagina: number; seleccion: string; irA: (pagina: number) => void };
+type Props = {
+  id: string;
+  pagina: number;
+  seleccion: string;
+  parrafos: string[];
+  irA: (pagina: number) => void;
+  crear: Crear;
+  // The hilos the docente asked for in the chat, for the margin.
+  alRecibirHilos: (hilos: Hilo[]) => void;
+};
+
+// An answer as plain text, kept as the porqué of a hilo created from it.
+const comoTexto = (partes: Parte[]) => partes.map((p) => (typeof p === 'string' ? p : `p. ${p.pagina}`)).join('');
 
 // The conversation with the memoria, beside the reader. Every page it cites takes the reader there.
-export function Chat({ id, pagina, seleccion, irA }: Props) {
+export function Chat({ id, pagina, seleccion, parrafos, irA, crear, alRecibirHilos }: Props) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState('');
   // Kept when the selection collapses as the docente clicks into the message box; dropped on another page.
@@ -35,9 +49,10 @@ export function Chat({ id, pagina, seleccion, irA }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mensaje: pregunta.texto, pagina, seleccion: pregunta.seleccion }),
       });
-      const respuesta = await res.json();
+      const { hilos, ...respuesta } = await res.json();
       if (!res.ok) throw new Error(respuesta.error);
       setMensajes((m) => [...m, pregunta, respuesta]);
+      if (hilos) alRecibirHilos(hilos);
       setTexto('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido enviar el mensaje.');
@@ -75,6 +90,7 @@ export function Chat({ id, pagina, seleccion, irA }: Props) {
           ) : (
             <li key={i} className="respuesta">
               <p>{m.partes.map(parte)}</p>
+              <NuevoHilo pagina={pagina} parrafos={parrafos} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} />
             </li>
           ),
         )}

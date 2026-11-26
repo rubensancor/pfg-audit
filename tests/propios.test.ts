@@ -46,6 +46,7 @@ test('un hilo propio inválido se rechaza', async () => {
     { ...base, ambito: 'otro' },
     { ...base, ambito: 'pagina', motivo: 'no-existe' },
     { ...base, ambito: 'pagina', pregunta: '  ' },
+    { ...base, ambito: 'pagina', porque: 3 },
   ];
   for (const cuerpo of invalidos) expect((await crear(cuerpo)).status).toBe(400);
   expect((await s.get(`/api/memorias/${id}/hilos`)).hilos).toEqual([]);

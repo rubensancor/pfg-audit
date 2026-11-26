@@ -8,10 +8,11 @@ const { carpetaDatos } = await leerConfig('e2e/config.json');
 // One hilo per page with text, quoting its first paragraph.
 const modelo: Modelo = {
   async proponerHilos({ paginas, ambito }) {
-    // Asked about a part of a page: one hilo quoting the start of that part.
+    // Asked about a part of the memoria: one hilo quoting the start of that part.
     if (ambito) {
-      const cita = ambito.texto.slice(0, 10);
-      return [{ pagina: ambito.pagina, cita, motivo: 'explicacion', porque: 'Hilo de prueba.', pregunta: `¿Qué dice «${cita}»?` }];
+      const [{ numero, parrafos }] = ambito.paginas.filter((p) => p.parrafos.length > 0);
+      const cita = parrafos[0].slice(0, 10);
+      return [{ pagina: numero, cita, motivo: 'explicacion', porque: 'Hilo de prueba.', pregunta: `¿Qué dice «${cita}»?` }];
     }
     return paginas
       .filter((p) => p.parrafos.length > 0)
@@ -23,8 +24,9 @@ const modelo: Modelo = {
         pregunta: `¿Qué quiere decir la página ${p.numero}?`,
       }));
   },
-  // Cites the last page, so a test can follow the citation away from page 1.
-  async conversar({ paginas }) {
+  // Cites the last page, so a test can follow the citation away from page 1; asked for hilos, marks the current page.
+  async conversar({ paginas, mensaje, pagina }) {
+    if (/hilos/i.test(mensaje)) return { respuesta: `Vamos allá. [hilos p. ${pagina}]`, conversacion: 'doble' };
     return { respuesta: `Lo explica en la última página [p. ${paginas.length}].`, conversacion: 'doble' };
   },
 };

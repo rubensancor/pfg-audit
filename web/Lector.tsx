@@ -46,7 +46,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
   const [pintado, setPintado] = useState<TextoPintado>();
-  const { estado, reintentar, cambiar, crear, pedir } = useHilos(id, alCambiarEstado);
+  const { estado, reintentar, cambiar, crear, pedir, anadir } = useHilos(id, alCambiarEstado);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
   const lienzo = useRef<HTMLCanvasElement>(null);
@@ -173,7 +173,15 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               />
             </div>
           </div>
-          <Chat id={id} pagina={pagina} seleccion={seleccion} irA={setPagina} />
+          <Chat
+            id={id}
+            pagina={pagina}
+            seleccion={seleccion}
+            parrafos={parrafos[pagina - 1] ?? []}
+            irA={setPagina}
+            crear={crear}
+            alRecibirHilos={anadir}
+          />
         </div>
       </div>
     </section>

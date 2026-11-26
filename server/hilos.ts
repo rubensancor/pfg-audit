@@ -69,20 +69,21 @@ function leerAmbito(datos: Record<string, unknown>, paginas: Pagina[]): { pagina
   return 'Ese ámbito no existe.';
 }
 
-// A hilo propio as the docente sends it.
+// A hilo propio as the docente sends it. porque: the chat answer it comes from, if any.
 export function crearPropio(datos: unknown, paginas: Pagina[]): Hilo | string {
   const d = (datos ?? {}) as Record<string, unknown>;
-  const { ambito, cita, motivo, pregunta } = d;
+  const { ambito, cita, motivo, pregunta, porque = '' } = d;
   const donde = leerAmbito(d, paginas);
   if (typeof donde === 'string') return donde;
   if (typeof motivo !== 'string' || !Object.hasOwn(MOTIVOS, motivo)) return 'Ese motivo no existe.';
   if (typeof pregunta !== 'string' || !pregunta.trim()) return 'La pregunta no puede quedar vacía.';
+  if (typeof porque !== 'string') return 'El porqué debe ser un texto.';
   return {
     id: crypto.randomUUID(),
     pagina: donde.pagina.numero,
     cita: ambito === 'pagina' ? '' : (cita as string),
     motivo: motivo as Motivo,
-    porque: '',
+    porque: porque.trim(),
     pregunta: pregunta.trim(),
     origen: 'propio',
     estado: 'pendiente',
