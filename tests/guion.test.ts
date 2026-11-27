@@ -13,7 +13,7 @@ const candidato = (pagina: number, cita: string, formulacion: string) => ({
   formulacion,
 });
 
-test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro de cada página, de posición', async () => {
+test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro de cada página, de posición, con su contexto y sus apuntes', async () => {
   const pdf = await crearPdf([
     [['Elegimos PostgreSQL frente a MongoDB', 'por la integridad referencial.']],
     [['El sistema responde en 20 ms de media.']],
@@ -36,15 +36,28 @@ test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro 
     });
   for (const p of ['B', 'A2', 'A1']) await decidir(p, { estado: 'elegida' });
   await decidir('descartada', { estado: 'descartada' });
-  await decidir('A1', { formulacion: '¿Por qué PostgreSQL?', repreguntas: ['¿Y MongoDB?'] });
+  await decidir('A1', { formulacion: '¿Por qué PostgreSQL?', repreguntas: ['¿Y MongoDB?'], contexto: 'Lo justifica en el capítulo 3.' });
+  const apuntar = (ruta: string, texto: string) => fetch(`${s.base}/api/memorias/${id}${ruta}`, { method: 'PUT', body: JSON.stringify({ texto }) });
+  await apuntar('/apuntes/general', 'Expone con soltura.');
+  await apuntar(`/preguntas/${preguntas.find((p) => p.formulacion === 'B')!.id}/apunte`, 'Lo mide bien.');
 
   const res = await fetch(`${s.base}/api/memorias/${id}/guion`);
 
   expect(res.status).toBe(200);
-  expect((await res.json()).map(({ id: _, ...e }: { id: string }) => e)).toEqual([
-    { pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', formulacion: '¿Por qué PostgreSQL?', repreguntas: ['¿Y MongoDB?'] },
-    { pagina: 1, cita: 'por la integridad referencial', motivo: 'decision', formulacion: 'A2', repreguntas: [] },
-    { pagina: 2, cita: 'responde en 20 ms', motivo: 'decision', formulacion: 'B', repreguntas: [] },
+  const { general, preguntas: elegidas } = await res.json();
+  expect(general).toBe('Expone con soltura.');
+  expect(elegidas.map(({ id: _, ...e }: { id: string }) => e)).toEqual([
+    {
+      pagina: 1,
+      cita: 'Elegimos PostgreSQL',
+      motivo: 'decision',
+      contexto: 'Lo justifica en el capítulo 3.',
+      formulacion: '¿Por qué PostgreSQL?',
+      repreguntas: ['¿Y MongoDB?'],
+      apunte: '',
+    },
+    { pagina: 1, cita: 'por la integridad referencial', motivo: 'decision', contexto: '', formulacion: 'A2', repreguntas: [], apunte: '' },
+    { pagina: 2, cita: 'responde en 20 ms', motivo: 'decision', contexto: '', formulacion: 'B', repreguntas: [], apunte: 'Lo mide bien.' },
   ]);
 });
 
@@ -65,7 +78,7 @@ test('una pregunta de página entera va en el guion sin cita, antes que las de s
   const paginas = [{ numero: 1, parrafos: ['Figura 3. Arquitectura del sistema.'] }];
 
   expect(guion([pregunta(1, 'Arquitectura', '¿Qué hace?'), pregunta(1, '', '¿Qué muestra la figura?')], paginas)).toEqual([
-    { id: '¿Qué muestra la figura?', pagina: 1, motivo: 'decision', formulacion: '¿Qué muestra la figura?', repreguntas: [] },
-    { id: '¿Qué hace?', pagina: 1, cita: 'Arquitectura', motivo: 'decision', formulacion: '¿Qué hace?', repreguntas: [] },
+    { id: '¿Qué muestra la figura?', pagina: 1, motivo: 'decision', contexto: '', formulacion: '¿Qué muestra la figura?', repreguntas: [] },
+    { id: '¿Qué hace?', pagina: 1, cita: 'Arquitectura', motivo: 'decision', contexto: '', formulacion: '¿Qué hace?', repreguntas: [] },
   ]);
 });

@@ -79,7 +79,12 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   app.get('/api/memorias/:id/guion', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    return c.json(guion(await almacen.preguntas(memoria.id), memoria.paginas));
+    const apuntes = await almacen.apuntes(memoria.id);
+    const preguntas = guion(await almacen.preguntas(memoria.id), memoria.paginas).map((e) => ({
+      ...e,
+      apunte: apuntes.preguntas[e.id] ?? '',
+    }));
+    return c.json({ general: apuntes.general, preguntas });
   });
 
   app.post('/api/memorias/:id/preguntas', async (c) => {

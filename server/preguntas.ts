@@ -169,7 +169,7 @@ function estaEn(cita: string, texto: string): boolean {
   return posicion(cita, texto) >= 0;
 }
 
-export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'formulacion' | 'repreguntas'> & { cita?: string };
+export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'contexto' | 'formulacion' | 'repreguntas'> & { cita?: string };
 
 // The elegidas in reading order: by page and, within a page, by where the quote is.
 // A pregunta de página entera has no quote and goes first on its page.
@@ -179,11 +179,12 @@ export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] 
     .filter((p) => p.estado === 'elegida')
     .map((p) => ({ p, inicio: posicion(p.cita, textoDe.get(p.pagina) ?? '') }))
     .sort((a, b) => a.p.pagina - b.p.pagina || a.inicio - b.inicio)
-    .map(({ p: { id, pagina, cita, motivo, formulacion, repreguntas } }) => ({
+    .map(({ p: { id, pagina, cita, motivo, contexto, formulacion, repreguntas } }) => ({
       id,
       pagina,
       ...(cita && { cita }),
       motivo,
+      contexto,
       formulacion,
       repreguntas,
     }));

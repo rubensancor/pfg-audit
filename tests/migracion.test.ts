@@ -40,7 +40,7 @@ test('una memoria guardada por la v1 se abre con todas sus preguntas intactas', 
     { ...base, id: 'c', pagina: 2, cita: '', formulacion: '¿Cómo lo mediste?', origen: 'propio', estado: 'pendiente', repreguntas: [] },
   ]);
   expect((await s.get('/api/memorias'))[0].elegidas).toBe(1);
-  expect((await s.get(`/api/memorias/${id}/guion`)).map((e: { id: string }) => e.id)).toEqual(['a']);
+  expect((await s.get(`/api/memorias/${id}/guion`)).preguntas.map((e: { id: string }) => e.id)).toEqual(['a']);
 });
 
 test('tras el primer cambio, las preguntas de la v1 se guardan con el formato nuevo y no se pierde ninguna', async () => {

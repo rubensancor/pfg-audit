@@ -479,6 +479,36 @@ test('el repaso oculta la memoria y deja las formulaciones, las repreguntas y lo
   await expect(hoja(page).getByRole('textbox', { name: 'Apunte', exact: true })).toHaveValue('Duda al principio.');
 });
 
+test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los controles, y un hueco donde no hay apunte', async ({ page }) => {
+  const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await elegirTodas(page, nombre, 2);
+  await modo(page, 'Modo defensa').click();
+  await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).first().fill('Lo explica con sus palabras.');
+  await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
+  // The full guion is printed also from the repaso.
+  await hoja(page).getByRole('checkbox', { name: /Repaso/ }).check();
+
+  await page.emulateMedia({ media: 'print' });
+
+  await expect(enLaPagina(page).first()).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Modo' })).toBeHidden();
+  await expect(campoPagina(page)).toBeHidden();
+  await expect(hoja(page).getByRole('checkbox', { name: /Repaso/ })).toBeHidden();
+  await expect(hoja(page).getByText(/Hilo · \d+ mensajes/)).toBeHidden();
+  // Hidden textboxes leave the accessibility tree, so they are found by their tag.
+  await expect(hoja(page).locator('textarea')).toHaveCount(3);
+  for (const campo of await hoja(page).locator('textarea').all()) await expect(campo).toBeHidden();
+
+  const preguntas = hoja(page).getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3 }) });
+  await expect(preguntas.first().getByText('Texto de la primera página.')).toBeVisible();
+  await expect(preguntas.first().getByRole('paragraph').filter({ hasText: 'Lo explica con sus palabras.' })).toBeVisible();
+  // Without an apunte, a gap to write by hand.
+  const hueco = await preguntas.nth(1).locator('.impreso').boundingBox();
+  expect(hueco!.height).toBeGreaterThan(40);
+
+  await page.pdf({ path: process.env.GUION_IMPRESO ?? test.info().outputPath('guion-impreso.pdf') });
+});
+
 // Selects some text on the pages, once their text layer is there.
 async function seleccionar(page: Page, texto: string) {
   await expect(enLaPagina(page).getByText(texto).first()).toBeVisible();
