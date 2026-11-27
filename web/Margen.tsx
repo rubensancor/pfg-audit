@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
 import { seccionDe, type Marcador } from './Indice.tsx';
+import type { Borrador } from '../server/modelo.ts';
 import { MOTIVOS, type CambiosPregunta, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
 export type Estado = { preguntas: Pregunta[] };
@@ -12,6 +13,7 @@ export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) 
 export type Crear = (cuerpo: unknown) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
+export type PedirBorrador = (pregunta: Pregunta) => Promise<Borrador>;
 
 // The memoria's preguntas, retried until the server answers.
 // alCambiarEstado lets the list of memorias recount the elegidas.
@@ -69,6 +71,14 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     anadir(nuevos);
   };
 
+  // The model's borrador of a pregunta's formulación and contexto, not saved.
+  const borrador: PedirBorrador = async (pregunta) => {
+    const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}/borrador`, { method: 'POST' });
+    const cuerpo = await res.json();
+    if (!res.ok) throw new Error(cuerpo.error);
+    return cuerpo;
+  };
+
   // Preguntas created elsewhere, such as those asked for in the chat.
   const anadir = (nuevos: Pregunta[]) => setEstado((e) => e && { ...e, preguntas: [...e.preguntas, ...nuevos] });
 
@@ -76,7 +86,7 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const ligar = (pregunta: string, hilo: string) =>
     setEstado((e) => e && { ...e, preguntas: e.preguntas.map((p) => (p.id === pregunta ? { ...p, hilo } : p)) });
 
-  return { estado, cambiar, crear, pedir, anadir, ligar };
+  return { estado, cambiar, crear, pedir, borrador, anadir, ligar };
 }
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
@@ -89,16 +99,50 @@ const FILTROS = {
   descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada' },
 } as const;
 
-// The docente's form for the formulacion and the repreguntas.
-function Edicion({ pregunta, cambiar, cerrar }: { pregunta: Pregunta; cambiar: Cambiar; cerrar: () => void }) {
+// The docente's form for the formulacion, the contexto and the repreguntas. A borrador from the model fills
+// the formulacion and the contexto; discarded, they go back to what is saved.
+function Edicion({
+  pregunta,
+  cambiar,
+  borrador,
+  cerrar,
+}: {
+  pregunta: Pregunta;
+  cambiar: Cambiar;
+  borrador: PedirBorrador;
+  cerrar: () => void;
+}) {
   const [formulacion, setFormulacion] = useState(pregunta.formulacion);
+  const [contexto, setContexto] = useState(pregunta.contexto);
   const [repreguntas, setRepreguntas] = useState(pregunta.repreguntas);
+  const [redactando, setRedactando] = useState(false);
+  const [conBorrador, setConBorrador] = useState(false);
   const [error, setError] = useState<string>();
+
+  async function pedirBorrador() {
+    setRedactando(true);
+    setError(undefined);
+    try {
+      const b = await borrador(pregunta);
+      setFormulacion(b.formulacion);
+      setContexto(b.contexto);
+      setConBorrador(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se ha podido redactar el borrador.');
+    }
+    setRedactando(false);
+  }
+
+  function descartarBorrador() {
+    setFormulacion(pregunta.formulacion);
+    setContexto(pregunta.contexto);
+    setConBorrador(false);
+  }
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     try {
-      await cambiar(pregunta, { formulacion, repreguntas });
+      await cambiar(pregunta, { formulacion, contexto, repreguntas });
       cerrar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se han podido guardar los cambios.');
@@ -107,6 +151,21 @@ function Edicion({ pregunta, cambiar, cerrar }: { pregunta: Pregunta; cambiar: C
 
   return (
     <form className="edicion" onSubmit={(e) => void guardar(e)}>
+      <div className="acciones">
+        <button type="button" disabled={redactando} onClick={() => void pedirBorrador()}>
+          Pedir un borrador
+        </button>
+        {conBorrador && (
+          <button type="button" onClick={descartarBorrador}>
+            Descartar el borrador
+          </button>
+        )}
+      </div>
+      {redactando && <p role="status" className="nota">Redactando el borrador…</p>}
+      <label>
+        Contexto
+        <textarea value={contexto} onChange={(e) => setContexto(e.target.value)} />
+      </label>
       <label>
         Formulación
         <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required />
@@ -307,12 +366,14 @@ function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number
 function TarjetaPregunta({
   pregunta,
   cambiar,
+  borrador,
   ir,
   deOtraPagina,
   hilo,
 }: {
   pregunta: Pregunta;
   cambiar: Cambiar;
+  borrador: PedirBorrador;
   ir: () => void;
   deOtraPagina?: boolean;
   hilo: { tiene: boolean; abrir: () => Promise<void> };
@@ -342,9 +403,10 @@ function TarjetaPregunta({
       <span className="origen">{ORIGENES[pregunta.origen]}</span>
       {pregunta.estado === 'elegida' && <span className="elegida">En el guion</span>}
       {editando ? (
-        <Edicion pregunta={pregunta} cambiar={cambiar} cerrar={() => setEditando(false)} />
+        <Edicion pregunta={pregunta} cambiar={cambiar} borrador={borrador} cerrar={() => setEditando(false)} />
       ) : (
         <>
+          {pregunta.contexto && <p className="contexto">{pregunta.contexto}</p>}
           <p className="formulacion">{pregunta.formulacion}</p>
           {pregunta.repreguntas.length > 0 && (
             <ul className="repreguntas" aria-label="Repreguntas">
@@ -388,6 +450,7 @@ export function Margen({
   cambiar,
   crear,
   pedir,
+  borrador,
   irACita,
   parrafos,
   seleccion,
@@ -404,6 +467,7 @@ export function Margen({
   cambiar: Cambiar;
   crear: Crear;
   pedir: Pedir;
+  borrador: PedirBorrador;
   irACita: (pregunta: Pregunta) => void;
   parrafos: string[];
   seleccion: string;
@@ -509,6 +573,7 @@ export function Margen({
                   key={p.id}
                   pregunta={p}
                   cambiar={cambiar}
+                  borrador={borrador}
                   ir={() => irACita(p)}
                   deOtraPagina={n !== pagina}
                   hilo={hiloDe(p)}

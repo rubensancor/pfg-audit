@@ -16,9 +16,11 @@ export type PreguntaCandidata = { pagina: number; cita: string; motivo: Motivo; 
 
 const ESTADOS = ['pendiente', 'elegida', 'descartada'] as const;
 
+// contexto: what the docente tells the estudiante before the formulación; empty until they write one.
 // hilo: the hilo it comes from, if any; lost when that hilo is deleted.
 export type Pregunta = PreguntaCandidata & {
   id: string;
+  contexto: string;
   origen: 'propuesto' | 'propio';
   estado: (typeof ESTADOS)[number];
   repreguntas: string[];
@@ -26,12 +28,12 @@ export type Pregunta = PreguntaCandidata & {
 };
 
 // What the docente can change of a pregunta. Only the docente writes repreguntas.
-export type CambiosPregunta = Partial<Pick<Pregunta, 'estado' | 'formulacion' | 'repreguntas'>>;
+export type CambiosPregunta = Partial<Pick<Pregunta, 'estado' | 'formulacion' | 'contexto' | 'repreguntas'>>;
 
 // The valid cambios sent to the API, only the docente's fields, or why they are not valid.
 export function leerCambios(datos: unknown): CambiosPregunta | string {
   if (typeof datos !== 'object' || datos === null) return 'Faltan los cambios de la pregunta.';
-  const { estado, formulacion, repreguntas } = datos as Record<string, unknown>;
+  const { estado, formulacion, contexto, repreguntas } = datos as Record<string, unknown>;
   const cambios: CambiosPregunta = {};
   if (estado !== undefined) {
     if (!ESTADOS.includes(estado as Pregunta['estado'])) return 'Ese estado no existe.';
@@ -40,6 +42,10 @@ export function leerCambios(datos: unknown): CambiosPregunta | string {
   if (formulacion !== undefined) {
     if (typeof formulacion !== 'string' || !formulacion.trim()) return 'La formulación no puede quedar vacía.';
     cambios.formulacion = formulacion.trim();
+  }
+  if (contexto !== undefined) {
+    if (typeof contexto !== 'string') return 'El contexto debe ser un texto.';
+    cambios.contexto = contexto.trim();
   }
   if (repreguntas !== undefined) {
     if (!Array.isArray(repreguntas) || !repreguntas.every((r) => typeof r === 'string'))
@@ -88,6 +94,7 @@ export function crearPropio(datos: unknown, paginas: Pagina[]): Pregunta | strin
     motivo: motivo as Motivo,
     porque: porque.trim(),
     formulacion: formulacion.trim(),
+    contexto: '',
     origen: 'propio',
     estado: 'pendiente',
     repreguntas: [],
@@ -245,6 +252,7 @@ export function aceptarPropuestos(candidatos: PreguntaCandidata[], paginas: Pagi
       motivo,
       porque,
       formulacion,
+      contexto: '',
       origen: 'propuesto',
       estado: 'pendiente',
       repreguntas: [],

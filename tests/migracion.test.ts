@@ -33,7 +33,7 @@ test('una memoria guardada por la v1 se abre con todas sus preguntas intactas', 
   const id = await memoriaDeLaV1();
 
   const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
-  const base = { motivo: 'decision', porque: 'Justificarlo.' };
+  const base = { motivo: 'decision', porque: 'Justificarlo.', contexto: '' };
   expect(preguntas).toEqual([
     { ...base, id: 'a', pagina: 1, cita: 'Elegimos PostgreSQL', formulacion: '¿Por qué PostgreSQL?', origen: 'propuesto', estado: 'elegida', repreguntas: ['¿Y MongoDB?'] },
     { ...base, id: 'b', pagina: 1, cita: 'frente a MongoDB', formulacion: '¿Lo comparaste?', origen: 'propuesto', estado: 'descartada', repreguntas: [] },

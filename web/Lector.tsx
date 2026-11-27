@@ -145,7 +145,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
-  const { estado, cambiar, crear, pedir, anadir, ligar } = usePreguntas(id, alCambiarEstado);
+  const { estado, cambiar, crear, pedir, borrador, anadir, ligar } = usePreguntas(id, alCambiarEstado);
   const hilos = useHilos(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
@@ -351,6 +351,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               <Margen estado={estado} marcadores={marcadores} pagina={pagina} cambiar={cambiar}
                 crear={crear}
                 pedir={pedir}
+                borrador={borrador}
                 irACita={irACita}
                 parrafos={parrafos[pagina - 1] ?? []}
                 seleccion={seleccion}

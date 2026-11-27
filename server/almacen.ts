@@ -9,7 +9,7 @@ export type Memoria = { id: string; nombre: string; cargada: string } & Extracci
 export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; elegidas: number };
 
 // A pregunta as the v1 saved it, when it was called hilo.
-type HiloV1 = Omit<Pregunta, 'formulacion' | 'estado' | 'repreguntas'> & {
+type HiloV1 = Omit<Pregunta, 'formulacion' | 'contexto' | 'estado' | 'repreguntas'> & {
   pregunta: string;
   estado: 'pendiente' | 'elegido' | 'descartado';
   repreguntas?: string[];
@@ -50,14 +50,16 @@ export function crearAlmacen(carpetaDatos: string) {
   }
 
   async function preguntas(id: string): Promise<Pregunta[]> {
-    const guardadas = await leer<Pregunta[]>(id, 'preguntas.json');
-    if (guardadas) return guardadas;
+    // Preguntas saved before the contexto existed have none.
+    const guardadas = await leer<(Omit<Pregunta, 'contexto'> & { contexto?: string })[]>(id, 'preguntas.json');
+    if (guardadas) return guardadas.map((p) => ({ ...p, contexto: p.contexto ?? '' }));
     // Until its first change, a memoria saved by the v1 keeps them in hilos.json, with masculine
     // estados, the formulación under «pregunta» and, the oldest ones, no repreguntas.
     const hilos = (await leer<HiloV1[]>(id, 'hilos.json')) ?? [];
     return hilos.map(({ pregunta, estado, repreguntas, ...h }) => ({
       ...h,
       formulacion: pregunta,
+      contexto: '',
       estado: ESTADOS_V1[estado],
       repreguntas: repreguntas ?? [],
     }));

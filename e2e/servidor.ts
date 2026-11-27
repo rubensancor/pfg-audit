@@ -20,6 +20,13 @@ const modelo: Modelo = {
     if (/preguntas/i.test(mensaje)) return { respuesta: `Vamos allá. [preguntas p. ${pagina}]`, conversacion: 'doble' };
     return { respuesta: `Lo explica en la última página [p. ${paginas.length}].`, conversacion: 'doble' };
   },
+  // Says whether it had the hilo, so a test can tell.
+  async redactarBorrador({ pregunta, hilo }) {
+    return {
+      formulacion: `Borrador: ¿qué quiere decir la página ${pregunta.pagina}?`,
+      contexto: `${hilo ? 'Con el hilo' : 'Sin hilo'}: en la página ${pregunta.pagina} lo explicas [p. ${pregunta.pagina}].`,
+    };
+  },
 };
 
 arrancar({ carpetaDatos, modelo }, Number(process.env.PORT));

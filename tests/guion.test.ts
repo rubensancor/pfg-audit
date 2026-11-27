@@ -57,6 +57,7 @@ test('una pregunta de página entera va en el guion sin cita, antes que las de s
   const pregunta = (pagina: number, cita: string, formulacion: string): Pregunta => ({
     ...candidato(pagina, cita, formulacion),
     id: formulacion,
+    contexto: '',
     origen: 'propio',
     estado: 'elegida',
     repreguntas: [],

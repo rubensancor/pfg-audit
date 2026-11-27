@@ -29,6 +29,11 @@ export type EntradaChat = {
 };
 export type RespuestaChat = { respuesta: string; conversacion: string };
 
+// A borrador of a pregunta's formulación and contexto. hilo: the messages of its hilo, if it has one with any;
+// without them, the borrador comes from its cita, motivo and porqué.
+export type EntradaBorrador = { paginas: Pagina[]; carpeta: string; pregunta: PreguntaCandidata; hilo?: Mensaje[] };
+export type Borrador = { formulacion: string; contexto: string };
+
 // 'error': agy is there but its check failed for a reason other than the session (e.g. no network).
 export type Disponibilidad = { estado: 'listo' | 'no-instalado' | 'sin-sesion' | 'error'; detalle?: string };
 
@@ -36,6 +41,7 @@ export type Disponibilidad = { estado: 'listo' | 'no-instalado' | 'sin-sesion' |
 export type Modelo = {
   proponerPreguntas(entrada: EntradaPreguntas): Promise<PreguntaCandidata[]>;
   conversar(entrada: EntradaChat): Promise<RespuestaChat>;
+  redactarBorrador(entrada: EntradaBorrador): Promise<Borrador>;
   disponibilidad(): Promise<Disponibilidad>;
 };
 
@@ -76,6 +82,20 @@ export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: 
       });
       return { respuesta: resultado.response as string, conversacion: resultado.conversation_id as string };
     },
+
+    // A run of its own, not the hilo's conversation: a fixed schema and the preguntas model.
+    async redactarBorrador({ paginas, carpeta, pregunta, hilo }) {
+      const conversacion = hilo?.length
+        ? `\n\nEsto es lo que el docente ha hablado con el chat sobre esta pregunta:\n${transcripcion(hilo)}`
+        : '';
+      const resultado = await ejecutarAgy({
+        carpeta,
+        modelo: opciones.modeloPreguntas,
+        mensaje: `${INSTRUCCIONES_BORRADOR}\n\n${textoPaginado(paginas)}\n\n${sobreLaPregunta(pregunta, 'El docente te pide el borrador de')}${conversacion}`,
+        esquema: ESQUEMA_BORRADOR,
+      });
+      return resultado.structured_output as Borrador;
+    },
   };
 }
 
@@ -107,18 +127,28 @@ export class ConversacionPerdida extends Error {
 // pregunta it was opened on and the messages it had when its conversation was lost.
 export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, historial: Mensaje[] = [], pregunta?: PreguntaCandidata): string {
   const sobre = `${ambito ? `\n\n${sobreElAmbito(ambito)}` : ''}${pregunta ? `\n\n${sobreLaPregunta(pregunta)}` : ''}`;
-  const lineas = historial.map((m) =>
-    m.rol === 'docente'
-      ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
-      : `Tú: ${m.partes.map((p) => (typeof p === 'string' ? p : `[p. ${p.pagina}]`)).join('')}`,
-  );
-  const previa = lineas.length ? `\n\nEsta conversación ya había empezado. Esto es lo que se dijo:\n${lineas.join('\n\n')}` : '';
+  const previa = historial.length ? `\n\nEsta conversación ya había empezado. Esto es lo que se dijo:\n${transcripcion(historial)}` : '';
   return `${INSTRUCCIONES_CHAT}\n\n${textoPaginado(paginas)}${sobre}${previa}`;
 }
 
-function sobreLaPregunta({ pagina, cita, motivo, porque, formulacion }: PreguntaCandidata): string {
+// A hilo's messages as text, the chat's page marks back as [p. N].
+function transcripcion(mensajes: Mensaje[]): string {
+  return mensajes
+    .map((m) =>
+      m.rol === 'docente'
+        ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
+        : `Tú: ${m.partes.map((p) => (typeof p === 'string' ? p : `[p. ${p.pagina}]`)).join('')}`,
+    )
+    .join('\n\n');
+}
+
+// inicio: what the docente does with the pregunta, the sentence it starts with.
+function sobreLaPregunta(
+  { pagina, cita, motivo, porque, formulacion }: PreguntaCandidata,
+  inicio = 'El docente abre esta conversación sobre',
+): string {
   const donde = cita ? `este texto de la página ${pagina}:\n<<<\n${cita}\n>>>` : `la página ${pagina}.`;
-  return `El docente abre esta conversación sobre una pregunta que prepara para la defensa, sobre ${donde}\nMotivo: ${MOTIVOS[motivo]}.${
+  return `${inicio} una pregunta que prepara para la defensa, sobre ${donde}\nMotivo: ${MOTIVOS[motivo]}.${
     porque ? `\nPorqué: ${porque}` : ''
   }\nFormulación: ${formulacion}`;
 }
@@ -197,6 +227,31 @@ Reglas:
 - Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
 - No califiques la memoria ni propongas notas.
 - No uses herramientas ni leas archivos: todo lo que necesitas está en la conversación.`;
+
+const INSTRUCCIONES_BORRADOR = `Eres un asistente que ayuda a un docente de un tribunal a preparar la defensa de un Proyecto Fin de Grado (PFG). La defensa comprueba el dominio del estudiante: que entiende, justifica y sabe defender lo que dice su memoria.
+
+Debajo tienes el texto de la memoria, página a página. Cada página empieza con una línea «=== Página N ===». Después viene una pregunta que el docente prepara para la defensa y, si la hay, la conversación que ha tenido con el chat sobre ella.
+
+Redacta un borrador de esa pregunta, que el docente editará:
+- formulacion: la pregunta tal como el docente la hará en la defensa, dirigida al estudiante.
+- contexto: lo que el docente dirá al estudiante antes de la formulación para situarle: de qué parte de la memoria habla, qué dice y por qué se lo pregunta. Dos o tres frases como mucho.
+
+Si hay conversación, apóyate en lo que el docente ha descubierto en ella; si no, en la cita, el motivo y el porqué de la pregunta.
+
+Reglas:
+- Escribe en el idioma de la memoria.
+- Lo que digas de la memoria sácalo solo de su texto. Detrás de cada afirmación sobre la memoria escribe la página de la que sale, con el formato [p. N], donde N es el número de la línea «=== Página N ===».
+- No añadas conocimiento general como si lo dijera la memoria.
+- Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
+- No califiques la memoria ni propongas notas.
+- No uses herramientas ni leas archivos: todo lo que necesitas está en este mensaje.`;
+
+const ESQUEMA_BORRADOR = {
+  type: 'object',
+  properties: { formulacion: { type: 'string' }, contexto: { type: 'string' } },
+  required: ['formulacion', 'contexto'],
+  additionalProperties: false,
+};
 
 const ESQUEMA_PREGUNTAS = {
   type: 'object',
