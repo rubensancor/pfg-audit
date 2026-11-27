@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { guion, type Pregunta } from '../server/preguntas.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
@@ -14,24 +14,21 @@ const candidato = (pagina: number, cita: string, formulacion: string) => ({
 });
 
 test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro de cada página, de posición', async () => {
-  // The model's priority order, not the memoria's.
-  s.proponerPreguntas = async () => [
-    candidato(2, 'responde en 20 ms', 'B'),
-    candidato(1, 'por la integridad referencial', 'A2'),
-    candidato(1, 'Elegimos PostgreSQL', 'A1'),
-    candidato(2, 'El sistema', 'pendiente'),
-    candidato(1, 'frente a MongoDB', 'descartada'),
-  ];
   const pdf = await crearPdf([
     [['Elegimos PostgreSQL frente a MongoDB', 'por la integridad referencial.']],
     [['El sistema responde en 20 ms de media.']],
   ]);
   const { id } = await (await s.cargar(pdf)).json();
-  const preguntas: Pregunta[] = await vi.waitFor(async () => {
-    const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
-    if (!preguntas.length) throw new Error('aún generando');
-    return preguntas;
-  });
+  // Created out of the memoria's order.
+  const preguntas: Pregunta[] = [];
+  for (const c of [
+    candidato(2, 'responde en 20 ms', 'B'),
+    candidato(1, 'por la integridad referencial', 'A2'),
+    candidato(1, 'Elegimos PostgreSQL', 'A1'),
+    candidato(2, 'El sistema', 'pendiente'),
+    candidato(1, 'frente a MongoDB', 'descartada'),
+  ])
+    preguntas.push(await (await fetch(`${s.base}/api/memorias/${id}/preguntas`, { method: 'POST', body: JSON.stringify({ ...c, ambito: 'seleccion' }) })).json());
   const decidir = (formulacion: string, cambios: object) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/${preguntas.find((h) => h.formulacion === formulacion)!.id}`, {
       method: 'PATCH',

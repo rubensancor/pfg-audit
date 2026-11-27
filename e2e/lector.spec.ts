@@ -40,6 +40,43 @@ async function cargarEnLector(page: Page, paginas: string[][][]) {
   return nombre;
 }
 
+// A memoria arrives without preguntas (ADR 0004). This gives the one open with nombre a pregunta per page
+// with text, quoting its first paragraph, as the docente would create it, and reloads the reader to show them.
+async function conUnaPreguntaPorPagina(page: Page, nombre: string) {
+  await expect(page.getByRole('listitem').filter({ hasText: nombre })).toBeVisible();
+  const memorias: { id: string; nombre: string }[] = await (await page.request.get('/api/memorias')).json();
+  const { id } = memorias.find((m) => m.nombre === nombre)!;
+  const { paginas }: { paginas: { numero: number; parrafos: string[] }[] } = await (await page.request.get(`/api/memorias/${id}`)).json();
+  for (const { numero, parrafos } of paginas.filter((p) => p.parrafos.length)) {
+    const pregunta = { ambito: 'parrafo', pagina: numero, cita: parrafos[0], motivo: 'explicacion', formulacion: `¿Qué quiere decir la página ${numero}?` };
+    expect((await page.request.post(`/api/memorias/${id}/preguntas`, { data: pregunta })).ok()).toBe(true);
+  }
+  await page.reload();
+}
+
+async function cargarConPreguntas(page: Page, paginas: string[][][]) {
+  const nombre = await cargarEnLector(page, paginas);
+  await conUnaPreguntaPorPagina(page, nombre);
+  return nombre;
+}
+
+test('una memoria recién cargada no tiene preguntas y el margen explica cómo crearlas o pedirlas', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+
+  await expect(margen).toContainText('Aún no hay preguntas');
+  await expect(margen).toContainText('«Nueva pregunta»');
+  await expect(margen).toContainText('«Pedir preguntas»');
+  await expect(margen.getByRole('article')).toHaveCount(0);
+  await expect(margen.getByText(/Generando|No se han podido generar/)).toHaveCount(0);
+  await expect(margen.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
+
+  await margen.getByRole('button', { name: 'Pedir preguntas', exact: true }).click();
+  await margen.getByRole('button', { name: 'Pedir preguntas sobre la página' }).click();
+  await expect(margen.getByRole('article')).toHaveCount(1);
+  await expect(margen).not.toContainText('Aún no hay preguntas');
+});
+
 test('una memoria sin texto se rechaza y el lector explica por qué', async ({ page }) => {
   await cargarEnLector(page, [[], []]);
 
@@ -153,7 +190,7 @@ test('el interruptor fija el tema y se recuerda al recargar', async ({ page }) =
 });
 
 test('cada pregunta aparece en el grupo de su página, con su motivo, y «estás aquí» sigue a la página', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
 
   await expect(grupo(page, 1).getByRole('article')).toHaveText([/¿Qué quiere decir la página 1\?/]);
@@ -170,7 +207,7 @@ test('cada pregunta aparece en el grupo de su página, con su motivo, y «estás
 
 test('mover la lista de preguntas a mano la deja quieta hasta el siguiente scroll de la página', async ({ page }) => {
   const paginas = Array.from({ length: 10 }, (_, i) => [[`Texto de la página ${i + 1}.`]]);
-  await cargarEnLector(page, paginas);
+  await cargarConPreguntas(page, paginas);
   const lista = page.locator('.margen .lista');
   await expect(grupo(page, 10).getByRole('article')).toHaveCount(1);
 
@@ -200,7 +237,7 @@ test('mover la lista de preguntas a mano la deja quieta hasta el siguiente scrol
 });
 
 test('pulsar una pregunta lleva a su cita en la página', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']], [['Tres.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']], [['Tres.']]]);
   await expect(grupo(page, 2).getByRole('article')).toHaveCount(1);
 
   await grupo(page, 2).getByText('¿Qué quiere decir la página 2?').click();
@@ -210,10 +247,8 @@ test('pulsar una pregunta lleva a su cita en la página', async ({ page }) => {
 });
 
 test('«Pedir preguntas ▾» pide preguntas sobre la página y sobre un párrafo', async ({ page }) => {
-  // Different texts: the server leaves out a proposal whose cita another pregunta already has.
   await cargarEnLector(page, [[['Uno, el primero.']], [['Dos, el segundo.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
-  await expect(margen.getByRole('article')).toHaveCount(2);
 
   await margen.getByRole('button', { name: 'Pedir preguntas', exact: true }).click();
   await margen.getByLabel('Párrafo').selectOption({ index: 0 });
@@ -227,7 +262,7 @@ test('«Pedir preguntas ▾» pide preguntas sobre la página y sobre un párraf
 });
 
 test('la cita de una pregunta se resalta en su página, aunque cruce un guion de fin de línea', async ({ page }) => {
-  await cargarEnLector(page, [[['Los resultados con el algo-', 'ritmo propuesto mejoran.']]]);
+  await cargarConPreguntas(page, [[['Los resultados con el algo-', 'ritmo propuesto mejoran.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
 
@@ -238,7 +273,7 @@ test('la cita de una pregunta se resalta en su página, aunque cruce un guion de
 
 // The class, not the colour: the colour is the stylesheet's, the motivo is what the docente reads.
 test('el resaltado de una cita lleva el motivo de su pregunta y distingue la pregunta elegida', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   const resaltado = enLaPagina(page).locator('.highlight');
   await expect(resaltado).toHaveClass(/\bm-explicacion\b/);
@@ -250,7 +285,7 @@ test('el resaltado de una cita lleva el motivo de su pregunta y distingue la pre
 });
 
 test('la leyenda cuenta las preguntas de cada motivo y pulsarla no filtra nada', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   const leyenda = margen.getByRole('list', { name: 'Motivos' });
   await expect(margen.getByRole('article')).toHaveCount(2);
@@ -268,11 +303,11 @@ test('la leyenda cuenta las preguntas de cada motivo y pulsarla no filtra nada',
 });
 
 test('el docente elige, descarta y edita una pregunta, y la lista cuenta las elegidas', async ({ page }) => {
-  const nombre = await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   const enLista = page.getByRole('listitem').filter({ hasText: nombre });
   const pregunta = margen.getByRole('article');
-  await expect(pregunta).toContainText('Propuesta');
+  await expect(pregunta).toContainText('Propia');
   await expect(enLista).toContainText('0 preguntas elegidas');
 
   await pregunta.getByRole('button', { name: 'Elegir' }).click();
@@ -300,7 +335,7 @@ test('el docente elige, descarta y edita una pregunta, y la lista cuenta las ele
 });
 
 test('el docente pide un borrador de formulación y contexto, lo descarta, y otro lo edita y lo guarda', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
   const pregunta = page.getByRole('complementary', { name: 'Preguntas de la memoria' }).getByRole('article');
   await expect(pregunta).toContainText('¿Qué quiere decir la página 1?');
 
@@ -327,7 +362,7 @@ test('el docente pide un borrador de formulación y contexto, lo descarta, y otr
 });
 
 test('los filtros cuentan las preguntas de cada estado y muestran solo las de ese estado', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']], [['Texto de la tercera página.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']], [['Texto de la tercera página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   const filtros = margen.getByRole('group', { name: 'Filtrar por estado' }).getByRole('button');
   await expect(margen.getByRole('article')).toHaveCount(3);
@@ -353,7 +388,7 @@ test('los filtros cuentan las preguntas de cada estado y muestran solo las de es
 });
 
 test('el guion muestra las preguntas elegidas y se imprime sin los controles', async ({ page }) => {
-  const nombre = await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   await grupo(page, 1).getByRole('button', { name: 'Elegir' }).click();
   await expect(grupo(page, 1)).toContainText('En el guion');
@@ -378,9 +413,9 @@ test('el guion muestra las preguntas elegidas y se imprime sin los controles', a
   await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
 });
 
-// Selects some text on the pages, once the generated preguntas' highlights have split the text layer.
+// Selects some text on the pages, once their text layer is there.
 async function seleccionar(page: Page, texto: string) {
-  await expect(enLaPagina(page).locator('.highlight').first()).toBeAttached();
+  await expect(enLaPagina(page).getByText(texto).first()).toBeVisible();
   await enLaPagina(page).getByText(texto).first().evaluate((el, texto) => {
     const nodo = el.firstChild!;
     const desde = nodo.textContent!.indexOf(texto);
@@ -395,7 +430,6 @@ async function seleccionar(page: Page, texto: string) {
 test('seleccionar texto permite crear una pregunta propia con la selección como cita', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
-  await expect(margen.getByRole('article')).toHaveCount(1);
 
   await seleccionar(page, 'PostgreSQL');
   await margen.getByRole('button', { name: 'Crear pregunta sobre la selección' }).click();
@@ -413,7 +447,6 @@ test('seleccionar texto permite crear una pregunta propia con la selección como
 test('seleccionar texto permite pedir preguntas sobre la selección', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
-  await expect(margen.getByRole('article')).toHaveCount(1);
 
   await seleccionar(page, 'PostgreSQL');
   await margen.getByRole('button', { name: 'Pedir preguntas sobre la selección' }).click();
@@ -460,7 +493,6 @@ test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const chat = await abrirHilo(page);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
-  await expect(margen.getByRole('article')).toHaveCount(2); // the initial generation has ended
 
   await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
   await chat.getByRole('button', { name: 'Enviar' }).click();
@@ -509,10 +541,9 @@ test('se abre un hilo sobre una selección y otro sobre toda la memoria, y la ma
 });
 
 test('«Ver el hilo» desde una pregunta abre su conversación, y sobre una pregunta sin hilo se abre uno', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const chat = await abrirHilo(page);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
-  await expect(margen.getByRole('article')).toHaveCount(2); // the initial generation has ended
+  await expect(grupo(page, 2).getByRole('article')).toHaveCount(1);
   await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
   await chat.getByRole('button', { name: 'Enviar' }).click();
   await expect(chat.getByText('He propuesto 1 pregunta nueva sobre')).toBeVisible();
@@ -560,7 +591,7 @@ test('escribir un número en el campo de página lleva a esa página, sin pintar
   await expect(enLaPagina(page).getByText('Texto de la página 31.')).toBeInViewport();
   await expect(campoPagina(page)).toHaveValue('31');
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
-  // Only the first pages get preguntas (MAX_PREGUNTAS); the margin's paragraphs show it is on page 31.
+  // The margin's paragraphs show it is on page 31.
   await margen.getByRole('button', { name: 'Pedir preguntas', exact: true }).click();
   await expect(margen.getByLabel('Párrafo')).toContainText('Texto de la página 31.');
   expect(await page.locator('.pagina canvas').count()).toBeLessThan(10);
@@ -642,6 +673,7 @@ test('el índice sale de los marcadores, cuenta las preguntas de cada sección, 
     { titulo: 'Resultados', pagina: 4 },
   ]));
   await page.locator('input[type=file]').setInputFiles({ name: nombre, mimeType: 'application/pdf', buffer });
+  await conUnaPreguntaPorPagina(page, nombre);
   await expect(grupo(page, 6).getByRole('article')).toHaveCount(1);
 
   const intro = indice(page).getByRole('button', { name: /^Introducción/ });
@@ -667,7 +699,7 @@ test('el índice sale de los marcadores, cuenta las preguntas de cada sección, 
 });
 
 test('sin marcadores, el índice es la lista de páginas con preguntas', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']], [], [['Texto de la tercera página.']]]);
+  await cargarConPreguntas(page, [[['Texto de la primera página.']], [], [['Texto de la tercera página.']]]);
 
   await expect(indice(page).getByRole('button')).toHaveText([/^Página 1\s*1 pregunta$/, /^Página 3\s*1 pregunta$/]);
   await expect(indice(page).getByRole('button', { name: /^Página 1/ })).toHaveAttribute('aria-current', 'location');

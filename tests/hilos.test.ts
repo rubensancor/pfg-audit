@@ -220,7 +220,6 @@ const crearPregunta = (id: string, cuerpo: unknown) =>
 
 test('las preguntas que llegan por la marca de un hilo y las propias creadas desde él quedan ligadas a ese hilo', async () => {
   const { id } = await memoria();
-  await s.esperarLista(id);
   const hilo = await s.abrirHilo(id);
   s.conversar = async () => ({ respuesta: '[preguntas p. 2]', conversacion: 'c' });
   s.proponerPreguntas = async () => [

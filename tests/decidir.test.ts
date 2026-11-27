@@ -1,20 +1,18 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
 const s = servidorDePrueba();
 
-// A memoria with one pregunta propuesta, once generated.
+// A memoria with one pregunta propuesta, asked for on its page.
 async function conUnaPregunta() {
   s.proponerPreguntas = async () => [
     { pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'Justificarlo.', formulacion: '¿Por qué?' },
   ];
   const { id } = await (await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']]]))).json();
-  const [pregunta] = await vi.waitFor(async () => {
-    const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
-    if (!preguntas.length) throw new Error('aún generando');
-    return preguntas;
-  });
+  const [pregunta] = await (
+    await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) })
+  ).json();
   const cambiar = (cambios: unknown) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/${pregunta.id}`, {
       method: 'PATCH',

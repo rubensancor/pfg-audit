@@ -12,18 +12,19 @@ import { crearPdf } from './pdf.ts';
 // Contract test against the real agy: uses quota and needs a signed-in session, so it only runs
 // by hand, never in CI:  PFG_AUDIT_AGY=1 npx vitest run tests/agy.contract.test.ts
 test.runIf(process.env.PFG_AUDIT_AGY)(
-  'agy propone preguntas para un PDF de prueba, con citas que están en su página',
+  'agy propone preguntas sobre una página de un PDF de prueba, con citas que están en ella',
   async () => {
     const extraccion = await extraer(await crearPdf(MEMORIA));
     const carpeta = await mkdtemp(join(tmpdir(), 'pfg-audit-agy-'));
     try {
       const modelo = crearModeloAgy(await leerConfig('config.json'));
 
-      const candidatos = await modelo.proponerPreguntas({ paginas: extraccion.paginas, carpeta });
+      const ambito = extraccion.paginas.slice(0, 1);
+      const candidatos = await modelo.proponerPreguntas({ paginas: extraccion.paginas, carpeta, ambito: { paginas: ambito, existentes: [] } });
 
       expect(candidatos.length).toBeGreaterThan(0);
       for (const c of candidatos) expect(Object.keys(MOTIVOS)).toContain(c.motivo);
-      expect(aceptarPropuestos(candidatos, extraccion.paginas).length).toBeGreaterThan(0);
+      expect(aceptarPropuestos(candidatos, ambito).length).toBeGreaterThan(0);
     } finally {
       await rm(carpeta, { recursive: true, force: true });
     }

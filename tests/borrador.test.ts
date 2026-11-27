@@ -5,14 +5,15 @@ import { servidorDePrueba } from './servidor.ts';
 
 const s = servidorDePrueba();
 
-// A memoria with one pregunta propuesta, once generated, and how to ask for its borrador.
+// A memoria with one pregunta propuesta, asked for on its page, and how to ask for its borrador.
 async function conUnaPregunta() {
   s.proponerPreguntas = async () => [
     { pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'Justificarlo.', formulacion: '¿Por qué?' },
   ];
   const { id } = await (await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']]]))).json();
-  await s.esperarLista(id);
-  const [pregunta] = (await s.get(`/api/memorias/${id}/preguntas`)).preguntas;
+  const [pregunta] = await (
+    await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) })
+  ).json();
   const pedirBorrador = (preguntaId = pregunta.id) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/${preguntaId}/borrador`, { method: 'POST' });
   const guardada = async () => (await s.get(`/api/memorias/${id}/preguntas`)).preguntas[0];
