@@ -412,7 +412,7 @@ test('pulsar una página citada en el chat lleva a esa página', async ({ page }
 
   await chat.getByLabel('Mensaje').fill('¿Dónde lo explica?');
   await chat.getByRole('button', { name: 'Enviar' }).click();
-  await expect(chat.getByText('¿Dónde lo explica?')).toBeVisible();
+  await expect(chat.getByRole('log').getByText('¿Dónde lo explica?')).toBeVisible();
   await chat.getByRole('button', { name: 'Ir a la página 2' }).click();
 
   await expect(campoPagina(page)).toHaveValue('2');
