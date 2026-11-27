@@ -13,7 +13,7 @@ const ESTADOS: Record<Disponibilidad['estado'], string> = {
 
 type Tema = 'claro' | 'oscuro';
 
-const elegidas = (m: ResumenMemoria) => `${m.elegidas} ${m.elegidas === 1 ? 'pregunta elegida' : 'preguntas elegidas'}`;
+const enGuion = (m: ResumenMemoria) => `${m.enGuion} en el guion`;
 
 export function App() {
   // undefined until the server answers, so a reload doesn't flash the screen without memoria.
@@ -117,7 +117,7 @@ export function App() {
           <button popoverTarget="todas" popoverTargetAction="hide" onClick={() => abrir(m.id)}>
             {m.nombre}
             <small>
-              {m.numPaginas} págs. · {elegidas(m)}
+              {m.numPaginas} págs. · {enGuion(m)}
             </small>
           </button>
           {abiertas.includes(m.id) && <span className="abierta">abierta</span>}
@@ -172,8 +172,8 @@ export function App() {
               <button onClick={() => setAbierta(m.id)}>
                 {m.nombre}{' '}
                 <span className="n">
-                  <span aria-hidden="true">{m.elegidas > 0 ? `${m.elegidas} ✓` : '0'}</span>
-                  <span className="solo-lectores">{elegidas(m)}</span>
+                  <span aria-hidden="true">{m.enGuion > 0 ? `${m.enGuion} ✓` : '0'}</span>
+                  <span className="solo-lectores">{enGuion(m)}</span>
                 </span>
               </button>
               <button className="cerrar" aria-label={`Cerrar ${m.nombre}`} title="Cerrar (no la borra)" onClick={() => cerrar(m.id)}>

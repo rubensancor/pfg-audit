@@ -175,6 +175,27 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return pregunta ? c.json(pregunta) : c.json(noExistePregunta, 404);
   });
 
+  // A pregunta propia the docente no longer wants is deleted, and its apunte with it (ADR 0005).
+  // Its hilo, if any, stays.
+  app.delete('/api/memorias/:id/preguntas/:pregunta', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const id = c.req.param('pregunta');
+    const borrada = await enCola(async () => {
+      const preguntas = await almacen.preguntas(memoria.id);
+      const quedan = preguntas.filter((p) => p.id !== id);
+      if (quedan.length === preguntas.length) return false;
+      await almacen.guardarPreguntas(memoria.id, quedan);
+      const apuntes = await almacen.apuntes(memoria.id);
+      if (id in apuntes.preguntas) {
+        delete apuntes.preguntas[id];
+        await almacen.guardarApuntes(memoria.id, apuntes);
+      }
+      return true;
+    });
+    return borrada ? c.body(null, 204) : c.json(noExistePregunta, 404);
+  });
+
   // A borrador of the pregunta's formulación and contexto, from its hilo if it has one with messages.
   // Never saved: the docente edits it and saves it like any other change.
   app.post('/api/memorias/:id/preguntas/:pregunta/borrador', async (c) => {

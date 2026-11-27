@@ -93,7 +93,7 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
           <ol>
             {secciones.map((s, i) => {
               const deEsta = vivos.filter((p) => p.pagina >= s.pagina && p.pagina < s.hasta);
-              const elegidas = deEsta.filter((p) => p.estado === 'elegida').length;
+              const enGuion = deEsta.filter((p) => p.estado === 'guion').length;
               const actual = pagina >= s.pagina && pagina < s.hasta;
               return (
                 <li key={i} style={{ paddingLeft: s.nivel * 12 }}>
@@ -105,10 +105,10 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
                         <span className="solo-lectores"> {deEsta.length === 1 ? 'pregunta' : 'preguntas'}</span>
                       </i>
                     )}
-                    {elegidas > 0 && (
-                      <i className="elegidas">
-                        {elegidas}
-                        <span className="solo-lectores"> {elegidas === 1 ? 'elegida' : 'elegidas'}</span>
+                    {enGuion > 0 && (
+                      <i className="en-guion">
+                        {enGuion}
+                        <span className="solo-lectores"> en el guion</span>
                         <span aria-hidden="true"> ✓</span>
                       </i>
                     )}

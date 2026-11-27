@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { hilosDeV1, type ChatV1, type Hilo } from './chat.ts';
+import type { Hilo } from './chat.ts';
 import type { Extraccion } from './extraccion.ts';
 import type { Pregunta } from './preguntas.ts';
 
@@ -10,15 +10,8 @@ export type Memoria = { id: string; nombre: string; cargada: string } & Extracci
 // Kept apart from the preguntas, so a pregunta's apunte outlives its estado.
 export type Apuntes = { general: string; preguntas: Record<string, string> };
 
-export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; elegidas: number };
-
-// A pregunta as the v1 saved it, when it was called hilo.
-type HiloV1 = Omit<Pregunta, 'formulacion' | 'contexto' | 'estado' | 'repreguntas'> & {
-  pregunta: string;
-  estado: 'pendiente' | 'elegido' | 'descartado';
-  repreguntas?: string[];
-};
-const ESTADOS_V1 = { pendiente: 'pendiente', elegido: 'elegida', descartado: 'descartada' } as const;
+// enGuion: how many preguntas are in the guion, as the portada shows.
+export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; enGuion: number };
 
 // One subfolder per memoria; ids are UUIDs, so anything else can never name a folder.
 const ID = /^[0-9a-f-]{36}$/;
@@ -45,29 +38,11 @@ export function crearAlmacen(carpetaDatos: string) {
   }
 
   async function obtener(id: string): Promise<Memoria | undefined> {
-    if (!ID.test(id)) return undefined;
-    // The generacion.json of memorias loaded when preguntas were generated at loading is ignored.
-    const memoria = await leer<Memoria>(id, 'memoria.json');
-    if (!memoria) return undefined;
-    // Memorias saved before paginasSinTexto existed have no such field.
-    return { ...memoria, paginasSinTexto: memoria.paginasSinTexto ?? [] };
+    return ID.test(id) ? leer<Memoria>(id, 'memoria.json') : undefined;
   }
 
-  async function preguntas(id: string): Promise<Pregunta[]> {
-    // Preguntas saved before the contexto existed have none.
-    const guardadas = await leer<(Omit<Pregunta, 'contexto'> & { contexto?: string })[]>(id, 'preguntas.json');
-    if (guardadas) return guardadas.map((p) => ({ ...p, contexto: p.contexto ?? '' }));
-    // Until its first change, a memoria saved by the v1 keeps them in hilos.json, with masculine
-    // estados, the formulación under «pregunta» and, the oldest ones, no repreguntas.
-    const hilos = (await leer<HiloV1[]>(id, 'hilos.json')) ?? [];
-    return hilos.map(({ pregunta, estado, repreguntas, ...h }) => ({
-      ...h,
-      formulacion: pregunta,
-      contexto: '',
-      estado: ESTADOS_V1[estado],
-      repreguntas: repreguntas ?? [],
-    }));
-  }
+  // Data saved in an older format is not supported: nobody else has the tool installed (spec #38).
+  const preguntas = async (id: string): Promise<Pregunta[]> => (await leer<Pregunta[]>(id, 'preguntas.json')) ?? [];
 
   return {
     carpeta,
@@ -85,12 +60,7 @@ export function crearAlmacen(carpetaDatos: string) {
 
     guardarPreguntas: (id: string, preguntas: Pregunta[]) => escribir(id, 'preguntas.json', preguntas),
 
-    // Until its first change, a memoria saved by the v1 keeps its single conversation in chat.json.
-    async hilos(id: string): Promise<Hilo[]> {
-      const chat = await leer<{ hilos: Hilo[] } | ChatV1>(id, 'chat.json');
-      if (!chat) return [];
-      return 'hilos' in chat ? chat.hilos : hilosDeV1(chat);
-    },
+    hilos: async (id: string): Promise<Hilo[]> => (await leer<{ hilos: Hilo[] }>(id, 'chat.json'))?.hilos ?? [],
 
     guardarHilos: (id: string, hilos: Hilo[]) => escribir(id, 'chat.json', { hilos }),
 
@@ -104,7 +74,7 @@ export function crearAlmacen(carpetaDatos: string) {
       const resumenes = memorias.map(async ({ paginas, ...m }) => ({
         ...m,
         numPaginas: paginas.length,
-        elegidas: (await preguntas(m.id)).filter((p) => p.estado === 'elegida').length,
+        enGuion: (await preguntas(m.id)).filter((p) => p.estado === 'guion').length,
       }));
       return (await Promise.all(resumenes)).sort((a, b) => b.cargada.localeCompare(a.cargada));
     },

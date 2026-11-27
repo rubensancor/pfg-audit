@@ -13,10 +13,11 @@ export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) 
 export type Crear = (cuerpo: unknown) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
+export type Borrar = (pregunta: Pregunta) => Promise<void>;
 export type PedirBorrador = (pregunta: Pregunta) => Promise<Borrador>;
 
 // The memoria's preguntas, retried until the server answers.
-// alCambiarEstado lets the list of memorias recount the elegidas.
+// alCambiarEstado lets the list of memorias recount the preguntas in the guion.
 export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const [estado, setEstado] = useState<Estado>();
 
@@ -57,6 +58,16 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     const pregunta = await res.json();
     if (!res.ok) throw new Error(pregunta.error);
     setEstado((e) => e && { ...e, preguntas: [...e.preguntas, pregunta] });
+    // Born in the guion (ADR 0005).
+    alCambiarEstado();
+  };
+
+  // A pregunta propia the docente no longer wants, with its apunte.
+  const borrar: Borrar = async (pregunta) => {
+    const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error((await res.json()).error);
+    setEstado((e) => e && { ...e, preguntas: e.preguntas.filter((p) => p.id !== pregunta.id) });
+    alCambiarEstado();
   };
 
   // The model's answer takes a while, so the caller shows that it is waiting.
@@ -86,7 +97,7 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const ligar = (pregunta: string, hilo: string) =>
     setEstado((e) => e && { ...e, preguntas: e.preguntas.map((p) => (p.id === pregunta ? { ...p, hilo } : p)) });
 
-  return { estado, cambiar, crear, pedir, borrador, anadir, ligar };
+  return { estado, cambiar, crear, borrar, pedir, borrador, anadir, ligar };
 }
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
@@ -94,8 +105,8 @@ const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
 // «Todas» leaves the descartadas out: they are only seen on their own filter.
 const FILTROS = {
   todas: { nombre: 'Todas', cumple: (p: Pregunta) => p.estado !== 'descartada' },
-  pendiente: { nombre: 'Pendientes', cumple: (p: Pregunta) => p.estado === 'pendiente' },
-  elegida: { nombre: 'En el guion', cumple: (p: Pregunta) => p.estado === 'elegida' },
+  guion: { nombre: 'En el guion', cumple: (p: Pregunta) => p.estado === 'guion' },
+  propuesta: { nombre: 'Propuestas', cumple: (p: Pregunta) => p.estado === 'propuesta' },
   descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada' },
 } as const;
 
@@ -368,6 +379,7 @@ function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number
 function TarjetaPregunta({
   pregunta,
   cambiar,
+  borrar,
   borrador,
   ir,
   deOtraPagina,
@@ -375,6 +387,7 @@ function TarjetaPregunta({
 }: {
   pregunta: Pregunta;
   cambiar: Cambiar;
+  borrar: Borrar;
   borrador: PedirBorrador;
   ir: () => void;
   deOtraPagina?: boolean;
@@ -387,6 +400,10 @@ function TarjetaPregunta({
       () => setError(undefined),
       (e) => setError(e instanceof Error ? e.message : 'No se ha podido cambiar la pregunta.'),
     );
+  const quitar = () => borrar(pregunta).catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido borrar la pregunta.'));
+  // Only propuestas are decided (ADR 0005): a pregunta propia in the guion is deleted, one come from a propuesta discarded.
+  const enGuion = pregunta.estado === 'guion';
+  const propiaEnGuion = enGuion && pregunta.origen === 'propio';
 
   return (
     // Clicking the card (not one of its controls) or Enter on it takes the reader to its cita.
@@ -403,7 +420,7 @@ function TarjetaPregunta({
         {MOTIVOS[pregunta.motivo]}
       </span>{' '}
       <span className="origen">{ORIGENES[pregunta.origen]}</span>
-      {pregunta.estado === 'elegida' && <span className="elegida">En el guion</span>}
+      {enGuion && <span className="en-guion">En el guion</span>}
       {editando ? (
         <Edicion pregunta={pregunta} cambiar={cambiar} borrador={borrador} cerrar={() => setEditando(false)} />
       ) : (
@@ -425,9 +442,11 @@ function TarjetaPregunta({
       {/* Hidden while editing: a decision moves the card and would drop the unsaved draft. */}
       {!editando && (
         <div className="acciones">
-          {pregunta.estado !== 'elegida' && <button className="principal" onClick={() => void decidir('elegida')}>Elegir</button>}
-          {pregunta.estado !== 'pendiente' && <button className="secundario" onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
-          {pregunta.estado !== 'descartada' && <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>}
+          {!enGuion && <button className="principal" onClick={() => void decidir('guion')}>Al guion</button>}
+          {propiaEnGuion && <button className="secundario" onClick={() => void quitar()}>Borrar</button>}
+          {pregunta.estado !== 'descartada' && !propiaEnGuion && (
+            <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>
+          )}
           <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
           <button
             className="secundario"
@@ -450,6 +469,7 @@ export function Margen({
   marcadores,
   pagina,
   cambiar,
+  borrar,
   crear,
   pedir,
   borrador,
@@ -467,6 +487,7 @@ export function Margen({
   marcadores: Marcador[];
   pagina: number;
   cambiar: Cambiar;
+  borrar: Borrar;
   crear: Crear;
   pedir: Pedir;
   borrador: PedirBorrador;
@@ -575,6 +596,7 @@ export function Margen({
                   key={p.id}
                   pregunta={p}
                   cambiar={cambiar}
+                  borrar={borrar}
                   borrador={borrador}
                   ir={() => irACita(p)}
                   deOtraPagina={n !== pagina}

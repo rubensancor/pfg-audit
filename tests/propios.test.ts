@@ -17,7 +17,7 @@ async function conMemoria() {
 
 const base = { pagina: 1, motivo: 'decision', formulacion: '¿Por qué?' };
 
-test('una pregunta propia sobre una selección, un párrafo o una página entera aparece pendiente en su página', async () => {
+test('una pregunta propia sobre una selección, un párrafo o una página entera nace en el guion de su página', async () => {
   const { id, crear } = await conMemoria();
   const casos = [
     { ambito: 'seleccion', cita: 'PostgreSQL frente' },
@@ -28,7 +28,7 @@ test('una pregunta propia sobre una selección, un párrafo o una página entera
   for (const caso of casos) {
     const res = await crear({ ...base, ...caso });
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
-    expect(await res.json()).toMatchObject({ ...base, cita: caso.cita ?? '', origen: 'propio', estado: 'pendiente', repreguntas: [] });
+    expect(await res.json()).toMatchObject({ ...base, cita: caso.cita ?? '', origen: 'propio', estado: 'guion', repreguntas: [] });
   }
 
   const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);

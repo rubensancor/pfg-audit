@@ -19,16 +19,6 @@ export type Hilo = { id: string; titulo: string; ambito?: AmbitoHilo; pregunta?:
 // What the list of hilos shows of each one.
 export type ResumenHilo = Pick<Hilo, 'id' | 'titulo' | 'ambito'>;
 
-// The single conversation a memoria had in the v1, before there were hilos.
-export type ChatV1 = { conversacion?: string; mensajes: Mensaje[] };
-
-// The v1 conversation becomes the memoria's first hilo, without ámbito; an empty one, no hilo.
-export function hilosDeV1({ conversacion, mensajes }: ChatV1): Hilo[] {
-  const primero = mensajes.find((m) => m.rol === 'docente');
-  if (!primero) return [];
-  return [{ id: 'v1', titulo: tituloDe(primero.texto), ...(conversacion && { conversacion }), mensajes }];
-}
-
 const LARGO_TITULO = 60;
 
 // The start of the hilo's first message, cut at a word. The model is never asked for one.
@@ -80,9 +70,8 @@ export function leerMensaje(datos: unknown, paginas: Pagina[]): Extract<Mensaje,
 }
 
 // When the docente asks for preguntas, the model answers with [preguntas p. A-B] (or [preguntas p. A]) instead of writing them.
-// A conversation started by the v1 was told to answer [hilos p. A-B], and keeps doing so.
 export function pedidoDePreguntas(respuesta: string): { marca: string; desde: number; hasta: number } | undefined {
-  const m = /\[(?:preguntas|hilos) p\.\s*(\d+)(?:\s*[-–]\s*(\d+))?\]/.exec(respuesta);
+  const m = /\[preguntas p\.\s*(\d+)(?:\s*[-–]\s*(\d+))?\]/.exec(respuesta);
   if (!m) return undefined;
   const [a, b] = [Number(m[1]), Number(m[2] ?? m[1])];
   return { marca: m[0], desde: Math.min(a, b), hasta: Math.max(a, b) };
