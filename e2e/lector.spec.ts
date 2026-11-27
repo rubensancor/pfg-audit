@@ -569,41 +569,103 @@ async function seleccionar(page: Page, texto: string) {
   }, texto);
 }
 
-test('seleccionar texto permite crear una pregunta propia con la selección como cita', async ({ page }) => {
+// The bar that appears beside the text selected on the pages.
+const barra = (page: Page) => page.getByRole('toolbar', { name: 'Selección' });
+
+test('al seleccionar texto aparece la barra junto a él, se alcanza con el teclado y desaparece al quitar la selección', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  await expect(enLaPagina(page).getByText('PostgreSQL')).toBeVisible();
+  await expect(barra(page)).toHaveCount(0);
+
+  await seleccionar(page, 'PostgreSQL');
+  await expect(barra(page)).toBeVisible();
+  for (const nombre of ['Anotar', 'Preguntar al agente', 'Crear pregunta'])
+    await expect(barra(page).getByRole('button', { name: nombre, exact: true })).toBeVisible();
+  // Beside the selection: just under it, from where it starts.
+  const texto = await page.evaluate(() => document.getSelection()!.getRangeAt(0).getBoundingClientRect().toJSON());
+  const caja = (await barra(page).boundingBox())!;
+  expect(caja.y).toBeGreaterThanOrEqual(texto.bottom);
+  expect(caja.y).toBeLessThan(texto.bottom + 40);
+  expect(Math.abs(caja.x - texto.left)).toBeLessThan(40);
+
+  // Selected with the mouse, as the docente does, the keyboard's next stop from the selection is the bar.
+  await page.evaluate(() => document.getSelection()!.removeAllRanges());
+  await expect(barra(page)).toHaveCount(0);
+  await page.mouse.dblclick(texto.left + texto.width / 2, texto.top + texto.height / 2);
+  await expect(barra(page)).toBeVisible();
+  expect(await page.evaluate(() => document.getSelection()!.toString().trim())).toBe('PostgreSQL');
+  await page.keyboard.press('Tab');
+  await expect(barra(page).getByRole('button', { name: 'Anotar' })).toBeFocused();
+
+  await page.evaluate(() => document.getSelection()!.removeAllRanges());
+  await expect(barra(page)).toHaveCount(0);
+});
+
+test('la barra no sale en el modo defensa', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  await conUnaPreguntaPorPagina(page, nombre);
+  await modo(page, 'Modo defensa').click();
+  await expect(hoja(page)).toBeVisible();
+
+  await seleccionar(page, 'PostgreSQL');
+  await expect(page.locator('.paginas')).toBeVisible();
+  await expect(barra(page)).toHaveCount(0);
+});
+
+test('ya no hay acciones «sobre la selección» en el margen ni en el chat', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  await seleccionar(page, 'PostgreSQL');
+  await expect(barra(page)).toBeVisible();
+
+  await expect(page.getByRole('button', { name: /sobre la selección|Anotar la selección/ })).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Chat con la memoria' }).getByRole('button', { name: 'Nuevo hilo', exact: true })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Preguntas y anotaciones' }).getByRole('button', { name: 'Nueva pregunta' })).toBeVisible();
+});
+
+test('«Crear pregunta» en la barra abre el formulario de pregunta propia sobre la selección', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await seleccionar(page, 'PostgreSQL');
-  await margen.getByRole('button', { name: 'Crear pregunta sobre la selección' }).click();
-  await margen.getByRole('combobox', { name: /Motivo/ }).selectOption('decision');
-  await margen.getByLabel('Formulación').fill('¿Por qué PostgreSQL?');
-  await margen.getByRole('button', { name: 'Crear pregunta' }).click();
+  await barra(page).getByRole('button', { name: 'Crear pregunta' }).click();
+  const formulario = margen.getByRole('form', { name: 'Nueva pregunta' });
+  await expect(formulario.getByRole('combobox', { name: 'Ámbito' })).toHaveValue('seleccion');
+  await expect(formulario.locator('blockquote')).toHaveText('PostgreSQL');
+  await expect(formulario.getByLabel('Formulación')).toBeFocused();
+  await formulario.getByRole('combobox', { name: 'Motivo' }).selectOption('decision');
+  await formulario.getByLabel('Formulación').fill('¿Por qué PostgreSQL?');
+  await formulario.getByRole('button', { name: 'Crear pregunta' }).click();
 
   const propio = margen.getByRole('article').filter({ hasText: '¿Por qué PostgreSQL?' });
   await expect(propio).toContainText('Propia');
   await expect(propio).toContainText('Decisión');
   await expect(propio.locator('blockquote')).toHaveText('PostgreSQL');
   await expect(enLaPagina(page).locator('.highlight').filter({ hasText: 'PostgreSQL' })).toHaveCount(1);
+  await expect(formulario).toHaveCount(0);
 });
 
-test('seleccionar texto permite pedir preguntas sobre la selección', async ({ page }) => {
-  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+test('«Preguntar al agente» abre siempre un hilo nuevo sobre la selección, con el texto en el cajón sin enviar', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']], [['Texto de la segunda página.']]]);
+  const chat = await abrirHilo(page);
 
+  // With another hilo open, a new one all the same.
   await seleccionar(page, 'PostgreSQL');
-  await margen.getByRole('button', { name: 'Pedir preguntas sobre la selección' }).click();
+  await barra(page).getByRole('button', { name: 'Preguntar al agente' }).click();
+  const hilo = chat.getByRole('region', { name: /^Hilo/ });
+  await expect(hilo.getByText('Página 1 · «PostgreSQL»')).toBeVisible();
+  await expect(hilo.getByLabel('Mensaje')).toHaveValue('PostgreSQL');
+  await expect(hilo.getByLabel('Mensaje')).toBeFocused();
+  await expect(hilo.getByRole('log').getByRole('listitem')).toHaveCount(0);
 
-  const nuevo = margen.getByRole('article').filter({ hasText: '¿Qué dice «PostgreSQL»?' });
-  await expect(nuevo).toContainText('Propuesta');
-  await expect(nuevo.locator('blockquote')).toHaveText('PostgreSQL');
+  await hilo.getByRole('button', { name: 'Hilos', exact: true }).click();
+  await expect(chat.getByRole('list', { name: 'Hilos' }).getByRole('listitem')).toHaveCount(2);
 });
 
-// Anotates text selected on page 1 with the margin's button, as the docente would.
-// shortcut: the margin's provisional button, until the selection bar arrives (#41).
+// Anotates text selected on page 1 with the bar, as the docente would.
 async function anotar(page: Page, texto: string) {
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   await seleccionar(page, texto);
-  await margen.getByRole('button', { name: 'Anotar la selección' }).click();
+  await barra(page).getByRole('button', { name: 'Anotar' }).click();
   const anotacion = margen.getByRole('article', { name: `Anotación: ${texto}` });
   await expect(anotacion).toBeVisible();
   return anotacion;
@@ -754,8 +816,7 @@ test('se abre un hilo sobre una selección y otro sobre toda la memoria, y la ma
   const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
 
   await seleccionar(page, 'PostgreSQL');
-  await chat.getByRole('button', { name: 'Nuevo hilo sobre la selección' }).click();
-  await chat.getByRole('button', { name: 'Abrir hilo' }).click();
+  await barra(page).getByRole('button', { name: 'Preguntar al agente' }).click();
   await expect(chat.getByText('Página 1 · «PostgreSQL»')).toBeVisible();
   await chat.getByLabel('Mensaje').fill('¿Por qué esta base de datos?');
   await chat.getByRole('button', { name: 'Enviar' }).click();

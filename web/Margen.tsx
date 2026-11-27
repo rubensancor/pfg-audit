@@ -245,7 +245,7 @@ export function NuevaPregunta({
   if (fijada === undefined)
     return (
       <button onClick={() => setFijada(seleccion)}>
-        {porque ? 'Crear pregunta con esta respuesta' : seleccion ? 'Crear pregunta sobre la selección' : 'Nueva pregunta'}
+        {porque ? 'Crear pregunta con esta respuesta' : 'Nueva pregunta'}
       </button>
     );
   return (
@@ -270,6 +270,7 @@ export function FormPregunta({
   cerrar,
   porque: inicial,
   nota,
+  enfocar,
 }: {
   pagina: number;
   parrafos: string[];
@@ -278,6 +279,8 @@ export function FormPregunta({
   cerrar: () => void;
   porque?: string;
   nota?: string;
+  // Focus on the formulación, the one thing left to write.
+  enfocar?: boolean;
 }) {
   const [ambito, setAmbito] = useState(fijada ? 'seleccion' : 'pagina');
   const [parrafo, setParrafo] = useState(0);
@@ -340,7 +343,7 @@ export function FormPregunta({
       )}
       <label>
         Formulación
-        <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required />
+        <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required autoFocus={enfocar} />
       </label>
       {error && <p role="alert">{error}</p>}
       <div className="acciones">
@@ -353,28 +356,8 @@ export function FormPregunta({
   );
 }
 
-// Anotates the selection, telling the docente if it could not.
-function AnotarSeleccion({ anotar }: { anotar: () => Promise<void> }) {
-  const [error, setError] = useState<string>();
-  return (
-    <>
-      <button
-        onClick={() =>
-          void anotar().then(
-            () => setError(undefined),
-            (e) => setError(e instanceof Error ? e.message : 'No se ha podido anotar la selección.'),
-          )
-        }
-      >
-        Anotar la selección
-      </button>
-      {error && <p role="alert">{error}</p>}
-    </>
-  );
-}
-
-// Asks the model for preguntas on the selection, a paragraph or the page being read.
-function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number; parrafos: string[]; seleccion: string; pedir: Pedir }) {
+// Asks the model for preguntas on a paragraph or the page being read; on the selection, it is asked in a hilo.
+function PedirPreguntas({ pagina, parrafos, pedir }: { pagina: number; parrafos: string[]; pedir: Pedir }) {
   const [parrafo, setParrafo] = useState(0);
   const [pidiendo, setPidiendo] = useState(false);
   const [aviso, setAviso] = useState<string>();
@@ -390,14 +373,9 @@ function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number
     setPidiendo(false);
   }
 
-  // The page and the paragraph in a menu (a native popover); the selection, only while there is one, outside it.
+  // The page and the paragraph in a menu (a native popover).
   return (
     <>
-      {seleccion && (
-        <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'seleccion', cita: seleccion })}>
-          Pedir preguntas sobre la selección
-        </button>
-      )}
       <button popoverTarget="pedir-preguntas" disabled={pidiendo}>
         Pedir preguntas <span aria-hidden="true">▾</span>
       </button>
@@ -530,7 +508,8 @@ export function Margen({
   borrador,
   irACita,
   parrafos,
-  seleccion,
+  sobreSeleccion,
+  cerrarSobreSeleccion,
   hilos,
   abrirHilo,
   abrirHiloSobre,
@@ -550,7 +529,9 @@ export function Margen({
   borrador: PedirBorrador;
   irACita: (marca: { id: string; pagina: number }) => void;
   parrafos: string[];
-  seleccion: string;
+  // The selection the bar asked for a pregunta on, whose form is open; vez tells one request from the next.
+  sobreSeleccion?: { cita: string; pagina: number; vez: number };
+  cerrarSobreSeleccion: () => void;
 }) {
   const lista = useRef<HTMLDivElement>(null);
   const siguiendo = useRef(true);
@@ -605,12 +586,22 @@ export function Margen({
     <aside className="margen" aria-label="Preguntas y anotaciones">
       <div className="cab">
         <h2>Preguntas y anotaciones</h2>
-        {/* shortcut: provisional, until the bar that appears on selecting (#41). */}
-        {seleccion && (
-          <AnotarSeleccion anotar={() => anotaciones.anotar(pagina, seleccion)} />
+        {/* A pregunta on the selection is asked for from the selection bar. */}
+        {sobreSeleccion === undefined ? (
+          <NuevaPregunta key={pagina} pagina={pagina} parrafos={parrafos} seleccion="" crear={crear} />
+        ) : (
+          <FormPregunta
+            key={sobreSeleccion.vez}
+            // On the selection's page, wherever the reading goes while it is open; so without another page's paragraphs.
+            pagina={sobreSeleccion.pagina}
+            parrafos={[]}
+            fijada={sobreSeleccion.cita}
+            crear={crear}
+            cerrar={cerrarSobreSeleccion}
+            enfocar
+          />
         )}
-        <NuevaPregunta key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
-        <PedirPreguntas key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
+        <PedirPreguntas key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} pedir={pedir} />
       </div>
       <div className="filtros" role="group" aria-label="Filtrar el margen">
         {Object.entries(FILTROS).map(([clave, f]) => (
@@ -631,8 +622,9 @@ export function Margen({
       {/* Preguntas come from the reading (ADR 0004): none until the docente creates or asks for them. */}
       {!estado.preguntas.length && (
         <p className="nota">
-          Aún no hay preguntas. Crea una con «Nueva pregunta» o pide hasta 3 con «Pedir preguntas», sobre un texto que
-          selecciones, un párrafo o la página que estás leyendo.
+          Aún no hay preguntas. Crea una con «Nueva pregunta» o pide hasta 3 con «Pedir preguntas», sobre un párrafo o
+          la página que estás leyendo. Al seleccionar un texto, la barra que sale junto a él lo anota, lo pregunta al
+          agente o crea una pregunta sobre él.
         </p>
       )}
       <div className="lista" ref={lista}>
