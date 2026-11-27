@@ -53,7 +53,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       const propuestos = aceptarPropuestos(candidatos, paginas);
       // The docente may have created preguntas propias while the model was working.
       await enCola(async () => {
-        const propios = (await almacen.preguntas(id)).filter((h) => h.origen === 'propio');
+        const propios = (await almacen.preguntas(id)).filter((p) => p.origen === 'propio');
         await almacen.guardarPreguntas(id, [...propuestos, ...propios]);
       });
       await almacen.guardarGeneracion(id, { estado: 'lista' });
@@ -192,7 +192,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (typeof cambios === 'string') return c.json({ error: cambios }, 400);
     const pregunta = await enCola(async () => {
       const preguntas = await almacen.preguntas(memoria.id);
-      const i = preguntas.findIndex((h) => h.id === c.req.param('pregunta'));
+      const i = preguntas.findIndex((p) => p.id === c.req.param('pregunta'));
       if (i < 0) return undefined;
       preguntas[i] = { ...preguntas[i], ...cambios };
       await almacen.guardarPreguntas(memoria.id, preguntas);
@@ -200,6 +200,20 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     });
     return pregunta ? c.json(pregunta) : c.json({ error: 'No existe esa pregunta.' }, 404);
   });
+
+  const buscarHilo = async (memoria: Memoria, id: string) => (await almacen.hilos(memoria.id)).find((h) => h.id === id);
+
+  // Changes a hilo as it is saved now, so no other change to chat.json is lost; undefined if it no longer exists.
+  function cambiarHilo(memoria: Memoria, id: string, cambio: (hilo: Hilo) => Hilo): Promise<Hilo | undefined> {
+    return enCola(async () => {
+      const hilos = await almacen.hilos(memoria.id);
+      const i = hilos.findIndex((h) => h.id === id);
+      if (i < 0) return undefined;
+      hilos[i] = cambio(hilos[i]);
+      await almacen.guardarHilos(memoria.id, hilos);
+      return hilos[i];
+    });
+  }
 
   app.get('/api/memorias/:id/hilos', async (c) => {
     const memoria = await obtener(c.req.param('id'));
@@ -224,7 +238,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   app.post('/api/memorias/:id/hilos/:hilo/mensajes', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    const hilo = (await almacen.hilos(memoria.id)).find((h) => h.id === c.req.param('hilo'));
+    const hilo = await buscarHilo(memoria, c.req.param('hilo'));
     if (!hilo) return c.json(noExisteHilo, 404);
     const enviado = leerMensaje(await c.req.json().catch(() => undefined), memoria.paginas);
     if (typeof enviado === 'string') return c.json({ error: enviado }, 400);
@@ -252,15 +266,13 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, pedido) : {};
       const texto = pedido ? respuesta.replace(pedido.marca, aviso!) : respuesta;
       const contestacion: Mensaje = { rol: 'chat', partes: partes(texto, memoria.paginas) };
-      // Read again: another hilo may have been saved meanwhile, or this one renamed or deleted.
-      await enCola(async () => {
-        const hilos = await almacen.hilos(memoria.id);
-        const i = hilos.findIndex((h) => h.id === hilo.id);
-        if (i < 0) return;
-        const { titulo, mensajes } = hilos[i];
-        hilos[i] = { ...hilos[i], titulo: titulo || tituloDe(enviado.texto), conversacion, mensajes: [...mensajes, enviado, contestacion] };
-        await almacen.guardarHilos(memoria.id, hilos);
-      });
+      // As saved now: this hilo may have been renamed or deleted meanwhile.
+      await cambiarHilo(memoria, hilo.id, (h) => ({
+        ...h,
+        titulo: h.titulo || tituloDe(enviado.texto),
+        conversacion,
+        mensajes: [...h.mensajes, enviado, contestacion],
+      }));
       // The new preguntas go back too, so the reader puts them in the margin; the chat keeps only the notice.
       return c.json({ ...contestacion, ...(preguntas && { preguntas }) }, 201);
     } catch (e) {
@@ -273,7 +285,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   app.get('/api/memorias/:id/hilos/:hilo', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    const hilo = (await almacen.hilos(memoria.id)).find((h) => h.id === c.req.param('hilo'));
+    const hilo = await buscarHilo(memoria, c.req.param('hilo'));
     if (!hilo) return c.json(noExisteHilo, 404);
     const { conversacion: _, ...visible } = hilo;
     // pendiente: the message whose answer is on its way, not saved until it arrives.
@@ -287,15 +299,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (!memoria) return c.json(noEncontrada, 404);
     const cambio = leerTitulo(await c.req.json().catch(() => undefined));
     if (typeof cambio === 'string') return c.json({ error: cambio }, 400);
-    const hilo = await enCola(async () => {
-      const hilos = await almacen.hilos(memoria.id);
-      const i = hilos.findIndex((h) => h.id === c.req.param('hilo'));
-      if (i < 0) return undefined;
-      hilos[i] = { ...hilos[i], ...cambio };
-      await almacen.guardarHilos(memoria.id, hilos);
-      return resumen(hilos[i]);
-    });
-    return hilo ? c.json(hilo) : c.json(noExisteHilo, 404);
+    const hilo = await cambiarHilo(memoria, c.req.param('hilo'), (h) => ({ ...h, ...cambio }));
+    return hilo ? c.json(resumen(hilo)) : c.json(noExisteHilo, 404);
   });
 
   app.delete('/api/memorias/:id/hilos/:hilo', async (c) => {

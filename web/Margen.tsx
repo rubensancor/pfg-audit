@@ -7,7 +7,7 @@ export type Estado = { generacion: Generacion; preguntas: Pregunta[] };
 
 // Discarded preguntas stay out of the reading so they don't distract it.
 export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) =>
-  estado?.preguntas.filter((h) => h.pagina === pagina && h.estado !== 'descartada') ?? [];
+  estado?.preguntas.filter((p) => p.pagina === pagina && p.estado !== 'descartada') ?? [];
 
 export type Crear = (cuerpo: unknown) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
@@ -49,7 +49,7 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     });
     const cuerpo = await res.json();
     if (!res.ok) throw new Error(cuerpo.error);
-    setEstado((e) => e && { ...e, preguntas: e.preguntas.map((h) => (h.id === cuerpo.id ? cuerpo : h)) });
+    setEstado((e) => e && { ...e, preguntas: e.preguntas.map((p) => (p.id === cuerpo.id ? cuerpo : p)) });
     if (cambios.estado) alCambiarEstado();
   };
 
@@ -86,10 +86,10 @@ const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
 
 // «Todas» leaves the descartadas out: they are only seen on their own filter.
 const FILTROS = {
-  todas: { nombre: 'Todas', cumple: (h: Pregunta) => h.estado !== 'descartada' },
-  pendiente: { nombre: 'Pendientes', cumple: (h: Pregunta) => h.estado === 'pendiente' },
-  elegida: { nombre: 'En el guion', cumple: (h: Pregunta) => h.estado === 'elegida' },
-  descartada: { nombre: 'Descartadas', cumple: (h: Pregunta) => h.estado === 'descartada' },
+  todas: { nombre: 'Todas', cumple: (p: Pregunta) => p.estado !== 'descartada' },
+  pendiente: { nombre: 'Pendientes', cumple: (p: Pregunta) => p.estado === 'pendiente' },
+  elegida: { nombre: 'En el guion', cumple: (p: Pregunta) => p.estado === 'elegida' },
+  descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada' },
 } as const;
 
 // The docente's form for the formulacion and the repreguntas.
@@ -142,6 +142,14 @@ function Edicion({ pregunta, cambiar, cerrar }: { pregunta: Pregunta; cambiar: C
   );
 }
 
+// The cita a form sends for the ámbito chosen: the selection fixed when it opened, the paragraph
+// chosen, or none for a page or the whole memoria.
+export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | undefined): string | undefined {
+  if (ambito === 'seleccion') return fijada;
+  if (ambito === 'parrafo') return parrafo;
+  return undefined;
+}
+
 // The docente's form for a pregunta propia on a selection, a paragraph or the whole page.
 // porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost.
 export function NuevaPregunta({
@@ -174,7 +182,7 @@ export function NuevaPregunta({
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setError(undefined);
-    const cita = ambito === 'seleccion' ? fijada : ambito === 'parrafo' ? parrafos[parrafo] : undefined;
+    const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
     try {
       await crear({ ambito, pagina, cita, motivo, formulacion, porque });
       setFormulacion('');
@@ -418,7 +426,7 @@ export function Margen({
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
   const conAmbito = hilos.filter((h) => h.ambito);
   // The pages with preguntas or hilos, and the current one even without, so «estás aquí» always has its place.
-  const paginasConPreguntas = [...new Set([...visibles.map((h) => h.pagina), ...conAmbito.map((h) => h.ambito!.pagina), pagina])].sort(
+  const paginasConPreguntas = [...new Set([...visibles.map((p) => p.pagina), ...conAmbito.map((h) => h.ambito!.pagina), pagina])].sort(
     (a, b) => a - b,
   );
 
@@ -441,7 +449,7 @@ export function Margen({
         {Object.entries(MOTIVOS).map(([clave, nombre]) => (
           <li key={clave} className={`m-${clave}`}>
             <i className="punto" />
-            {nombre} <small>{vivos.filter((h) => h.motivo === clave).length}</small>
+            {nombre} <small>{vivos.filter((p) => p.motivo === clave).length}</small>
           </li>
         ))}
       </ul>
@@ -471,9 +479,9 @@ export function Margen({
                 </button>
               ))}
             {visibles
-              .filter((h) => h.pagina === n)
-              .map((h) => (
-                <TarjetaPregunta key={h.id} pregunta={h} cambiar={cambiar} ir={() => irACita(h)} deOtraPagina={n !== pagina} />
+              .filter((p) => p.pagina === n)
+              .map((p) => (
+                <TarjetaPregunta key={p.id} pregunta={p} cambiar={cambiar} ir={() => irACita(p)} deOtraPagina={n !== pagina} />
               ))}
           </section>
           );

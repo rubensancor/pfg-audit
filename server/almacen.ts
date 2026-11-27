@@ -106,7 +106,7 @@ export function crearAlmacen(carpetaDatos: string) {
       const resumenes = memorias.map(async ({ paginas, ...m }) => ({
         ...m,
         numPaginas: paginas.length,
-        elegidas: (await preguntas(m.id)).filter((h) => h.estado === 'elegida').length,
+        elegidas: (await preguntas(m.id)).filter((p) => p.estado === 'elegida').length,
       }));
       return (await Promise.all(resumenes)).sort((a, b) => b.cargada.localeCompare(a.cargada));
     },

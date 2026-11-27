@@ -54,11 +54,11 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
   useEffect(() => guardar('indice-plegado', plegado), [plegado]);
   useEffect(() => guardar('indice-alto', alto), [alto]);
 
-  const vivos = estado?.preguntas.filter((h) => h.estado !== 'descartada') ?? [];
+  const vivos = estado?.preguntas.filter((p) => p.estado !== 'descartada') ?? [];
   // A chapter whose first subsection starts on its page gets an empty range, as in the B5 mock: its preguntas count under the subsection.
   const secciones: Seccion[] = marcadores.length
     ? marcadores.map((m, i) => ({ ...m, hasta: marcadores[i + 1]?.pagina ?? Infinity }))
-    : [...new Set(vivos.map((h) => h.pagina))]
+    : [...new Set(vivos.map((p) => p.pagina))]
         .sort((a, b) => a - b)
         .map((p) => ({ titulo: `Página ${p}`, pagina: p, nivel: 0, hasta: p + 1 }));
 
@@ -92,8 +92,8 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
         <nav aria-label="Índice">
           <ol>
             {secciones.map((s, i) => {
-              const deEsta = vivos.filter((h) => h.pagina >= s.pagina && h.pagina < s.hasta);
-              const elegidas = deEsta.filter((h) => h.estado === 'elegida').length;
+              const deEsta = vivos.filter((p) => p.pagina >= s.pagina && p.pagina < s.hasta);
+              const elegidas = deEsta.filter((p) => p.estado === 'elegida').length;
               const actual = pagina >= s.pagina && pagina < s.hasta;
               return (
                 <li key={i} style={{ paddingLeft: s.nivel * 12 }}>

@@ -173,10 +173,10 @@ export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'formulac
 export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] {
   const textoDe = new Map(paginas.map((p) => [p.numero, p.parrafos.join(' ')]));
   return preguntas
-    .filter((h) => h.estado === 'elegida')
-    .map((h) => ({ h, inicio: posicion(h.cita, textoDe.get(h.pagina) ?? '') }))
-    .sort((a, b) => a.h.pagina - b.h.pagina || a.inicio - b.inicio)
-    .map(({ h: { id, pagina, cita, motivo, formulacion, repreguntas } }) => ({
+    .filter((p) => p.estado === 'elegida')
+    .map((p) => ({ p, inicio: posicion(p.cita, textoDe.get(p.pagina) ?? '') }))
+    .sort((a, b) => a.p.pagina - b.p.pagina || a.inicio - b.inicio)
+    .map(({ p: { id, pagina, cita, motivo, formulacion, repreguntas } }) => ({
       id,
       pagina,
       ...(cita && { cita }),
@@ -227,7 +227,7 @@ export function localizarCita(cita: string, items: ItemTexto[]): Tramo[] {
 // A quote that is already the cita of an existing pregunta (discarded ones included) is left out.
 export function aceptarPropuestos(candidatos: PreguntaCandidata[], paginas: Pagina[], existentes: Pregunta[] = []): Pregunta[] {
   const aceptados: Pregunta[] = [];
-  const vistas = new Set(existentes.map((h) => normalizar(h.cita, true)));
+  const vistas = new Set(existentes.map((p) => normalizar(p.cita, true)));
   for (const c of candidatos) {
     if (aceptados.length === MAX_PREGUNTAS) break;
     const valido =

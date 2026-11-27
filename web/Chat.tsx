@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { describirAmbito, tituloVisible, type Mensaje, type Parte, type ResumenHilo } from '../server/chat.ts';
 import type { Pregunta } from '../server/preguntas.ts';
-import { NuevaPregunta, type Crear } from './Margen.tsx';
+import { NuevaPregunta, citaDelAmbito, type Crear } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 // While an answer is on its way, how often the hilo asks whether it has arrived.
@@ -118,7 +118,7 @@ function NuevoHilo({ hilos, pagina, seleccion, parrafos }: Props) {
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
-    const cita = ambito === 'seleccion' ? fijada : ambito === 'parrafo' ? parrafos[parrafo] : undefined;
+    const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
     try {
       await hilos.nuevo(ambito === 'memoria' ? undefined : { ambito, pagina, cita });
     } catch (e) {

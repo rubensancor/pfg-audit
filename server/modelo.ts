@@ -137,7 +137,7 @@ export function textoPaginado(paginas: Pagina[]): string {
 }
 
 function instruccionesAmbito(ambito: NonNullable<EntradaPreguntas['ambito']>): string {
-  const existentes = ambito.existentes.map((h) => `- [${h.estado}] «${h.cita}» — ${h.formulacion}`).join('\n');
+  const existentes = ambito.existentes.map((p) => `- [${p.estado}] «${p.cita}» — ${p.formulacion}`).join('\n');
   return `
 
 Esta vez el docente pide preguntas solo sobre este texto de la memoria. La cita de cada pregunta debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:

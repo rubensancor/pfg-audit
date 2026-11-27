@@ -341,9 +341,9 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                       numero={i + 1}
                       tamano={tamano}
                       escala={escala}
-                      marcas={preguntasDeLaPagina(estado, i + 1).map((h) => ({
-                        cita: h.cita,
-                        clase: `m-${h.motivo} h-${h.id}${h.estado === 'elegida' ? ' elegida' : ''}`,
+                      marcas={preguntasDeLaPagina(estado, i + 1).map((p) => ({
+                        cita: p.cita,
+                        clase: `m-${p.motivo} h-${p.id}${p.estado === 'elegida' ? ' elegida' : ''}`,
                       }))}
                     />
                   ))}
