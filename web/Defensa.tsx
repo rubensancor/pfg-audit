@@ -5,6 +5,8 @@ import { MensajeDelHilo } from './Chat.tsx';
 
 // How long the docente stops writing before an apunte is saved.
 const ESPERA_MS = 500;
+// Every apunte save not yet answered: the sheet waits for them, so it never shows an older apunte than the docente wrote.
+let guardando: Promise<unknown> = Promise.resolve();
 
 // The switch between the reading and the modo defensa, in the same place in both.
 export function Modo({ defensa, cambiar }: { defensa: boolean; cambiar: (defensa: boolean) => void }) {
@@ -41,7 +43,8 @@ export function Defensa({ id, nombre, activa, activar, irA, repaso, setRepaso }:
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/memorias/${id}/guion`)
+    guardando
+      .then(() => fetch(`/api/memorias/${id}/guion`))
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setHoja, () => setError(true));
   }, [id]);
@@ -161,6 +164,7 @@ function Apunte({ ruta, inicial, etiqueta, filas, ayuda }: PropsApunte) {
         (r) => setEstado(!r.ok ? 'error' : porGuardar.current === undefined ? 'guardado' : 'guardando'),
         () => setEstado('error'),
       );
+    guardando = Promise.all([guardando, cola.current]);
   };
 
   // Through the ref, the latest guardar (and its ruta) runs on leaving.

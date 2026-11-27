@@ -458,7 +458,11 @@ test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y 
 
   await hoja(page).getByRole('textbox', { name: 'Apunte general' }).fill('Expone con soltura.');
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
-  // Left before the save's wait is over: it is saved on leaving.
+  // Left before the save's wait is over: it is saved on leaving, and coming back waits for that save, however slow.
+  await page.route('**/apunte', async (ruta) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await ruta.fallback();
+  });
   await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).fill('Lo explica con sus palabras.');
   await modo(page, 'Lectura').click();
   await modo(page, 'Modo defensa').click();
