@@ -83,8 +83,11 @@ Texto de la memoria que el docente selecciona al leer para fijarse en él, con u
 _Avoid_: nota, comentario, resaltado
 
 **Hilo**:
-Conversación del docente con el chat sobre un ámbito o, si no lo tiene, sobre la memoria entera. Puede no dar ninguna pregunta o dar varias; cada pregunta viene, como mucho, de un hilo.
+Conversación del docente con el agente sobre un ámbito o, si no lo tiene, sobre la memoria entera. Puede no dar ninguna pregunta o dar varias; cada pregunta viene, como mucho, de un hilo.
 _Avoid_: conversación, chat
+
+**Agente**:
+El LLM al que el docente le hace las preguntas en un hilo.
 
 ## En la defensa
 
