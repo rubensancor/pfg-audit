@@ -242,11 +242,11 @@ test('el resaltado de una cita lleva el motivo de su pregunta y distingue la pre
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   const resaltado = enLaPagina(page).locator('.highlight');
   await expect(resaltado).toHaveClass(/\bm-explicacion\b/);
-  await expect(resaltado).not.toHaveClass(/\belegido\b/);
+  await expect(resaltado).not.toHaveClass(/\belegida\b/);
 
   await margen.getByRole('button', { name: 'Elegir' }).click();
   await expect(resaltado).toHaveClass(/\bm-explicacion\b/);
-  await expect(resaltado).toHaveClass(/\belegido\b/);
+  await expect(resaltado).toHaveClass(/\belegida\b/);
 });
 
 test('la leyenda cuenta las preguntas de cada motivo y pulsarla no filtra nada', async ({ page }) => {

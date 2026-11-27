@@ -85,7 +85,7 @@ const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
 
 // «Todas» leaves the descartadas out: they are only seen on their own filter.
 const FILTROS = {
-  todos: { nombre: 'Todas', cumple: (h: Pregunta) => h.estado !== 'descartada' },
+  todas: { nombre: 'Todas', cumple: (h: Pregunta) => h.estado !== 'descartada' },
   pendiente: { nombre: 'Pendientes', cumple: (h: Pregunta) => h.estado === 'pendiente' },
   elegida: { nombre: 'En el guion', cumple: (h: Pregunta) => h.estado === 'elegida' },
   descartada: { nombre: 'Descartadas', cumple: (h: Pregunta) => h.estado === 'descartada' },
@@ -378,7 +378,7 @@ export function Margen({
   const lista = useRef<HTMLDivElement>(null);
   const siguiendo = useRef(true);
   const esperado = useRef<number>(undefined); // where the list was moved to by following
-  const [filtro, setFiltro] = useState<keyof typeof FILTROS>('todos');
+  const [filtro, setFiltro] = useState<keyof typeof FILTROS>('todas');
 
   const seguir = () => {
     const el = lista.current;
@@ -409,7 +409,7 @@ export function Margen({
 
   if (!estado) return <aside className="margen" />;
   const { generacion } = estado;
-  const vivos = estado.preguntas.filter(FILTROS.todos.cumple);
+  const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
   // The pages with preguntas, and the current one even without, so «estás aquí» always has its place.
   const paginasConPreguntas = [...new Set([...visibles.map((h) => h.pagina), pagina])].sort((a, b) => a - b);
