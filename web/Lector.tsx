@@ -342,7 +342,8 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               />
             </div>
           )}
-          <div className="lectura">
+          {/* The printed guion is the sheet alone. */}
+          <div className={defensa ? 'lectura no-imprimir' : 'lectura'}>
             <nav ref={nav}>
               <form
                 onSubmit={(e) => {

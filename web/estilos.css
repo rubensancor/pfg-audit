@@ -1088,10 +1088,12 @@ main {
   margin: 0;
 }
 
-/* The pregunta being asked, whose cita the memoria shows. */
-.hoja > ol > li.activa {
-  border-left-color: var(--acento);
-  background: color-mix(in srgb, var(--acento) 6%, #fff);
+/* The pregunta being asked, whose cita the memoria shows; on paper none is. */
+@media screen {
+  .hoja > ol > li.activa {
+    border-left-color: var(--acento);
+    background: color-mix(in srgb, var(--acento) 6%, #fff);
+  }
 }
 
 .hoja h3 {
@@ -1152,11 +1154,14 @@ main {
   font-size: 0.9rem;
 }
 
-/* The repaso hides the memoria: only the sheet, without the citas, contextos and hilos. */
-.lector.en-repaso .lectura > :not(nav),
-.lector.en-repaso .lectura > nav > :not(.modo),
-.en-repaso .hoja > ol > li > :is(.contexto, blockquote, .porque, .hilo-leido) {
-  display: none;
+/* The repaso hides the memoria: only the sheet, without the citas, contextos and hilos.
+   Screen only: the printed guion is always the full one. */
+@media screen {
+  .lector.en-repaso .lectura > :not(nav),
+  .lector.en-repaso .lectura > nav > :not(.modo),
+  .en-repaso .hoja > ol > li > :is(.contexto, blockquote, .porque, .hilo-leido) {
+    display: none;
+  }
 }
 
 .lector.en-repaso .izquierda.defensa {
@@ -1207,6 +1212,11 @@ main {
   font-family: var(--sans);
   font-size: 0.75rem;
   color: var(--suave);
+}
+
+/* On paper the apunte is its text, or a gap to write it by hand. */
+.apunte .impreso {
+  display: none;
 }
 
 /* The cita of the pregunta being asked stands out from the other elegidas. */
@@ -1260,5 +1270,16 @@ main {
   .hoja {
     padding: 0;
     box-shadow: none;
+  }
+
+  .apunte .impreso {
+    display: block;
+    min-height: 5rem;
+    margin: 0;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--borde);
+    border-radius: 4px;
+    font: 14px/1.45 var(--sans);
+    white-space: pre-wrap;
   }
 }

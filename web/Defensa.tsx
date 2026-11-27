@@ -172,6 +172,7 @@ function Apunte({ ruta, inicial, etiqueta, filas, ayuda }: PropsApunte) {
       <label>
         <span className="etiqueta">{etiqueta}</span>
         <textarea
+          className="no-imprimir"
           rows={filas}
           value={texto}
           placeholder={ayuda}
@@ -184,7 +185,8 @@ function Apunte({ ruta, inicial, etiqueta, filas, ayuda }: PropsApunte) {
           }}
         />
       </label>
-      <small role="status">
+      <p className="impreso">{texto}</p>
+      <small role="status" className="no-imprimir">
         {estado === 'guardando' && 'Guardando…'}
         {estado === 'guardado' && 'Guardado'}
         {estado === 'error' && 'No se ha podido guardar el apunte.'}
