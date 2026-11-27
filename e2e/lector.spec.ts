@@ -21,10 +21,10 @@ test('cargar un PDF muestra su primera página en el lector', async ({ page }) =
 const enLaPagina = (page: Page) => page.locator('.pagina');
 // A page's group in the list of the memoria's preguntas.
 const grupo = (page: Page, numero: number) =>
-  page.getByRole('complementary', { name: 'Preguntas de la memoria' }).getByRole('region', { name: `Página ${numero}`, exact: true });
+  page.getByRole('complementary', { name: 'Preguntas y anotaciones' }).getByRole('region', { name: `Página ${numero}`, exact: true });
 // A filter of the preguntas by estado, whose name ends in its count.
 const filtro = (page: Page, nombre: string) =>
-  page.getByRole('group', { name: 'Filtrar por estado' }).getByRole('button', { name: new RegExp(`^${nombre} \\d+$`) });
+  page.getByRole('group', { name: 'Filtrar el margen' }).getByRole('button', { name: new RegExp(`^${nombre} \\d+$`) });
 const campoPagina = (page: Page) => page.getByRole('textbox', { name: 'Página', exact: true });
 
 async function irALaPagina(page: Page, numero: number) {
@@ -71,7 +71,7 @@ async function cargarConPreguntas(page: Page, paginas: string[][][]) {
 
 test('una memoria recién cargada no tiene preguntas y el margen explica cómo crearlas o pedirlas', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await expect(margen).toContainText('Aún no hay preguntas');
   await expect(margen).toContainText('«Nueva pregunta»');
@@ -200,7 +200,7 @@ test('el interruptor fija el tema y se recuerda al recargar', async ({ page }) =
 
 test('cada pregunta aparece en el grupo de su página, con su motivo, y «estás aquí» sigue a la página', async ({ page }) => {
   await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await expect(grupo(page, 1).getByRole('article')).toHaveText([/¿Qué quiere decir la página 1\?/]);
   await expect(grupo(page, 1).getByRole('article').getByText('Explicación')).toBeVisible();
@@ -257,7 +257,7 @@ test('pulsar una pregunta lleva a su cita en la página', async ({ page }) => {
 
 test('«Pedir preguntas ▾» pide preguntas sobre la página y sobre un párrafo', async ({ page }) => {
   await cargarEnLector(page, [[['Uno, el primero.']], [['Dos, el segundo.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await margen.getByRole('button', { name: 'Pedir preguntas', exact: true }).click();
   await margen.getByLabel('Párrafo').selectOption({ index: 0 });
@@ -272,7 +272,7 @@ test('«Pedir preguntas ▾» pide preguntas sobre la página y sobre un párraf
 
 test('la cita de una pregunta se resalta en su página, aunque cruce un guion de fin de línea', async ({ page }) => {
   await cargarConPreguntas(page, [[['Los resultados con el algo-', 'ritmo propuesto mejoran.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
 
   const resaltado = enLaPagina(page).locator('.highlight');
@@ -283,7 +283,7 @@ test('la cita de una pregunta se resalta en su página, aunque cruce un guion de
 // The class, not the colour: the colour is the stylesheet's, the motivo is what the docente reads.
 test('el resaltado de una cita lleva el motivo de su pregunta y distingue la pregunta en el guion', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   await margen.getByRole('button', { name: 'Pedir preguntas', exact: true }).click();
   await margen.getByRole('button', { name: 'Pedir preguntas sobre la página' }).click();
   const resaltado = enLaPagina(page).locator('.highlight');
@@ -297,7 +297,7 @@ test('el resaltado de una cita lleva el motivo de su pregunta y distingue la pre
 
 test('la leyenda cuenta las preguntas de cada motivo y pulsarla no filtra nada', async ({ page }) => {
   await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   const leyenda = margen.getByRole('list', { name: 'Motivos' });
   await expect(margen.getByRole('article')).toHaveCount(2);
   await expect(leyenda.getByRole('listitem')).toHaveText([
@@ -317,7 +317,7 @@ test('una propuesta va al guion o se descarta, una descartada vuelve al guion, y
   const nombre = await cargarEnLector(page, [[['Texto de la primera página.']]]);
   await conUnaPropuesta(page, nombre, 1);
   await page.reload();
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   const enLista = page.getByRole('listitem').filter({ hasText: nombre });
   const pregunta = margen.getByRole('article');
   await expect(pregunta).toContainText('Propuesta');
@@ -354,7 +354,7 @@ test('una propuesta va al guion o se descarta, una descartada vuelve al guion, y
 
 test('una pregunta propia nace en el guion, sin elegirla, y se borra', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   const enLista = page.getByRole('listitem').filter({ hasText: nombre });
   const pregunta = margen.getByRole('article');
   await expect(pregunta).toContainText('Propia');
@@ -371,7 +371,7 @@ test('una pregunta propia nace en el guion, sin elegirla, y se borra', async ({ 
 
 test('el docente pide un borrador de formulación y contexto, lo descarta, y otro lo edita y lo guarda', async ({ page }) => {
   await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
-  const pregunta = page.getByRole('complementary', { name: 'Preguntas de la memoria' }).getByRole('article');
+  const pregunta = page.getByRole('complementary', { name: 'Preguntas y anotaciones' }).getByRole('article');
   await expect(pregunta).toContainText('¿Qué quiere decir la página 1?');
 
   await pregunta.getByRole('button', { name: 'Editar' }).click();
@@ -402,15 +402,15 @@ test('los filtros cuentan las preguntas de cada estado y muestran solo las de es
   const nombre = await cargarConPreguntas(page, [[['Primera página.']], [['Segunda página.']], [['Tercera página.']]]);
   for (const n of [2, 3]) await conUnaPropuesta(page, nombre, n);
   await page.reload();
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
-  const filtros = margen.getByRole('group', { name: 'Filtrar por estado' }).getByRole('button');
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+  const filtros = margen.getByRole('group', { name: 'Filtrar el margen' }).getByRole('button');
   await expect(margen.getByRole('article')).toHaveCount(5);
-  await expect(filtros).toHaveText(['Todas 5', 'En el guion 3', 'Propuestas 2', 'Descartadas 0']);
+  await expect(filtros).toHaveText(['Todas 5', 'En el guion 3', 'Propuestas 2', 'Anotaciones 0', 'Descartadas 0']);
   await expect(filtro(page, 'Todas')).toHaveAttribute('aria-pressed', 'true');
 
   await grupo(page, 2).getByRole('article').filter({ hasText: '¿Qué dice' }).getByRole('button', { name: 'Al guion' }).click();
   await grupo(page, 3).getByRole('article').filter({ hasText: '¿Qué dice' }).getByRole('button', { name: 'Descartar' }).click();
-  await expect(filtros).toHaveText(['Todas 4', 'En el guion 4', 'Propuestas 0', 'Descartadas 1']);
+  await expect(filtros).toHaveText(['Todas 4', 'En el guion 4', 'Propuestas 0', 'Anotaciones 0', 'Descartadas 1']);
   await expect(margen.getByRole('article')).toHaveCount(4);
 
   await filtro(page, 'Propuestas').click();
@@ -456,7 +456,7 @@ test('«Ver el guion» y su diálogo ya no existen: el interruptor lleva al modo
   await expect(preguntas.first()).toContainText('¿Qué quiere decir la página 1?');
   await expect(preguntas.nth(1)).toContainText('¿Qué quiere decir la página 2?');
   // Only apuntes are written in the modo defensa: no margin, no chat, no forms of the preguntas.
-  await expect(page.getByRole('complementary', { name: 'Preguntas de la memoria' })).toHaveCount(0);
+  await expect(page.getByRole('complementary', { name: 'Preguntas y anotaciones' })).toHaveCount(0);
   await expect(page.getByRole('complementary', { name: 'Chat con la memoria' })).toHaveCount(0);
   await expect(hoja(page).getByRole('textbox')).toHaveCount(3);
   await expect(hoja(page).getByRole('button', { name: /Al guion|Descartar|Borrar|Editar/ })).toHaveCount(0);
@@ -571,7 +571,7 @@ async function seleccionar(page: Page, texto: string) {
 
 test('seleccionar texto permite crear una pregunta propia con la selección como cita', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await seleccionar(page, 'PostgreSQL');
   await margen.getByRole('button', { name: 'Crear pregunta sobre la selección' }).click();
@@ -588,7 +588,7 @@ test('seleccionar texto permite crear una pregunta propia con la selección como
 
 test('seleccionar texto permite pedir preguntas sobre la selección', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await seleccionar(page, 'PostgreSQL');
   await margen.getByRole('button', { name: 'Pedir preguntas sobre la selección' }).click();
@@ -596,6 +596,105 @@ test('seleccionar texto permite pedir preguntas sobre la selección', async ({ p
   const nuevo = margen.getByRole('article').filter({ hasText: '¿Qué dice «PostgreSQL»?' });
   await expect(nuevo).toContainText('Propuesta');
   await expect(nuevo.locator('blockquote')).toHaveText('PostgreSQL');
+});
+
+// Anotates text selected on page 1 with the margin's button, as the docente would.
+// shortcut: the margin's provisional button, until the selection bar arrives (#41).
+async function anotar(page: Page, texto: string) {
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+  await seleccionar(page, texto);
+  await margen.getByRole('button', { name: 'Anotar la selección' }).click();
+  const anotacion = margen.getByRole('article', { name: `Anotación: ${texto}` });
+  await expect(anotacion).toBeVisible();
+  return anotacion;
+}
+
+test('anotar la selección la pone en el margen, encima de las preguntas de su página, con su cita resaltada', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  await conUnaPreguntaPorPagina(page, nombre);
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+  await expect(margen.getByRole('heading', { name: 'Preguntas y anotaciones' })).toBeVisible();
+
+  const anotacion = await anotar(page, 'MongoDB');
+
+  await expect(grupo(page, 1).getByRole('article').first()).toHaveAccessibleName('Anotación: MongoDB');
+  await expect(anotacion.locator('blockquote')).toHaveText('MongoDB');
+  await expect(anotacion.getByLabel('Comentario')).toBeFocused();
+  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveText('MongoDB');
+
+  // The comentario saves itself: it is there after reloading.
+  await anotacion.getByLabel('Comentario').fill('Ya lo contó en el cap. 2.');
+  await expect(anotacion.getByRole('status')).toHaveText('Guardado');
+  await page.reload();
+  await expect(margen.getByRole('article', { name: 'Anotación: MongoDB' }).getByLabel('Comentario')).toHaveValue('Ya lo contó en el cap. 2.');
+
+  // Only the docente's: not in the defensa.
+  await modo(page, 'Modo defensa').click();
+  await expect(hoja(page)).toBeVisible();
+  await expect(hoja(page)).toContainText('¿Qué quiere decir la página 1?');
+  await expect(hoja(page)).not.toContainText('Ya lo contó');
+  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
+  await modo(page, 'Lectura').click();
+
+  await margen.getByRole('article', { name: 'Anotación: MongoDB' }).getByRole('button', { name: 'Borrar' }).click();
+  await expect(margen.getByRole('article', { name: 'Anotación: MongoDB' })).toHaveCount(0);
+  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
+});
+
+test('una anotación se convierte en pregunta propia con su cita y su comentario como porqué, y deja de estar', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+  const anotacion = await anotar(page, 'PostgreSQL');
+  await anotacion.getByLabel('Comentario').fill('No lo compara con nada.');
+  await expect(anotacion.getByRole('status')).toHaveText('Guardado');
+
+  // Cancelled, the anotación stays.
+  await anotacion.getByRole('button', { name: 'Convertir en pregunta' }).click();
+  await anotacion.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(anotacion).toBeVisible();
+
+  await anotacion.getByRole('button', { name: 'Convertir en pregunta' }).click();
+  const formulario = anotacion.getByRole('form', { name: 'Nueva pregunta' });
+  await expect(formulario.getByRole('combobox', { name: 'Ámbito' })).toHaveValue('seleccion');
+  await expect(formulario.locator('blockquote')).toHaveText('PostgreSQL');
+  await expect(formulario.getByLabel('Porqué')).toHaveValue('No lo compara con nada.');
+  await formulario.getByRole('combobox', { name: 'Motivo' }).selectOption('decision');
+  await formulario.getByLabel('Formulación').fill('¿Por qué PostgreSQL?');
+  await formulario.getByRole('button', { name: 'Crear pregunta' }).click();
+
+  await expect(margen.getByRole('article', { name: /^Anotación/ })).toHaveCount(0);
+  const pregunta = margen.getByRole('article', { name: 'Pregunta: ¿Por qué PostgreSQL?' });
+  await expect(pregunta).toContainText('En el guion');
+  await expect(pregunta).toContainText('No lo compara con nada.');
+  await expect(pregunta.locator('blockquote')).toHaveText('PostgreSQL');
+  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
+
+  await modo(page, 'Modo defensa').click();
+  await expect(hoja(page)).toContainText('¿Por qué PostgreSQL?');
+});
+
+test('el filtro «Anotaciones» muestra solo las anotaciones, y «Todas» también las preguntas', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  await conUnaPreguntaPorPagina(page, nombre);
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+  await anotar(page, 'MongoDB');
+  const anotaciones = margen.getByRole('article', { name: /^Anotación/ });
+  const preguntas = margen.getByRole('article', { name: /^Pregunta/ });
+
+  await expect(filtro(page, 'Todas')).toHaveAccessibleName('Todas 2');
+  await expect(filtro(page, 'Anotaciones')).toHaveAccessibleName('Anotaciones 1');
+
+  await filtro(page, 'Anotaciones').click();
+  await expect(anotaciones).toHaveCount(1);
+  await expect(preguntas).toHaveCount(0);
+
+  await filtro(page, 'En el guion').click();
+  await expect(anotaciones).toHaveCount(0);
+  await expect(preguntas).toHaveCount(1);
+
+  await filtro(page, 'Todas').click();
+  await expect(anotaciones).toHaveCount(1);
+  await expect(preguntas).toHaveCount(1);
 });
 
 // Opens a hilo on the whole memoria from the chat, with nothing selected.
@@ -634,7 +733,7 @@ test('el chat dice sobre qué página trabaja y sigue al scroll', async ({ page 
 test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen en el margen de su página', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const chat = await abrirHilo(page);
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
   await chat.getByRole('button', { name: 'Enviar' }).click();
@@ -732,7 +831,7 @@ test('escribir un número en el campo de página lleva a esa página, sin pintar
 
   await expect(enLaPagina(page).getByText('Texto de la página 31.')).toBeInViewport();
   await expect(campoPagina(page)).toHaveValue('31');
-  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   // The margin's paragraphs show it is on page 31.
   await margen.getByRole('button', { name: 'Pedir preguntas', exact: true }).click();
   await expect(margen.getByLabel('Párrafo')).toContainText('Texto de la página 31.');

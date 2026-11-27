@@ -16,6 +16,7 @@ import {
   type Mensaje,
   type ResumenHilo,
 } from './chat.ts';
+import { crearAnotacion, leerComentario } from './anotaciones.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
 import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Pregunta } from './preguntas.ts';
 import { ConversacionPerdida, FalloModelo, type Modelo } from './modelo.ts';
@@ -35,6 +36,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const noEncontrada = { error: 'No existe esa memoria.' };
   const noExisteHilo = { error: 'No existe ese hilo.' };
   const noExistePregunta = { error: 'No existe esa pregunta.' };
+  const noExisteAnotacion = { error: 'No existe esa anotación.' };
   // By memoria/hilo, the docente's message whose answer is on its way: one at a time per hilo.
   const pendientes = new Map<string, Mensaje>();
   const clavePendiente = (memoria: Memoria, hilo: Hilo) => `${memoria.id}/${hilo.id}`;
@@ -95,18 +97,21 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const pregunta = crearPropio(datos, memoria.paginas);
     if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
     // Created from an answer in a hilo: it comes from that hilo.
-    const { hilo } = (datos ?? {}) as Record<string, unknown>;
+    // Created from an anotación: it becomes the pregunta, so it is deleted.
+    const { hilo, anotacion } = (datos ?? {}) as Record<string, unknown>;
     if (hilo !== undefined && typeof hilo !== 'string') return c.json(noExisteHilo, 400);
-    // The hilo is checked in the same write that saves the pregunta, so one deleted meanwhile is never linked.
-    const guardada = await enCola(async () => {
+    if (anotacion !== undefined && typeof anotacion !== 'string') return c.json(noExisteAnotacion, 400);
+    // The hilo and the anotación are checked in the same write that saves the pregunta, so one deleted meanwhile
+    // is never linked, and an anotación converted twice gives a single pregunta.
+    const error = await enCola(async () => {
       if (hilo !== undefined) {
-        if (!(await buscarHilo(memoria, hilo))) return false;
+        if (!(await buscarHilo(memoria, hilo))) return noExisteHilo;
         pregunta.hilo = hilo;
       }
+      if (anotacion !== undefined && !(await borrarAnotacion(memoria, anotacion))) return noExisteAnotacion;
       await almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]);
-      return true;
     });
-    return guardada ? c.json(pregunta, 201) : c.json(noExisteHilo, 400);
+    return error ? c.json(error, 400) : c.json(pregunta, 201);
   });
 
   // "Preguntas sobre esto": the model proposes preguntas on a selection, a paragraph or a page.
@@ -354,6 +359,56 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     });
     return borrado ? c.body(null, 204) : c.json(noExisteHilo, 404);
   });
+
+  // Anotaciones are only the docente's: they are never sent to the model nor go to the defensa.
+  app.get('/api/memorias/:id/anotaciones', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    return c.json({ anotaciones: await almacen.anotaciones(memoria.id) });
+  });
+
+  app.post('/api/memorias/:id/anotaciones', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const anotacion = crearAnotacion(await c.req.json().catch(() => undefined), memoria.paginas);
+    if (typeof anotacion === 'string') return c.json({ error: anotacion }, 400);
+    await enCola(async () => almacen.guardarAnotaciones(memoria.id, [...(await almacen.anotaciones(memoria.id)), anotacion]));
+    return c.json(anotacion, 201);
+  });
+
+  // Its comentario is the only thing the docente changes: a different cita is deleted and made again.
+  app.patch('/api/memorias/:id/anotaciones/:anotacion', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const { comentario: datos } = ((await c.req.json().catch(() => undefined)) ?? {}) as Record<string, unknown>;
+    const comentario = leerComentario(datos);
+    if (typeof comentario !== 'string') return c.json(comentario, 400);
+    const anotacion = await enCola(async () => {
+      const anotaciones = await almacen.anotaciones(memoria.id);
+      const i = anotaciones.findIndex((a) => a.id === c.req.param('anotacion'));
+      if (i < 0) return undefined;
+      anotaciones[i] = { ...anotaciones[i], comentario };
+      await almacen.guardarAnotaciones(memoria.id, anotaciones);
+      return anotaciones[i];
+    });
+    return anotacion ? c.json(anotacion) : c.json(noExisteAnotacion, 404);
+  });
+
+  app.delete('/api/memorias/:id/anotaciones/:anotacion', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const borrada = await enCola(() => borrarAnotacion(memoria, c.req.param('anotacion')));
+    return borrada ? c.body(null, 204) : c.json(noExisteAnotacion, 404);
+  });
+
+  // Only inside enCola. False if it no longer exists.
+  async function borrarAnotacion(memoria: Memoria, id: string) {
+    const anotaciones = await almacen.anotaciones(memoria.id);
+    const quedan = anotaciones.filter((a) => a.id !== id);
+    if (quedan.length === anotaciones.length) return false;
+    await almacen.guardarAnotaciones(memoria.id, quedan);
+    return true;
+  }
 
   app.get('/api/memorias/:id/apuntes', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
