@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
-import { crearAlmacen, type Memoria } from './almacen.ts';
+import { crearAlmacen, type Apuntes, type Memoria } from './almacen.ts';
 import {
   ambitoDePregunta,
   avisoDePreguntas,
@@ -318,6 +318,39 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       return true;
     });
     return borrado ? c.body(null, 204) : c.json(noExisteHilo, 404);
+  });
+
+  app.get('/api/memorias/:id/apuntes', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    return c.json(await almacen.apuntes(memoria.id));
+  });
+
+  // The apunte's text as the docente has it now: the modo defensa saves it while they write.
+  async function apuntar(memoria: Memoria, datos: unknown, cambio: (apuntes: Apuntes, texto: string) => void) {
+    const { texto } = (datos ?? {}) as Record<string, unknown>;
+    if (typeof texto !== 'string') return 'El apunte debe ser un texto.';
+    await enCola(async () => {
+      const apuntes = await almacen.apuntes(memoria.id);
+      cambio(apuntes, texto);
+      await almacen.guardarApuntes(memoria.id, apuntes);
+    });
+  }
+
+  app.put('/api/memorias/:id/apuntes/general', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const error = await apuntar(memoria, await c.req.json().catch(() => undefined), (a, texto) => (a.general = texto));
+    return error ? c.json({ error }, 400) : c.body(null, 204);
+  });
+
+  app.put('/api/memorias/:id/preguntas/:pregunta/apunte', async (c) => {
+    const memoria = await almacen.obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const pregunta = c.req.param('pregunta');
+    if (!(await almacen.preguntas(memoria.id)).some((p) => p.id === pregunta)) return c.json({ error: 'No existe esa pregunta.' }, 404);
+    const error = await apuntar(memoria, await c.req.json().catch(() => undefined), (a, texto) => (a.preguntas[pregunta] = texto));
+    return error ? c.json({ error }, 400) : c.body(null, 204);
   });
 
   app.delete('/api/memorias/:id', async (c) =>

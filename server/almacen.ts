@@ -6,6 +6,10 @@ import type { Extraccion } from './extraccion.ts';
 import type { Pregunta } from './preguntas.ts';
 
 export type Memoria = { id: string; nombre: string; cargada: string } & Extraccion;
+// What the docente writes during the defensa: one general apunte and one per pregunta, by its id.
+// Kept apart from the preguntas, so a pregunta's apunte outlives its estado.
+export type Apuntes = { general: string; preguntas: Record<string, string> };
+
 export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; elegidas: number };
 
 // A pregunta as the v1 saved it, when it was called hilo.
@@ -89,6 +93,10 @@ export function crearAlmacen(carpetaDatos: string) {
     },
 
     guardarHilos: (id: string, hilos: Hilo[]) => escribir(id, 'chat.json', { hilos }),
+
+    apuntes: async (id: string): Promise<Apuntes> => (await leer<Apuntes>(id, 'apuntes.json')) ?? { general: '', preguntas: {} },
+
+    guardarApuntes: (id: string, apuntes: Apuntes) => escribir(id, 'apuntes.json', apuntes),
 
     async listar(): Promise<ResumenMemoria[]> {
       const ids = await readdir(carpetaDatos).catch(() => []);
