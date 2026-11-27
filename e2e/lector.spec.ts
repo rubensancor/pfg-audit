@@ -341,13 +341,14 @@ test('el docente pide un borrador de formulación y contexto, lo descarta, y otr
 
   await pregunta.getByRole('button', { name: 'Editar' }).click();
   await expect(pregunta.getByLabel('Contexto')).toHaveValue('');
+  await pregunta.getByLabel('Formulación').fill('¿Qué explica la página 1?');
   await pregunta.getByRole('button', { name: 'Pedir un borrador' }).click();
   await expect(pregunta.getByLabel('Formulación')).toHaveValue('Borrador: ¿qué quiere decir la página 1?');
   await expect(pregunta.getByLabel('Contexto')).toHaveValue('Sin hilo: en la página 1 lo explicas [p. 1].');
 
-  // Discarded, the form goes back to what was saved.
+  // Discarded, the form goes back to what the docente had written, though unsaved.
   await pregunta.getByRole('button', { name: 'Descartar el borrador' }).click();
-  await expect(pregunta.getByLabel('Formulación')).toHaveValue('¿Qué quiere decir la página 1?');
+  await expect(pregunta.getByLabel('Formulación')).toHaveValue('¿Qué explica la página 1?');
   await expect(pregunta.getByLabel('Contexto')).toHaveValue('');
 
   await pregunta.getByRole('button', { name: 'Pedir un borrador' }).click();
