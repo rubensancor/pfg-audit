@@ -13,7 +13,7 @@ const candidato = (pagina: number, cita: string, formulacion: string) => ({
   formulacion,
 });
 
-test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro de cada página, de posición, con su contexto y sus apuntes', async () => {
+test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro de cada página, de posición, con su contexto, su porqué y sus apuntes', async () => {
   const pdf = await crearPdf([
     [['Elegimos PostgreSQL frente a MongoDB', 'por la integridad referencial.']],
     [['El sistema responde en 20 ms de media.']],
@@ -51,13 +51,14 @@ test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro 
       pagina: 1,
       cita: 'Elegimos PostgreSQL',
       motivo: 'decision',
+      porque: 'Conviene ver si sabe justificarlo.',
       contexto: 'Lo justifica en el capítulo 3.',
       formulacion: '¿Por qué PostgreSQL?',
       repreguntas: ['¿Y MongoDB?'],
       apunte: '',
     },
-    { pagina: 1, cita: 'por la integridad referencial', motivo: 'decision', contexto: '', formulacion: 'A2', repreguntas: [], apunte: '' },
-    { pagina: 2, cita: 'responde en 20 ms', motivo: 'decision', contexto: '', formulacion: 'B', repreguntas: [], apunte: 'Lo mide bien.' },
+    { pagina: 1, cita: 'por la integridad referencial', motivo: 'decision', porque: 'Conviene ver si sabe justificarlo.', contexto: '', formulacion: 'A2', repreguntas: [], apunte: '' },
+    { pagina: 2, cita: 'responde en 20 ms', motivo: 'decision', porque: 'Conviene ver si sabe justificarlo.', contexto: '', formulacion: 'B', repreguntas: [], apunte: 'Lo mide bien.' },
   ]);
 });
 
@@ -66,7 +67,7 @@ test('el guion de una memoria que no existe da 404', async () => {
 });
 
 // shortcut: no API creates a pregunta de página entera until #8; move this to the API then.
-test('una pregunta de página entera va en el guion sin cita, antes que las de su página con cita', () => {
+test('una pregunta de página entera va en el guion sin cita, antes que las de su página con cita, y cada una lleva su hilo si lo tiene', () => {
   const pregunta = (pagina: number, cita: string, formulacion: string): Pregunta => ({
     ...candidato(pagina, cita, formulacion),
     id: formulacion,
@@ -77,8 +78,8 @@ test('una pregunta de página entera va en el guion sin cita, antes que las de s
   });
   const paginas = [{ numero: 1, parrafos: ['Figura 3. Arquitectura del sistema.'] }];
 
-  expect(guion([pregunta(1, 'Arquitectura', '¿Qué hace?'), pregunta(1, '', '¿Qué muestra la figura?')], paginas)).toEqual([
-    { id: '¿Qué muestra la figura?', pagina: 1, motivo: 'decision', contexto: '', formulacion: '¿Qué muestra la figura?', repreguntas: [] },
-    { id: '¿Qué hace?', pagina: 1, cita: 'Arquitectura', motivo: 'decision', contexto: '', formulacion: '¿Qué hace?', repreguntas: [] },
+  expect(guion([{ ...pregunta(1, 'Arquitectura', '¿Qué hace?'), hilo: 'h1' }, pregunta(1, '', '¿Qué muestra la figura?')], paginas)).toEqual([
+    { id: '¿Qué muestra la figura?', pagina: 1, motivo: 'decision', porque: 'Conviene ver si sabe justificarlo.', contexto: '', formulacion: '¿Qué muestra la figura?', repreguntas: [] },
+    { id: '¿Qué hace?', pagina: 1, cita: 'Arquitectura', motivo: 'decision', porque: 'Conviene ver si sabe justificarlo.', contexto: '', formulacion: '¿Qué hace?', repreguntas: [], hilo: 'h1' },
   ]);
 });

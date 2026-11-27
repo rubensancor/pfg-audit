@@ -451,15 +451,18 @@ test('en el modo defensa, elegir una pregunta lleva la memoria a su cita resalta
   await expect(hilo.getByRole('button', { name: 'Ir a la página 3' })).toBeVisible();
 });
 
-test('en el modo defensa, los apuntes se guardan solos y siguen ahí al recargar', async ({ page }) => {
+test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y volver y al recargar', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
   await elegirTodas(page, nombre);
   await modo(page, 'Modo defensa').click();
 
   await hoja(page).getByRole('textbox', { name: 'Apunte general' }).fill('Expone con soltura.');
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
+  // Left before the save's wait is over: it is saved on leaving.
   await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).fill('Lo explica con sus palabras.');
-  await expect(hoja(page).getByText('Guardado')).toHaveCount(2);
+  await modo(page, 'Lectura').click();
+  await modo(page, 'Modo defensa').click();
+  await expect(hoja(page).getByRole('textbox', { name: 'Apunte', exact: true })).toHaveValue('Lo explica con sus palabras.');
   await page.reload();
 
   await expect(hoja(page).getByRole('textbox', { name: 'Apunte general' })).toHaveValue('Expone con soltura.');

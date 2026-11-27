@@ -3,7 +3,7 @@ import trabajador from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { guion, localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../server/preguntas.ts';
+import { localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../server/preguntas.ts';
 import { Chat, useHilos } from './Chat.tsx';
 import { Defensa, Modo } from './Defensa.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
@@ -249,7 +249,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   };
 
   useEffect(() => () => clearTimeout(buscando.current), []);
-  const irACita = (pregunta: Pregunta) => {
+  const irACita = (pregunta: Pick<Pregunta, 'id' | 'pagina'>) => {
     irA(pregunta.pagina);
     let intentos = 30;
     const buscar = () => {
@@ -280,17 +280,13 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     if (!defensa && paginaLectura.current) irA(paginaLectura.current);
   }, [defensa]);
 
-  // The elegidas in reading order, for the modo defensa.
-  const elegidas = guion(estado?.preguntas ?? [], parrafos.map((p, i) => ({ numero: i + 1, parrafos: p }))).map(
-    (e) => estado!.preguntas.find((p) => p.id === e.id)!,
-  );
   // The memoria comes back from the repaso on the pregunta being asked.
   function cambiarRepaso(enRepaso: boolean) {
     setRepaso(enRepaso);
-    const actual = elegidas.find((p) => p.id === activa);
+    const actual = estado?.preguntas.find((p) => p.id === activa);
     if (!enRepaso && actual) setTimeout(() => irACita(actual));
   }
-  function activar(pregunta: Pregunta) {
+  function activar(pregunta: Pick<Pregunta, 'id' | 'pagina'>) {
     if (pregunta.id === activa) return;
     setActiva(pregunta.id);
     irACita(pregunta);
@@ -320,7 +316,6 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
             <Defensa
               id={id}
               nombre={nombre}
-              preguntas={elegidas}
               activa={activa}
               activar={activar}
               irA={irA}
