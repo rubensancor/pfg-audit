@@ -32,11 +32,12 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const almacen = crearAlmacen(carpetaDatos);
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
-  const enCurso = new Set<string>();
   const noExisteHilo = { error: 'No existe ese hilo.' };
+  const enCurso = new Set<string>();
   // By memoria/hilo, the docente's message whose answer is on its way: one at a time per hilo.
   const pendientes = new Map<string, Mensaje>();
-  // Changes to preguntas run one after another, so none overwrites another's preguntas.json.
+  const clavePendiente = (memoria: Memoria, hilo: Hilo) => `${memoria.id}/${hilo.id}`;
+  // Changes to preguntas and hilos run one after another, so none overwrites another's preguntas.json or chat.json.
   let cola: Promise<unknown> = Promise.resolve();
   function enCola<T>(tarea: () => Promise<T>): Promise<T> {
     const resultado = cola.then(tarea);
@@ -228,7 +229,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const enviado = leerMensaje(await c.req.json().catch(() => undefined), memoria.paginas);
     if (typeof enviado === 'string') return c.json({ error: enviado }, 400);
     // Two messages at once would both start a conversation and one would be lost.
-    const clave = `${memoria.id}/${hilo.id}`;
+    const clave = clavePendiente(memoria, hilo);
     if (pendientes.has(clave)) return c.json({ error: 'Espera a la respuesta del mensaje anterior.' }, 409);
     pendientes.set(clave, enviado);
     try {
@@ -276,7 +277,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (!hilo) return c.json(noExisteHilo, 404);
     const { conversacion: _, ...visible } = hilo;
     // pendiente: the message whose answer is on its way, not saved until it arrives.
-    const pendiente = pendientes.get(`${memoria.id}/${hilo.id}`);
+    const pendiente = pendientes.get(clavePendiente(memoria, hilo));
     return c.json({ ...visible, ...(pendiente && { pendiente }) });
   });
 

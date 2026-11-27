@@ -104,11 +104,7 @@ export class ConversacionPerdida extends Error {
 // What starts a hilo's conversation: the instructions, the memoria and, if any, the hilo's ámbito and
 // the messages it had when its conversation was lost.
 export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, historial: Mensaje[] = []): string {
-  const sobre = !ambito
-    ? ''
-    : ambito.tipo === 'pagina'
-      ? `\n\nEn esta conversación el docente habla de la página ${ambito.pagina}.`
-      : `\n\nEn esta conversación el docente habla de este texto de la página ${ambito.pagina}:\n<<<\n${ambito.cita}\n>>>`;
+  const sobre = ambito ? `\n\n${sobreElAmbito(ambito)}` : '';
   const lineas = historial.map((m) =>
     m.rol === 'docente'
       ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
@@ -116,6 +112,11 @@ export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, his
   );
   const previa = lineas.length ? `\n\nEsta conversación ya había empezado. Esto es lo que se dijo:\n${lineas.join('\n\n')}` : '';
   return `${INSTRUCCIONES_CHAT}\n\n${textoPaginado(paginas)}${sobre}${previa}`;
+}
+
+function sobreElAmbito(ambito: AmbitoHilo): string {
+  if (ambito.tipo === 'pagina') return `En esta conversación el docente habla de la página ${ambito.pagina}.`;
+  return `En esta conversación el docente habla de este texto de la página ${ambito.pagina}:\n<<<\n${ambito.cita}\n>>>`;
 }
 
 // From what agy prints on failure: its error text and the gRPC status in its AGY_ERROR line.
