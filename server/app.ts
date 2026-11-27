@@ -25,6 +25,12 @@ type Opciones = { carpetaDatos: string; modelo: Modelo };
 
 const resumen = ({ id, titulo, ambito }: Hilo): ResumenHilo => ({ id, titulo, ...(ambito && { ambito }) });
 
+// The list without the item of that id, or undefined if it has none.
+function sinElDe<T extends { id: string }>(lista: T[], id: string): T[] | undefined {
+  const quedan = lista.filter((x) => x.id !== id);
+  return quedan.length === lista.length ? undefined : quedan;
+}
+
 // What the reader gets when a call to the model fails.
 function fallo(e: unknown) {
   return { error: e instanceof Error ? e.message : String(e), causa: e instanceof FalloModelo ? e.causa : ('otro' as const) };
@@ -181,24 +187,27 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   });
 
   // A pregunta propia the docente no longer wants is deleted, and its apunte with it (ADR 0005).
-  // Its hilo, if any, stays.
+  // Its hilo, if any, stays. A propuesta is only decided, and a descartada stays so the model doesn't propose it again.
   app.delete('/api/memorias/:id/preguntas/:pregunta', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     const id = c.req.param('pregunta');
-    const borrada = await enCola(async () => {
+    const resultado = await enCola(async () => {
       const preguntas = await almacen.preguntas(memoria.id);
-      const quedan = preguntas.filter((p) => p.id !== id);
-      if (quedan.length === preguntas.length) return false;
-      await almacen.guardarPreguntas(memoria.id, quedan);
+      const pregunta = preguntas.find((p) => p.id === id);
+      if (!pregunta) return 404 as const;
+      if (pregunta.origen !== 'propio' || pregunta.estado === 'descartada') return 409 as const;
+      await almacen.guardarPreguntas(memoria.id, sinElDe(preguntas, id)!);
       const apuntes = await almacen.apuntes(memoria.id);
       if (id in apuntes.preguntas) {
         delete apuntes.preguntas[id];
         await almacen.guardarApuntes(memoria.id, apuntes);
       }
-      return true;
+      return 204 as const;
     });
-    return borrada ? c.body(null, 204) : c.json(noExistePregunta, 404);
+    if (resultado === 404) return c.json(noExistePregunta, 404);
+    if (resultado === 409) return c.json({ error: 'Solo se borra una pregunta propia en el guion; una propuesta se descarta.' }, 409);
+    return c.body(null, 204);
   });
 
   // A borrador of the pregunta's formulación and contexto, from its hilo if it has one with messages.
@@ -346,9 +355,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     const borrado = await enCola(async () => {
-      const hilos = await almacen.hilos(memoria.id);
-      const quedan = hilos.filter((h) => h.id !== c.req.param('hilo'));
-      if (quedan.length === hilos.length) return false;
+      const quedan = sinElDe(await almacen.hilos(memoria.id), c.req.param('hilo'));
+      if (!quedan) return false;
       await almacen.guardarHilos(memoria.id, quedan);
       // Its preguntas stay, without the link.
       const preguntas = await almacen.preguntas(memoria.id);
@@ -403,9 +411,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
 
   // Only inside enCola. False if it no longer exists.
   async function borrarAnotacion(memoria: Memoria, id: string) {
-    const anotaciones = await almacen.anotaciones(memoria.id);
-    const quedan = anotaciones.filter((a) => a.id !== id);
-    if (quedan.length === anotaciones.length) return false;
+    const quedan = sinElDe(await almacen.anotaciones(memoria.id), id);
+    if (!quedan) return false;
     await almacen.guardarAnotaciones(memoria.id, quedan);
     return true;
   }
