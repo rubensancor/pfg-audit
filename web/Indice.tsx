@@ -1,5 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import type { Anotacion } from '../server/anotaciones.ts';
+import type { ResumenHilo } from '../server/chat.ts';
 import type { Estado } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
 
@@ -39,10 +41,26 @@ export const seccionDe = (marcadores: Marcador[], pagina: number) =>
 const ALTO_MIN = 80;
 const ALTO_CHAT = 160; // room always left in the column for the chat below
 
-type Props = { marcadores: Marcador[]; estado?: Estado; pagina: number; irA: (pagina: number) => void };
+// The work done on a section, each kind counted only when there is some; screen readers hear what each number is.
+// Discarded preguntas don't count, nor a hilo without an ámbito.
+const CONTADORES = [
+  { clase: 'en-guion', uno: 'en el guion', varios: 'en el guion', icono: ' ✓' },
+  { clase: 'propuestas', uno: 'propuesta', varios: 'propuestas' },
+  { clase: 'anotaciones', uno: 'anotación', varios: 'anotaciones', icono: ' ✎' },
+  { clase: 'hilos', uno: 'hilo', varios: 'hilos', icono: ' 💬' },
+] as const;
+
+type Props = {
+  marcadores: Marcador[];
+  estado?: Estado;
+  anotaciones?: Anotacion[];
+  hilos: ResumenHilo[];
+  pagina: number;
+  irA: (pagina: number) => void;
+};
 
 // The memoria's índice above the chat, with a divider between them. Folding it and the divider are remembered.
-export function Indice({ marcadores, estado, pagina, irA }: Props) {
+export function Indice({ marcadores, estado, anotaciones = [], hilos, pagina, irA }: Props) {
   const [plegado, setPlegado] = useState<boolean>(() => leer<unknown>('indice-plegado', false) === true);
   const [alto, setAlto] = useState<number>(() => {
     const guardado = leer<unknown>('indice-alto', 260);
@@ -54,11 +72,19 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
   useEffect(() => guardar('indice-plegado', plegado), [plegado]);
   useEffect(() => guardar('indice-alto', alto), [alto]);
 
-  const vivos = estado?.preguntas.filter((p) => p.estado !== 'descartada') ?? [];
-  // A chapter whose first subsection starts on its page gets an empty range, as in the B5 mock: its preguntas count under the subsection.
+  // The page each piece of work is on, by kind, in the order of CONTADORES. A hilo counts on its ámbito's page, as in the margin.
+  const preguntas = estado?.preguntas ?? [];
+  const trabajo = [
+    preguntas.filter((p) => p.estado === 'guion').map((p) => p.pagina),
+    preguntas.filter((p) => p.estado === 'propuesta').map((p) => p.pagina),
+    anotaciones.map((a) => a.pagina),
+    hilos.flatMap((h) => (h.ambito ? [h.ambito.pagina] : [])),
+  ];
+  // A chapter whose first subsection starts on its page gets an empty range, as in the B5 mock: its work counts under the subsection.
+  // Without bookmarks, the pages with work stand in for the sections.
   const secciones: Seccion[] = marcadores.length
     ? marcadores.map((m, i) => ({ ...m, hasta: marcadores[i + 1]?.pagina ?? Infinity }))
-    : [...new Set(vivos.map((p) => p.pagina))]
+    : [...new Set(trabajo.flat())]
         .sort((a, b) => a - b)
         .map((p) => ({ titulo: `Página ${p}`, pagina: p, nivel: 0, hasta: p + 1 }));
 
@@ -90,27 +116,24 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
       >
         <summary>Índice</summary>
         <nav aria-label="Índice">
+          {!marcadores.length && <p className="nota">Esta memoria no tiene índice.</p>}
           <ol>
             {secciones.map((s, i) => {
-              const deEsta = vivos.filter((p) => p.pagina >= s.pagina && p.pagina < s.hasta);
-              const enGuion = deEsta.filter((p) => p.estado === 'guion').length;
+              const cuentas = trabajo.map((paginas) => paginas.filter((p) => p >= s.pagina && p < s.hasta).length);
               const actual = pagina >= s.pagina && pagina < s.hasta;
               return (
                 <li key={i} style={{ paddingLeft: s.nivel * 12 }}>
                   <button aria-current={actual ? 'location' : undefined} onClick={() => irA(s.pagina)}>
                     <span className="titulo">{s.titulo}</span>
-                    {deEsta.length > 0 && (
-                      <i>
-                        {deEsta.length}
-                        <span className="solo-lectores"> {deEsta.length === 1 ? 'pregunta' : 'preguntas'}</span>
-                      </i>
-                    )}
-                    {enGuion > 0 && (
-                      <i className="en-guion">
-                        {enGuion}
-                        <span className="solo-lectores"> en el guion</span>
-                        <span aria-hidden="true"> ✓</span>
-                      </i>
+                    {CONTADORES.map(
+                      (c, k) =>
+                        cuentas[k] > 0 && (
+                          <i key={c.clase} className={c.clase}>
+                            {cuentas[k]}
+                            <span className="solo-lectores"> {cuentas[k] === 1 ? c.uno : c.varios}</span>
+                            {'icono' in c && <span aria-hidden="true" className="icono">{c.icono}</span>}
+                          </i>
+                        ),
                     )}
                     {marcadores.length > 0 && <small>p. {s.pagina}</small>}
                   </button>
@@ -118,7 +141,6 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
               );
             })}
           </ol>
-          {!secciones.length && <p className="nota">Todavía no hay preguntas.</p>}
         </nav>
       </details>
       {!plegado && (

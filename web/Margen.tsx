@@ -103,15 +103,16 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
 
-// cumple: the preguntas a filter shows; anotaciones: whether it shows the anotaciones.
+// cumple: the preguntas a filter shows; anotaciones, hilos: whether it shows the anotaciones and the hilos' marks.
 // «Todas» shows everything but the descartadas: they are only seen on their own filter.
 const ninguna = () => false;
 const FILTROS = {
-  todas: { nombre: 'Todas', cumple: (p: Pregunta) => p.estado !== 'descartada', anotaciones: true },
-  guion: { nombre: 'En el guion', cumple: (p: Pregunta) => p.estado === 'guion', anotaciones: false },
-  propuesta: { nombre: 'Propuestas', cumple: (p: Pregunta) => p.estado === 'propuesta', anotaciones: false },
-  anotaciones: { nombre: 'Anotaciones', cumple: ninguna, anotaciones: true },
-  descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada', anotaciones: false },
+  todas: { nombre: 'Todas', cumple: (p: Pregunta) => p.estado !== 'descartada', anotaciones: true, hilos: true },
+  guion: { nombre: 'En el guion', cumple: (p: Pregunta) => p.estado === 'guion', anotaciones: false, hilos: false },
+  propuesta: { nombre: 'Propuestas', cumple: (p: Pregunta) => p.estado === 'propuesta', anotaciones: false, hilos: false },
+  anotaciones: { nombre: 'Anotaciones', cumple: ninguna, anotaciones: true, hilos: false },
+  hilos: { nombre: 'Hilos', cumple: ninguna, anotaciones: false, hilos: true },
+  descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada', anotaciones: false, hilos: false },
 } as const;
 
 // The docente's form for the formulacion, the contexto and the repreguntas. A borrador from the model fills
@@ -588,9 +589,11 @@ export function Margen({
   const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
   const anotadas = FILTROS[filtro].anotaciones ? anotaciones.anotaciones : [];
-  const cuenta = ({ cumple, anotaciones: con }: (typeof FILTROS)[keyof typeof FILTROS]) =>
-    estado.preguntas.filter(cumple).length + (con ? anotaciones.anotaciones!.length : 0);
+  // Only a hilo with an ámbito has a mark in the margin.
   const conAmbito = hilos.filter((h) => h.ambito);
+  const marcados = FILTROS[filtro].hilos ? conAmbito : [];
+  const cuenta = (f: (typeof FILTROS)[keyof typeof FILTROS]) =>
+    estado.preguntas.filter(f.cumple).length + (f.anotaciones ? anotaciones.anotaciones!.length : 0) + (f.hilos ? conAmbito.length : 0);
   // A link to a hilo deleted since the preguntas were loaded no longer counts.
   const hiloDe = (p: Pregunta) => {
     const tiene = !!p.hilo && hilos.some((h) => h.id === p.hilo);
@@ -598,7 +601,7 @@ export function Margen({
   };
   // The pages with preguntas, anotaciones or hilos, and the current one even without, so «estás aquí» always has its place.
   const paginasConPreguntas = [
-    ...new Set([...visibles.map((p) => p.pagina), ...anotadas.map((a) => a.pagina), ...conAmbito.map((h) => h.ambito!.pagina), pagina]),
+    ...new Set([...visibles.map((p) => p.pagina), ...anotadas.map((a) => a.pagina), ...marcados.map((h) => h.ambito!.pagina), pagina]),
   ].sort((a, b) => a - b);
 
   return (
@@ -645,7 +648,8 @@ export function Margen({
               {seccion && ` · ${seccion.titulo}`}
               {n === pagina && <span>estás aquí</span>}
             </h3>
-            {conAmbito
+            {/* In each page: the hilos' marks, the anotaciones, the preguntas. */}
+            {marcados
               .filter((h) => h.ambito!.pagina === n)
               .map((h) => (
                 <button key={h.id} className="marca-hilo" title={describirAmbito(h.ambito)} onClick={() => abrirHilo(h.id)}>
