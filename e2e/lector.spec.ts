@@ -401,7 +401,7 @@ async function elegirTodas(page: Page, nombre: string, conHilo?: number) {
   await page.reload();
 }
 
-const hoja = (page: Page) => page.getByRole('region', { name: 'Guion' });
+const hoja = (page: Page) => page.getByRole('region', { name: 'Modo defensa' });
 const modo = (page: Page, nombre: 'Lectura' | 'Modo defensa') => page.getByRole('group', { name: 'Modo' }).getByRole('button', { name: nombre });
 
 test('«Ver el guion» y su diálogo ya no existen: el interruptor lleva al modo defensa, con las elegidas en orden de lectura', async ({ page }) => {
@@ -487,6 +487,10 @@ test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los contr
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
   // The full guion is printed also from the repaso.
   await hoja(page).getByRole('checkbox', { name: /Repaso/ }).check();
+  // It is printed with the browser's own printing.
+  await page.evaluate(() => (window.print = () => document.body.setAttribute('data-impreso', '')));
+  await hoja(page).getByRole('button', { name: 'Imprimir el guion' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-impreso');
 
   await page.emulateMedia({ media: 'print' });
 
@@ -494,6 +498,7 @@ test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los contr
   await expect(page.getByRole('group', { name: 'Modo' })).toBeHidden();
   await expect(campoPagina(page)).toBeHidden();
   await expect(hoja(page).getByRole('checkbox', { name: /Repaso/ })).toBeHidden();
+  await expect(hoja(page).getByRole('button', { name: 'Imprimir el guion' })).toBeHidden();
   await expect(hoja(page).getByText(/Hilo · \d+ mensajes/)).toBeHidden();
   // Hidden textboxes leave the accessibility tree, so they are found by their tag.
   await expect(hoja(page).locator('textarea')).toHaveCount(3);

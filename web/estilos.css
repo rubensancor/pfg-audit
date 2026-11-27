@@ -1154,6 +1154,10 @@ main {
   font-size: 0.9rem;
 }
 
+.izquierda.defensa > .imprimir {
+  align-self: flex-start;
+}
+
 /* The repaso hides the memoria: only the sheet, without the citas, contextos and hilos.
    Screen only: the printed guion is always the full one. */
 @media screen {

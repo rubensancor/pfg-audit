@@ -241,6 +241,27 @@ test('las preguntas que llegan por la marca de un hilo y las propias creadas des
   expect((await crearPregunta(id, aHiloInexistente)).status).toBe(400);
 });
 
+test('si el hilo se borra mientras el modelo propone, sus preguntas llegan sin el enlace', async () => {
+  const { id } = await memoria();
+  const hilo = await s.abrirHilo(id);
+  s.conversar = async () => ({ respuesta: '[preguntas p. 2]', conversacion: 'c' });
+  let proponer: () => void = () => {};
+  s.proponerPreguntas = () =>
+    new Promise((r) =>
+      (proponer = () => r([{ pagina: 2, cita: 'responde en 20 ms', motivo: 'resultado', porque: 'Cifra.', formulacion: '¿Cómo lo midieron?' }])),
+    );
+  const enviado = hilo.enviar({ mensaje: 'Pregúntame', pagina: 2 });
+  await expect.poll(async () => (await s.get(hilo.ruta)).pendiente).toBeTruthy();
+
+  await fetch(`${s.base}${hilo.ruta}`, { method: 'DELETE' });
+  proponer();
+  await enviado;
+
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas).toHaveLength(1);
+  expect(preguntas[0]).not.toHaveProperty('hilo');
+});
+
 test('un hilo abierto sobre una pregunta sin hilo queda ligado a ella, con su cita como ámbito, y su primer mensaje lleva la pregunta', async () => {
   const { id } = await memoria();
   const conCita = await (

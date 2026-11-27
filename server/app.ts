@@ -34,6 +34,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
   const noExisteHilo = { error: 'No existe ese hilo.' };
+  const noExistePregunta = { error: 'No existe esa pregunta.' };
   // By memoria/hilo, the docente's message whose answer is on its way: one at a time per hilo.
   const pendientes = new Map<string, Mensaje>();
   const clavePendiente = (memoria: Memoria, hilo: Hilo) => `${memoria.id}/${hilo.id}`;
@@ -95,12 +96,17 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
     // Created from an answer in a hilo: it comes from that hilo.
     const { hilo } = (datos ?? {}) as Record<string, unknown>;
-    if (hilo !== undefined) {
-      if (typeof hilo !== 'string' || !(await buscarHilo(memoria, hilo))) return c.json(noExisteHilo, 400);
-      pregunta.hilo = hilo;
-    }
-    await enCola(async () => almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]));
-    return c.json(pregunta, 201);
+    if (hilo !== undefined && typeof hilo !== 'string') return c.json(noExisteHilo, 400);
+    // The hilo is checked in the same write that saves the pregunta, so one deleted meanwhile is never linked.
+    const guardada = await enCola(async () => {
+      if (hilo !== undefined) {
+        if (!(await buscarHilo(memoria, hilo))) return false;
+        pregunta.hilo = hilo;
+      }
+      await almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]);
+      return true;
+    });
+    return guardada ? c.json(pregunta, 201) : c.json(noExisteHilo, 400);
   });
 
   // "Preguntas sobre esto": the model proposes preguntas on a selection, a paragraph or a page.
@@ -126,7 +132,9 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     // Checked against the preguntas as they are now: the docente may have created one meanwhile.
     return enCola(async () => {
       const preguntas = await almacen.preguntas(memoria.id);
-      const aceptados = aceptarPropuestos(candidatos, ambito, preguntas).map((p) => (hilo ? { ...p, hilo } : p));
+      // A hilo deleted while the model proposed is not linked: its preguntas stay without it, as deleting it leaves them.
+      const ligadas = hilo && (await buscarHilo(memoria, hilo)) ? hilo : undefined;
+      const aceptados = aceptarPropuestos(candidatos, ambito, preguntas).map((p) => (ligadas ? { ...p, hilo: ligadas } : p));
       await almacen.guardarPreguntas(memoria.id, [...preguntas, ...aceptados]);
       return aceptados;
     });
@@ -164,7 +172,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       await almacen.guardarPreguntas(memoria.id, preguntas);
       return preguntas[i];
     });
-    return pregunta ? c.json(pregunta) : c.json({ error: 'No existe esa pregunta.' }, 404);
+    return pregunta ? c.json(pregunta) : c.json(noExistePregunta, 404);
   });
 
   // A borrador of the pregunta's formulación and contexto, from its hilo if it has one with messages.
@@ -172,8 +180,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   app.post('/api/memorias/:id/preguntas/:pregunta/borrador', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    const pregunta = (await almacen.preguntas(memoria.id)).find((p) => p.id === c.req.param('pregunta'));
-    if (!pregunta) return c.json({ error: 'No existe esa pregunta.' }, 404);
+    const pregunta = await buscarPregunta(memoria, c.req.param('pregunta'));
+    if (!pregunta) return c.json(noExistePregunta, 404);
     const hilo = pregunta.hilo ? (await buscarHilo(memoria, pregunta.hilo))?.mensajes : undefined;
     try {
       const borrador = await modelo.redactarBorrador({
@@ -189,6 +197,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   });
 
   const buscarHilo = async (memoria: Memoria, id: string) => (await almacen.hilos(memoria.id)).find((h) => h.id === id);
+  const buscarPregunta = async (memoria: Memoria, id: string) => (await almacen.preguntas(memoria.id)).find((p) => p.id === id);
 
   // Changes a hilo as it is saved now, so no other change to chat.json is lost; undefined if it no longer exists.
   function cambiarHilo(memoria: Memoria, id: string, cambio: (hilo: Hilo) => Hilo): Promise<Hilo | undefined> {
@@ -226,7 +235,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
         await almacen.guardarPreguntas(memoria.id, preguntas);
         return hilo;
       });
-      if (abierto === 404) return c.json({ error: 'No existe esa pregunta.' }, 404);
+      if (abierto === 404) return c.json(noExistePregunta, 404);
       if (abierto === 409) return c.json({ error: 'Esa pregunta ya tiene su hilo.' }, 409);
       return c.json(resumen(abierto), 201);
     }
@@ -257,7 +266,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
         pagina: enviado.pagina,
         seleccion: enviado.seleccion,
         ambito: hilo.ambito,
-        pregunta: hilo.pregunta ? (await almacen.preguntas(memoria.id)).find((p) => p.id === hilo.pregunta) : undefined,
+        pregunta: hilo.pregunta ? await buscarPregunta(memoria, hilo.pregunta) : undefined,
       };
       // A lost conversation starts again with what the hilo had, so the docente loses nothing.
       const { respuesta, conversacion } = await modelo
@@ -353,7 +362,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     const pregunta = c.req.param('pregunta');
-    if (!(await almacen.preguntas(memoria.id)).some((p) => p.id === pregunta)) return c.json({ error: 'No existe esa pregunta.' }, 404);
+    if (!(await buscarPregunta(memoria, pregunta))) return c.json(noExistePregunta, 404);
     const error = await apuntar(memoria, await c.req.json().catch(() => undefined), (a, texto) => (a.preguntas[pregunta] = texto));
     return error ? c.json({ error }, 400) : c.body(null, 204);
   });
