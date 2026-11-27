@@ -14,7 +14,8 @@ export type EntradaPreguntas = {
 };
 
 // conversacion: the Antigravity conversation to continue; without it a new one starts, with the memoria,
-// the hilo's ámbito, if any, and its historial: the messages so far, when the conversation was lost.
+// the hilo's ámbito and the pregunta it was opened on, if any, and its historial: the messages so far, when the
+// conversation was lost.
 export type EntradaChat = {
   paginas: Pagina[];
   carpeta: string;
@@ -23,6 +24,7 @@ export type EntradaChat = {
   seleccion?: string;
   conversacion?: string;
   ambito?: AmbitoHilo;
+  pregunta?: PreguntaCandidata;
   historial?: Mensaje[];
 };
 export type RespuestaChat = { respuesta: string; conversacion: string };
@@ -62,14 +64,14 @@ export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: 
     },
 
     // The memoria and the ámbito go only in the first message: the conversation keeps them for the next ones.
-    async conversar({ paginas, carpeta, mensaje, pagina, seleccion, conversacion, ambito, historial }) {
+    async conversar({ paginas, carpeta, mensaje, pagina, seleccion, conversacion, ambito, pregunta, historial }) {
       const contexto = `[El docente está en la página ${pagina}.]${
         seleccion ? `\n[Ha seleccionado este texto de esa página:\n<<<\n${seleccion}\n>>>]` : ''
       }\n\nMensaje del docente:\n${mensaje}`;
       const resultado = await ejecutarAgy({
         carpeta,
         modelo: opciones.modeloChat,
-        mensaje: conversacion ? contexto : `${inicioDeConversacion(paginas, ambito, historial)}\n\n${contexto}`,
+        mensaje: conversacion ? contexto : `${inicioDeConversacion(paginas, ambito, historial, pregunta)}\n\n${contexto}`,
         conversacion,
       });
       return { respuesta: resultado.response as string, conversacion: resultado.conversation_id as string };
@@ -101,10 +103,10 @@ export class ConversacionPerdida extends Error {
   }
 }
 
-// What starts a hilo's conversation: the instructions, the memoria and, if any, the hilo's ámbito and
-// the messages it had when its conversation was lost.
-export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, historial: Mensaje[] = []): string {
-  const sobre = ambito ? `\n\n${sobreElAmbito(ambito)}` : '';
+// What starts a hilo's conversation: the instructions, the memoria and, if any, the hilo's ámbito, the
+// pregunta it was opened on and the messages it had when its conversation was lost.
+export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, historial: Mensaje[] = [], pregunta?: PreguntaCandidata): string {
+  const sobre = `${ambito ? `\n\n${sobreElAmbito(ambito)}` : ''}${pregunta ? `\n\n${sobreLaPregunta(pregunta)}` : ''}`;
   const lineas = historial.map((m) =>
     m.rol === 'docente'
       ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
@@ -112,6 +114,13 @@ export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, his
   );
   const previa = lineas.length ? `\n\nEsta conversación ya había empezado. Esto es lo que se dijo:\n${lineas.join('\n\n')}` : '';
   return `${INSTRUCCIONES_CHAT}\n\n${textoPaginado(paginas)}${sobre}${previa}`;
+}
+
+function sobreLaPregunta({ pagina, cita, motivo, porque, formulacion }: PreguntaCandidata): string {
+  const donde = cita ? `este texto de la página ${pagina}:\n<<<\n${cita}\n>>>` : `la página ${pagina}.`;
+  return `El docente abre esta conversación sobre una pregunta que prepara para la defensa, sobre ${donde}\nMotivo: ${MOTIVOS[motivo]}.${
+    porque ? `\nPorqué: ${porque}` : ''
+  }\nFormulación: ${formulacion}`;
 }
 
 function sobreElAmbito(ambito: AmbitoHilo): string {

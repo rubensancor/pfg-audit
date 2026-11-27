@@ -1,6 +1,6 @@
 // Chat rules. No Node imports: the reader shares this module.
 import type { Pagina } from './extraccion.ts';
-import { leerAmbito } from './preguntas.ts';
+import { leerAmbito, type Pregunta } from './preguntas.ts';
 
 // An answer split at its page marks; a mark to a page the memoria doesn't have stays, marked.
 export type Parte = string | { pagina: number; existe: boolean };
@@ -13,8 +13,8 @@ export type Mensaje =
 export type AmbitoHilo = { tipo: 'seleccion' | 'parrafo' | 'pagina'; pagina: number; cita: string };
 
 // A conversation with the chat; without ámbito, about the whole memoria.
-// conversacion: the Antigravity conversation the next message continues.
-export type Hilo = { id: string; titulo: string; ambito?: AmbitoHilo; conversacion?: string; mensajes: Mensaje[] };
+// conversacion: the Antigravity conversation the next message continues. pregunta: the one it was opened on, if any.
+export type Hilo = { id: string; titulo: string; ambito?: AmbitoHilo; pregunta?: string; conversacion?: string; mensajes: Mensaje[] };
 
 // What the list of hilos shows of each one.
 export type ResumenHilo = Pick<Hilo, 'id' | 'titulo' | 'ambito'>;
@@ -47,6 +47,9 @@ export function leerAmbitoHilo(datos: Record<string, unknown>, paginas: Pagina[]
   const tipo = datos.ambito as AmbitoHilo['tipo'];
   return { tipo, pagina: donde.pagina.numero, cita: tipo === 'pagina' ? '' : (datos.cita as string) };
 }
+
+// A hilo opened on a pregunta is about its cita or, without one, its page.
+export const ambitoDePregunta = ({ pagina, cita }: Pregunta): AmbitoHilo => ({ tipo: cita ? 'seleccion' : 'pagina', pagina, cita });
 
 // A hilo opened and left without messages has no title yet.
 export const tituloVisible = (hilo: ResumenHilo) => hilo.titulo || 'Hilo nuevo';

@@ -4,6 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
 import {
+  ambitoDePregunta,
   avisoDePreguntas,
   leerAmbitoHilo,
   leerMensaje,
@@ -84,8 +85,15 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   app.post('/api/memorias/:id/preguntas', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    const pregunta = crearPropio(await c.req.json().catch(() => undefined), memoria.paginas);
+    const datos = await c.req.json().catch(() => undefined);
+    const pregunta = crearPropio(datos, memoria.paginas);
     if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
+    // Created from an answer in a hilo: it comes from that hilo.
+    const { hilo } = (datos ?? {}) as Record<string, unknown>;
+    if (hilo !== undefined) {
+      if (typeof hilo !== 'string' || !(await buscarHilo(memoria, hilo))) return c.json(noExisteHilo, 400);
+      pregunta.hilo = hilo;
+    }
     await enCola(async () => almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]));
     return c.json(pregunta, 201);
   });
@@ -103,8 +111,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     }
   });
 
-  // The preguntas the model proposes on the pages of an ámbito, saved and returned.
-  async function proponerSobre(memoria: Memoria, ambito: Pagina[]): Promise<Pregunta[]> {
+  // The preguntas the model proposes on the pages of an ámbito, saved and returned; hilo: the one that asked for them.
+  async function proponerSobre(memoria: Memoria, ambito: Pagina[], hilo?: string): Promise<Pregunta[]> {
     const candidatos = await modelo.proponerPreguntas({
       paginas: memoria.paginas,
       carpeta: almacen.carpeta(memoria.id),
@@ -113,7 +121,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     // Checked against the preguntas as they are now: the docente may have created one meanwhile.
     return enCola(async () => {
       const preguntas = await almacen.preguntas(memoria.id);
-      const aceptados = aceptarPropuestos(candidatos, ambito, preguntas);
+      const aceptados = aceptarPropuestos(candidatos, ambito, preguntas).map((p) => (hilo ? { ...p, hilo } : p));
       await almacen.guardarPreguntas(memoria.id, [...preguntas, ...aceptados]);
       return aceptados;
     });
@@ -122,7 +130,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   // A request for preguntas in the chat is a request for preguntas on the pages the model marks.
   // Gives the notice that replaces the mark and the preguntas proposed. A failure is only told in the
   // notice, so the docente keeps the rest of the answer.
-  async function preguntasDelChat(memoria: Memoria, { desde, hasta }: { desde: number; hasta: number }) {
+  async function preguntasDelChat(memoria: Memoria, hilo: Hilo, { desde, hasta }: { desde: number; hasta: number }) {
     const ambito = memoria.paginas.filter((p) => p.numero >= desde && p.numero <= hasta);
     if (!ambito.length) return { aviso: 'La memoria no tiene esas páginas.' };
     // The whole memoria would bring back the batch proposed at loading (ADR 0004); a one-page memoria is just a page.
@@ -130,7 +138,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       return { aviso: 'No propongo preguntas sobre la memoria entera: dime sobre qué páginas las quieres.' };
     const [primera, ultima] = [ambito[0].numero, ambito.at(-1)!.numero];
     try {
-      const preguntas = await proponerSobre(memoria, ambito);
+      const preguntas = await proponerSobre(memoria, ambito, hilo.id);
       return { aviso: avisoDePreguntas(primera, ultima, preguntas.length), preguntas };
     } catch (e) {
       return { aviso: avisoDePreguntas(primera, ultima, e instanceof Error ? e : new Error(String(e))) };
@@ -174,12 +182,28 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return c.json({ hilos: (await almacen.hilos(memoria.id)).map(resumen) });
   });
 
-  // Opens a hilo on an ámbito (ambito, pagina, cita, as for a pregunta) or, with none, on the whole memoria.
-  // Its title comes with its first message.
+  // Opens a hilo on an ámbito (ambito, pagina, cita, as for a pregunta), on a pregunta without hilo, which it
+  // is linked to, or, with none, on the whole memoria. Its title comes with its first message.
   app.post('/api/memorias/:id/hilos', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     const datos = ((await c.req.json().catch(() => undefined)) ?? {}) as Record<string, unknown>;
+    if (datos.pregunta !== undefined) {
+      const abierto = await enCola(async () => {
+        const preguntas = await almacen.preguntas(memoria.id);
+        const pregunta = preguntas.find((p) => p.id === datos.pregunta);
+        if (!pregunta) return 404 as const;
+        if (pregunta.hilo) return 409 as const;
+        const hilo: Hilo = { id: randomUUID(), titulo: '', ambito: ambitoDePregunta(pregunta), pregunta: pregunta.id, mensajes: [] };
+        await almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]);
+        pregunta.hilo = hilo.id;
+        await almacen.guardarPreguntas(memoria.id, preguntas);
+        return hilo;
+      });
+      if (abierto === 404) return c.json({ error: 'No existe esa pregunta.' }, 404);
+      if (abierto === 409) return c.json({ error: 'Esa pregunta ya tiene su hilo.' }, 409);
+      return c.json(resumen(abierto), 201);
+    }
     const ambito = datos.ambito === undefined ? undefined : leerAmbitoHilo(datos, memoria.paginas);
     if (typeof ambito === 'string') return c.json({ error: ambito }, 400);
     const hilo: Hilo = { id: randomUUID(), titulo: '', ...(ambito && { ambito }), mensajes: [] };
@@ -207,6 +231,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
         pagina: enviado.pagina,
         seleccion: enviado.seleccion,
         ambito: hilo.ambito,
+        pregunta: hilo.pregunta ? (await almacen.preguntas(memoria.id)).find((p) => p.id === hilo.pregunta) : undefined,
       };
       // A lost conversation starts again with what the hilo had, so the docente loses nothing.
       const { respuesta, conversacion } = await modelo
@@ -216,7 +241,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
           return modelo.conversar({ ...entrada, historial: hilo.mensajes });
         });
       const pedido = pedidoDePreguntas(respuesta);
-      const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, pedido) : {};
+      const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, hilo, pedido) : {};
       const texto = pedido ? respuesta.replace(pedido.marca, aviso!) : respuesta;
       const contestacion: Mensaje = { rol: 'chat', partes: partes(texto, memoria.paginas) };
       // As saved now: this hilo may have been renamed or deleted meanwhile.
@@ -264,6 +289,11 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       const quedan = hilos.filter((h) => h.id !== c.req.param('hilo'));
       if (quedan.length === hilos.length) return false;
       await almacen.guardarHilos(memoria.id, quedan);
+      // Its preguntas stay, without the link.
+      const preguntas = await almacen.preguntas(memoria.id);
+      const suyas = preguntas.filter((p) => p.hilo === c.req.param('hilo'));
+      suyas.forEach((p) => delete p.hilo);
+      if (suyas.length) await almacen.guardarPreguntas(memoria.id, preguntas);
       return true;
     });
     return borrado ? c.body(null, 204) : c.json(noExisteHilo, 404);

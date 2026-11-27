@@ -72,7 +72,11 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
   // Preguntas created elsewhere, such as those asked for in the chat.
   const anadir = (nuevos: Pregunta[]) => setEstado((e) => e && { ...e, preguntas: [...e.preguntas, ...nuevos] });
 
-  return { estado, cambiar, crear, pedir, anadir };
+  // A hilo opened on a pregunta is linked to it.
+  const ligar = (pregunta: string, hilo: string) =>
+    setEstado((e) => e && { ...e, preguntas: e.preguntas.map((p) => (p.id === pregunta ? { ...p, hilo } : p)) });
+
+  return { estado, cambiar, crear, pedir, anadir, ligar };
 }
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
@@ -144,19 +148,21 @@ export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | 
 }
 
 // The docente's form for a pregunta propia on a selection, a paragraph or the whole page.
-// porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost.
+// porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost; hilo: its hilo.
 export function NuevaPregunta({
   pagina,
   parrafos,
   seleccion,
   crear,
   porque,
+  hilo,
 }: {
   pagina: number;
   parrafos: string[];
   seleccion: string;
   crear: Crear;
   porque?: string;
+  hilo?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [ambito, setAmbito] = useState('pagina');
@@ -177,7 +183,7 @@ export function NuevaPregunta({
     setError(undefined);
     const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
     try {
-      await crear({ ambito, pagina, cita, motivo, formulacion, porque });
+      await crear({ ambito, pagina, cita, motivo, formulacion, porque, hilo });
       setFormulacion('');
       setAbierto(false);
     } catch (e) {
@@ -297,7 +303,20 @@ function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number
   );
 }
 
-function TarjetaPregunta({ pregunta, cambiar, ir, deOtraPagina }: { pregunta: Pregunta; cambiar: Cambiar; ir: () => void; deOtraPagina?: boolean }) {
+// hilo: what the card offers on the pregunta's hilo: open the one it has, or open one on it.
+function TarjetaPregunta({
+  pregunta,
+  cambiar,
+  ir,
+  deOtraPagina,
+  hilo,
+}: {
+  pregunta: Pregunta;
+  cambiar: Cambiar;
+  ir: () => void;
+  deOtraPagina?: boolean;
+  hilo: { tiene: boolean; abrir: () => Promise<void> };
+}) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string>();
   const decidir = (estado: Pregunta['estado']) =>
@@ -346,6 +365,14 @@ function TarjetaPregunta({ pregunta, cambiar, ir, deOtraPagina }: { pregunta: Pr
           {pregunta.estado !== 'pendiente' && <button className="secundario" onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
           {pregunta.estado !== 'descartada' && <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>}
           <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
+          <button
+            className="secundario"
+            onClick={() =>
+              void hilo.abrir().catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido abrir el hilo.'))
+            }
+          >
+            {hilo.tiene ? 'Ver el hilo' : 'Abrir un hilo'}
+          </button>
         </div>
       )}
     </article>
@@ -366,9 +393,11 @@ export function Margen({
   seleccion,
   hilos,
   abrirHilo,
+  abrirHiloSobre,
 }: {
   hilos: ResumenHilo[];
   abrirHilo: (hilo: string) => void;
+  abrirHiloSobre: (pregunta: Pregunta) => Promise<void>;
   estado?: Estado;
   marcadores: Marcador[];
   pagina: number;
@@ -415,6 +444,11 @@ export function Margen({
   const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
   const conAmbito = hilos.filter((h) => h.ambito);
+  // A link to a hilo deleted since the preguntas were loaded no longer counts.
+  const hiloDe = (p: Pregunta) => {
+    const tiene = !!p.hilo && hilos.some((h) => h.id === p.hilo);
+    return { tiene, abrir: async () => (tiene ? abrirHilo(p.hilo!) : abrirHiloSobre(p)) };
+  };
   // The pages with preguntas or hilos, and the current one even without, so «estás aquí» always has its place.
   const paginasConPreguntas = [...new Set([...visibles.map((p) => p.pagina), ...conAmbito.map((h) => h.ambito!.pagina), pagina])].sort(
     (a, b) => a - b,
@@ -471,7 +505,14 @@ export function Margen({
             {visibles
               .filter((p) => p.pagina === n)
               .map((p) => (
-                <TarjetaPregunta key={p.id} pregunta={p} cambiar={cambiar} ir={() => irACita(p)} deOtraPagina={n !== pagina} />
+                <TarjetaPregunta
+                  key={p.id}
+                  pregunta={p}
+                  cambiar={cambiar}
+                  ir={() => irACita(p)}
+                  deOtraPagina={n !== pagina}
+                  hilo={hiloDe(p)}
+                />
               ))}
           </section>
           );
