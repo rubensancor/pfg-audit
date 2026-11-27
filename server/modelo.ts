@@ -4,13 +4,13 @@ import type { Pagina } from './extraccion.ts';
 import { MAX_PREGUNTAS, MOTIVOS, type Pregunta, type PreguntaCandidata } from './preguntas.ts';
 
 // carpeta: the memoria's own folder, where agy runs (Antigravity keeps conversations per directory).
-// ambito: when the docente asks for preguntas on a part of the memoria, its pages (cut down to the
+// ambito: the part of the memoria the docente asks preguntas on, its pages (cut down to the
 // selection or paragraph, if any), with the preguntas that already exist (discarded included) so the
 // model repeats none.
 export type EntradaPreguntas = {
   paginas: Pagina[];
   carpeta: string;
-  ambito?: { paginas: Pagina[]; existentes: Pregunta[] };
+  ambito: { paginas: Pagina[]; existentes: Pregunta[] };
 };
 
 // conversacion: the Antigravity conversation to continue; without it a new one starts, with the memoria,
@@ -55,7 +55,7 @@ export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: 
       const resultado = await ejecutarAgy({
         carpeta,
         modelo: opciones.modeloPreguntas,
-        mensaje: `${INSTRUCCIONES_PREGUNTAS}${ambito ? instruccionesAmbito(ambito) : ''}\n\n${textoPaginado(paginas)}`,
+        mensaje: `${INSTRUCCIONES_PREGUNTAS}${instruccionesAmbito(ambito)}\n\n${textoPaginado(paginas)}`,
         esquema: ESQUEMA_PREGUNTAS,
       });
       return (resultado.structured_output as { preguntas: PreguntaCandidata[] }).preguntas;
@@ -136,11 +136,11 @@ export function textoPaginado(paginas: Pagina[]): string {
     .join('\n\n');
 }
 
-function instruccionesAmbito(ambito: NonNullable<EntradaPreguntas['ambito']>): string {
+function instruccionesAmbito(ambito: EntradaPreguntas['ambito']): string {
   const existentes = ambito.existentes.map((p) => `- [${p.estado}] «${p.cita}» — ${p.formulacion}`).join('\n');
   return `
 
-Esta vez el docente pide preguntas solo sobre este texto de la memoria. La cita de cada pregunta debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:
+El docente pide preguntas solo sobre este texto de la memoria. La cita de cada pregunta debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:
 <<<
 ${textoPaginado(ambito.paginas)}
 >>>
@@ -183,7 +183,7 @@ Debajo tienes el texto de la memoria, página a página. Cada página empieza co
 Reglas:
 - Lo que digas de la memoria sácalo solo de su texto. Detrás de cada afirmación sobre la memoria escribe la página de la que sale, con el formato [p. N], donde N es el número de la línea «=== Página N ===». Una marca por página: [p. 3] [p. 5].
 - Si la memoria no dice algo, dilo así, sin rellenarlo con conocimiento general.
-- Si el docente te pide preguntas para la defensa (puntos de la memoria donde comprobar el dominio del estudiante) sobre una parte de la memoria, no las escribas tú: las propone la herramienta. Responde con una frase breve y la marca [preguntas p. A-B], donde A y B son la primera y la última página de esa parte; para una sola página, [preguntas p. A]. Si te pide preguntas sobre «esto», usa la página en la que está. Si no sabes qué páginas son, pregúntaselo en lugar de poner la marca.
+- Si el docente te pide preguntas para la defensa (puntos de la memoria donde comprobar el dominio del estudiante) sobre una parte de la memoria, no las escribas tú: las propone la herramienta. Responde con una frase breve y la marca [preguntas p. A-B], donde A y B son la primera y la última página de esa parte; para una sola página, [preguntas p. A]. Si te pide preguntas sobre «esto», usa la página en la que está. Si te las pide sobre la memoria entera, no pongas la marca: pregúntale sobre qué páginas las quiere. Si no sabes qué páginas son, pregúntaselo en lugar de poner la marca.
 - Responde en el idioma en que está escrito el mensaje del docente, aunque la memoria o estas instrucciones estén en otro.
 - Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
 - No califiques la memoria ni propongas notas.

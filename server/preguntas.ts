@@ -1,6 +1,5 @@
 // Domain rules for preguntas. No Node imports: the reader shares this module.
 import type { Pagina } from './extraccion.ts';
-import type { CausaFallo } from './modelo.ts';
 
 export const MOTIVOS = {
   decision: 'Decisión',
@@ -100,13 +99,8 @@ export function ambitoPedido(datos: unknown, paginas: Pagina[]): Pagina | string
   return typeof donde === 'string' ? donde : { numero: donde.pagina.numero, parrafos: [donde.texto] };
 }
 
-// causa: only when a call to the model failed, not when the generation was cut short.
-export type Generacion =
-  | { estado: 'generando' }
-  | { estado: 'lista' }
-  | { estado: 'fallida'; error: string; causa?: CausaFallo };
-
-export const MAX_PREGUNTAS = 10;
+// Per request, so the docente chooses calmly instead of sifting a batch.
+export const MAX_PREGUNTAS = 3;
 
 // Ligatures (NFKC), soft hyphens, end-of-line hyphens and whitespace differ between how the PDF
 // stores the text and how the model quotes it. A hyphen at the end of a line can split a word
@@ -221,7 +215,7 @@ export function localizarCita(cita: string, items: ItemTexto[]): Tramo[] {
   return [];
 }
 
-// Keeps, in the model's priority order, at most 10 candidates whose quote is really in the memoria.
+// Keeps, in the model's priority order, at most MAX_PREGUNTAS candidates whose quote is really in the memoria.
 // The model sometimes gives the page number printed in the footer, or the next page for a quote
 // at the end of one, so a pregunta goes on the page nearest to the model's where its quote really is.
 // A quote that is already the cita of an existing pregunta (discarded ones included) is left out.

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
 import { seccionDe, type Marcador } from './Indice.tsx';
-import { MOTIVOS, type CambiosPregunta, type Generacion, type Pregunta, type Motivo } from '../server/preguntas.ts';
+import { MOTIVOS, type CambiosPregunta, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
-export type Estado = { generacion: Generacion; preguntas: Pregunta[] };
+export type Estado = { preguntas: Pregunta[] };
 
 // Discarded preguntas stay out of the reading so they don't distract it.
 export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) =>
@@ -13,11 +13,10 @@ export type Crear = (cuerpo: unknown) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
 
-// The memoria's preguntas, polled while they are being generated in the background.
+// The memoria's preguntas, retried until the server answers.
 // alCambiarEstado lets the list of memorias recount the elegidas.
 export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const [estado, setEstado] = useState<Estado>();
-  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let activo = true;
@@ -25,21 +24,15 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     const consultar = async () => {
       const res = await fetch(`/api/memorias/${id}/preguntas`).catch(() => undefined);
       if (!activo) return;
-      const datos: Estado | undefined = res?.ok ? await res.json() : undefined;
-      if (datos) setEstado(datos);
-      if (!datos || datos.generacion.estado === 'generando') temporizador = setTimeout(consultar, 2000);
+      if (res?.ok) setEstado(await res.json());
+      else temporizador = setTimeout(consultar, 2000);
     };
     void consultar();
     return () => {
       activo = false;
       clearTimeout(temporizador);
     };
-  }, [id, intento]);
-
-  async function reintentar() {
-    await fetch(`/api/memorias/${id}/preguntas/generar`, { method: 'POST' });
-    setIntento((i) => i + 1);
-  }
+  }, [id]);
 
   const cambiar: Cambiar = async (pregunta, cambios) => {
     const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}`, {
@@ -79,7 +72,7 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
   // Preguntas created elsewhere, such as those asked for in the chat.
   const anadir = (nuevos: Pregunta[]) => setEstado((e) => e && { ...e, preguntas: [...e.preguntas, ...nuevos] });
 
-  return { estado, reintentar, cambiar, crear, pedir, anadir };
+  return { estado, cambiar, crear, pedir, anadir };
 }
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
@@ -365,7 +358,6 @@ export function Margen({
   estado,
   marcadores,
   pagina,
-  reintentar,
   cambiar,
   crear,
   pedir,
@@ -380,7 +372,6 @@ export function Margen({
   estado?: Estado;
   marcadores: Marcador[];
   pagina: number;
-  reintentar: () => Promise<void>;
   cambiar: Cambiar;
   crear: Crear;
   pedir: Pedir;
@@ -421,7 +412,6 @@ export function Margen({
   }, []);
 
   if (!estado) return <aside className="margen" />;
-  const { generacion } = estado;
   const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
   const conAmbito = hilos.filter((h) => h.ambito);
@@ -453,12 +443,12 @@ export function Margen({
           </li>
         ))}
       </ul>
-      {generacion.estado === 'generando' && <p className="nota">Generando preguntas… Puedes ir leyendo.</p>}
-      {generacion.estado === 'fallida' && (
-        <div role="alert" className="nota">
-          <p>No se han podido generar las preguntas. {generacion.error}</p>
-          <button onClick={() => void reintentar()}>Reintentar</button>
-        </div>
+      {/* Preguntas come from the reading (ADR 0004): none until the docente creates or asks for them. */}
+      {!estado.preguntas.length && (
+        <p className="nota">
+          Aún no hay preguntas. Crea una con «Nueva pregunta» o pide hasta 3 con «Pedir preguntas», sobre un texto que
+          selecciones, un párrafo o la página que estás leyendo.
+        </p>
       )}
       <div className="lista" ref={lista}>
         {paginasConPreguntas.map((n) => {

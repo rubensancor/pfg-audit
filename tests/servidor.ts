@@ -39,14 +39,6 @@ export function servidorDePrueba() {
         });
       return { res, hilo, ruta, enviar };
     },
-    // Until the initial generation of a memoria's preguntas ends.
-    async esperarLista(id: string) {
-      for (let i = 0; i < 100; i++) {
-        if ((await s.get(`/api/memorias/${id}/preguntas`)).generacion.estado === 'lista') return;
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      throw new Error('la generación no termina');
-    },
   };
   let cerrar = () => {};
 

@@ -23,7 +23,6 @@ async function conMemoria() {
       ]),
     )
   ).json();
-  await s.esperarLista(id);
   const pedir = (cuerpo: unknown) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, {
       method: 'POST',
@@ -65,10 +64,9 @@ test('se descartan las preguntas cuya cita no está dentro del ámbito pedido', 
   expect(await citas()).toEqual(['PostgreSQL frente']);
 });
 
-test('llegan como mucho 10 preguntas por petición', async () => {
+test('llegan como mucho 3 preguntas por petición, en el orden de prioridad del modelo', async () => {
   const frases = Array.from({ length: 12 }, (_, i) => `Frase número ${i + 1}.`);
   const { id } = await (await s.cargar(await crearPdf([[frases]]))).json();
-  await s.esperarLista(id);
   s.proponerPreguntas = async () => frases.map((f) => candidato(f));
 
   const res = await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, {
@@ -76,7 +74,7 @@ test('llegan como mucho 10 preguntas por petición', async () => {
     body: JSON.stringify({ ambito: 'pagina', pagina: 1 }),
   });
 
-  expect(await res.json()).toHaveLength(10);
+  expect((await res.json()).map((p: { cita: string }) => p.cita)).toEqual(frases.slice(0, 3));
 });
 
 test('el modelo recibe las preguntas existentes, descartadas incluidas, y no se añade otra con la misma cita', async () => {

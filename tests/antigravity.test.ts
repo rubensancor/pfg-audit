@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { FalloModelo, causaDelFallo, type CausaFallo } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
@@ -28,7 +28,7 @@ const FALLOS: [Error, CausaFallo, RegExp][] = [
   [new Error('algo raro'), 'otro', /algo raro/],
 ];
 
-test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al generar, al conversar y al pedir preguntas', async (fallo, causa, mensaje) => {
+test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al conversar y al pedir preguntas', async (fallo, causa, mensaje) => {
   s.proponerPreguntas = async () => {
     throw fallo;
   };
@@ -38,13 +38,6 @@ test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al gene
   const { id } = await (await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']]]))).json();
   const post = (ruta: string, cuerpo: unknown) =>
     fetch(`${s.base}/api/memorias/${id}${ruta}`, { method: 'POST', body: JSON.stringify(cuerpo) });
-
-  const { generacion } = await vi.waitFor(async () => {
-    const r = await s.get(`/api/memorias/${id}/preguntas`);
-    if (r.generacion.estado === 'generando') throw new Error('aún generando');
-    return r;
-  });
-  expect(generacion).toEqual({ estado: 'fallida', causa, error: expect.stringMatching(mensaje) });
 
   const { enviar } = await s.abrirHilo(id);
   for (const res of [await enviar({ mensaje: 'Hola', pagina: 1 }), await post('/preguntas/proponer', { ambito: 'pagina', pagina: 1 })]) {

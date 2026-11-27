@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { EntradaChat, EntradaPreguntas } from '../server/modelo.ts';
+import { inicioDeConversacion, type EntradaChat, type EntradaPreguntas } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -117,7 +117,6 @@ test('una petición de preguntas en el chat propone preguntas sobre las páginas
       await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']], [['El sistema responde en 20 ms.']], [['Usamos una caché.']]]),
     )
   ).json();
-  await s.esperarLista(id);
   await fetch(`${s.base}/api/memorias/${id}/preguntas`, {
     method: 'POST',
     body: JSON.stringify({ ambito: 'seleccion', pagina: 2, cita: '20 ms', motivo: 'resultado', formulacion: '¿Cómo lo midió?' }),
@@ -149,7 +148,6 @@ test('una petición de preguntas en el chat propone preguntas sobre las páginas
 
 test('una petición de preguntas en el chat se limita a las páginas que existen y, si el modelo falla, la respuesta no se pierde', async () => {
   const { id, ruta, enviar } = await conMemoria();
-  await s.esperarLista(id);
   s.conversar = async () => ({ respuesta: '[preguntas p. 2-9]', conversacion: 'c' });
   let paginas: number[] = [];
   s.proponerPreguntas = async ({ ambito }) => {
@@ -166,9 +164,46 @@ test('una petición de preguntas en el chat se limita a las páginas que existen
   expect((await s.get(ruta)).mensajes[1].partes).toEqual(partes);
 });
 
+test('una petición de preguntas en el chat propone como mucho 3', async () => {
+  const { enviar } = await conMemoria();
+  s.conversar = async () => ({ respuesta: '[preguntas p. 2]', conversacion: 'c' });
+  const citas = ['El sistema', 'responde', 'en 20', 'ms.'];
+  s.proponerPreguntas = async () => citas.map((cita) => ({ pagina: 2, cita, motivo: 'resultado' as const, porque: 'P.', formulacion: `¿${cita}?` }));
+
+  const { preguntas, partes } = await (await enviar({ mensaje: 'Dame preguntas de la página 2', pagina: 1 })).json();
+
+  expect(preguntas.map((p: { cita: string }) => p.cita)).toEqual(citas.slice(0, 3));
+  expect(partes).toEqual(['He propuesto 3 preguntas nuevas sobre ', { pagina: 2, existe: true }, '.']);
+});
+
+test('una petición de preguntas en el chat sobre todas las páginas de la memoria no propone nada y deja un aviso', async () => {
+  const { id, ruta, enviar } = await conMemoria();
+  let llamado = false;
+  s.proponerPreguntas = async () => {
+    llamado = true;
+    return [{ pagina: 1, cita: 'PostgreSQL', motivo: 'decision', porque: 'P.', formulacion: '¿Por qué?' }];
+  };
+
+  for (const marca of ['[preguntas p. 1-2]', '[preguntas p. 1-9]']) {
+    s.conversar = async () => ({ respuesta: `De acuerdo. ${marca}`, conversacion: 'c' });
+    const res = await enviar({ mensaje: 'Dame preguntas de toda la memoria', pagina: 1 });
+
+    expect(res.status).toBe(201);
+    const cuerpo = await res.json();
+    expect(cuerpo).not.toHaveProperty('preguntas');
+    expect(cuerpo.partes.join('')).toMatch(/^De acuerdo\. .*memoria entera.*páginas/);
+  }
+  expect(llamado).toBe(false);
+  expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toEqual([]);
+  expect((await s.get(ruta)).mensajes[1].partes.join('')).toMatch(/memoria entera/);
+});
+
+test('las instrucciones del chat le dicen al modelo que pregunte sobre qué páginas si le piden preguntas de la memoria entera', () => {
+  expect(inicioDeConversacion([{ numero: 1, parrafos: ['Uno.'] }])).toMatch(/memoria entera.*pregúntale sobre qué páginas/);
+});
+
 test('una conversación empezada en la v1, que aún pide preguntas con [hilos p. A-B], las sigue obteniendo', async () => {
   const { id, enviar } = await conMemoria();
-  await s.esperarLista(id);
   s.conversar = async () => ({ respuesta: 'De acuerdo. [hilos p. 2]', conversacion: 'c' });
   let paginas: number[] = [];
   s.proponerPreguntas = async ({ ambito }) => {
