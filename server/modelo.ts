@@ -1,15 +1,15 @@
 import { execFile, spawn } from 'node:child_process';
 import type { Pagina } from './extraccion.ts';
-import { MAX_HILOS, MOTIVOS, type Hilo, type HiloCandidato } from './hilos.ts';
+import { MAX_PREGUNTAS, MOTIVOS, type Pregunta, type PreguntaCandidata } from './preguntas.ts';
 
 // carpeta: the memoria's own folder, where agy runs (Antigravity keeps conversations per directory).
-// ambito: when the docente asks for hilos on a part of the memoria, its pages (cut down to the
-// selection or paragraph, if any), with the hilos that already exist (discarded included) so the
+// ambito: when the docente asks for preguntas on a part of the memoria, its pages (cut down to the
+// selection or paragraph, if any), with the preguntas that already exist (discarded included) so the
 // model repeats none.
-export type EntradaHilos = {
+export type EntradaPreguntas = {
   paginas: Pagina[];
   carpeta: string;
-  ambito?: { paginas: Pagina[]; existentes: Hilo[] };
+  ambito?: { paginas: Pagina[]; existentes: Pregunta[] };
 };
 
 // conversacion: the Antigravity conversation to continue; without it a new one starts.
@@ -28,12 +28,12 @@ export type Disponibilidad = { estado: 'listo' | 'no-instalado' | 'sin-sesion' |
 
 // The only interface the tests replace with a double.
 export type Modelo = {
-  proponerHilos(entrada: EntradaHilos): Promise<HiloCandidato[]>;
+  proponerPreguntas(entrada: EntradaPreguntas): Promise<PreguntaCandidata[]>;
   conversar(entrada: EntradaChat): Promise<RespuestaChat>;
   disponibilidad(): Promise<Disponibilidad>;
 };
 
-export function crearModeloAgy(opciones: { modeloHilos: string; modeloChat: string }): Modelo {
+export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: string }): Modelo {
   return {
     // `agy models` needs the session but spends no quota (verified with agy 1.5.18).
     disponibilidad() {
@@ -47,14 +47,14 @@ export function crearModeloAgy(opciones: { modeloHilos: string; modeloChat: stri
       );
     },
 
-    async proponerHilos({ paginas, carpeta, ambito }) {
+    async proponerPreguntas({ paginas, carpeta, ambito }) {
       const resultado = await ejecutarAgy({
         carpeta,
-        modelo: opciones.modeloHilos,
-        mensaje: `${INSTRUCCIONES_HILOS}${ambito ? instruccionesAmbito(ambito) : ''}\n\n${textoPaginado(paginas)}`,
-        esquema: ESQUEMA_HILOS,
+        modelo: opciones.modeloPreguntas,
+        mensaje: `${INSTRUCCIONES_PREGUNTAS}${ambito ? instruccionesAmbito(ambito) : ''}\n\n${textoPaginado(paginas)}`,
+        esquema: ESQUEMA_PREGUNTAS,
       });
-      return (resultado.structured_output as { hilos: HiloCandidato[] }).hilos;
+      return (resultado.structured_output as { preguntas: PreguntaCandidata[] }).preguntas;
     },
 
     // The memoria goes only in the first message: the conversation keeps it for the next ones.
@@ -107,26 +107,26 @@ export function textoPaginado(paginas: Pagina[]): string {
     .join('\n\n');
 }
 
-function instruccionesAmbito(ambito: NonNullable<EntradaHilos['ambito']>): string {
-  const existentes = ambito.existentes.map((h) => `- [${h.estado}] «${h.cita}» — ${h.pregunta}`).join('\n');
+function instruccionesAmbito(ambito: NonNullable<EntradaPreguntas['ambito']>): string {
+  const existentes = ambito.existentes.map((h) => `- [${h.estado}] «${h.cita}» — ${h.formulacion}`).join('\n');
   return `
 
-Esta vez el docente pide hilos solo sobre este texto de la memoria. La cita de cada hilo debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:
+Esta vez el docente pide preguntas solo sobre este texto de la memoria. La cita de cada pregunta debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:
 <<<
 ${textoPaginado(ambito.paginas)}
 >>>
 
-Ya existen estos hilos, descartados incluidos. No repitas ninguno ni propongas otro sobre la misma cita:
-${existentes || '(ninguno)'}`;
+Ya existen estas preguntas, descartadas incluidas. No repitas ninguna ni propongas otra sobre la misma cita:
+${existentes || '(ninguna)'}`;
 }
 
-const INSTRUCCIONES_HILOS = `Eres un asistente que ayuda a un docente de un tribunal a preparar la defensa de un Proyecto Fin de Grado (PFG). La defensa comprueba el dominio del estudiante: que entiende, justifica y sabe defender lo que dice su memoria.
+const INSTRUCCIONES_PREGUNTAS = `Eres un asistente que ayuda a un docente de un tribunal a preparar la defensa de un Proyecto Fin de Grado (PFG). La defensa comprueba el dominio del estudiante: que entiende, justifica y sabe defender lo que dice su memoria.
 
 Debajo tienes el texto de la memoria, página a página. Cada página empieza con una línea «=== Página N ===».
 
-Propón hasta ${MAX_HILOS} hilos: puntos concretos de la memoria donde conviene comprobar el dominio del estudiante. Ordénalos de más a menos revelador: primero los que más dirían del dominio del estudiante.
+Propón hasta ${MAX_PREGUNTAS} preguntas: puntos concretos de la memoria donde conviene comprobar el dominio del estudiante. Ordénalas de más a menos reveladora: primero las que más dirían del dominio del estudiante.
 
-Cada hilo tiene:
+Cada pregunta tiene:
 - pagina: el número N de la línea «=== Página N ===» donde está la cita.
 - cita: un fragmento copiado literalmente de esa página, sin cambiar ni una palabra, de una o dos frases como mucho.
 - motivo: uno de estos:
@@ -136,15 +136,15 @@ Cada hilo tiene:
   - resultado: una cifra o conclusión que el estudiante debe saber interpretar.
   - explicacion: algo concreto que el estudiante debería poder contar con sus palabras.
   - limite: qué pasa fuera del caso favorable.
-- porque: una frase que explica por qué conviene tirar de ese hilo.
-- pregunta: una pregunta de apertura que el docente pueda hacer en la defensa.
+- porque: una frase que explica por qué conviene hacer esa pregunta.
+- formulacion: la pregunta de apertura tal como el docente pueda hacerla en la defensa.
 
 Reglas:
-- Escribe el porqué y la pregunta en el idioma de la memoria.
+- Escribe el porqué y la formulación en el idioma de la memoria.
 - Básate solo en el texto de la memoria. No añadas conocimiento general como si lo dijera la memoria.
 - Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
 - No califiques la memoria ni propongas notas.
-- No propongas repreguntas: solo una pregunta de apertura por hilo.
+- No propongas repreguntas: solo una formulación de apertura por pregunta.
 - No uses herramientas ni leas archivos: todo lo que necesitas está en este mensaje.`;
 
 const INSTRUCCIONES_CHAT = `Eres un asistente que ayuda a un docente de un tribunal a leer la memoria de un Proyecto Fin de Grado (PFG) y a preparar su defensa. La defensa comprueba el dominio del estudiante: que entiende, justifica y sabe defender lo que dice su memoria.
@@ -154,18 +154,18 @@ Debajo tienes el texto de la memoria, página a página. Cada página empieza co
 Reglas:
 - Lo que digas de la memoria sácalo solo de su texto. Detrás de cada afirmación sobre la memoria escribe la página de la que sale, con el formato [p. N], donde N es el número de la línea «=== Página N ===». Una marca por página: [p. 3] [p. 5].
 - Si la memoria no dice algo, dilo así, sin rellenarlo con conocimiento general.
-- Si el docente te pide hilos (puntos de la memoria donde comprobar el dominio del estudiante, o preguntas para la defensa) sobre una parte de la memoria, no los escribas tú: los propone la herramienta. Responde con una frase breve y la marca [hilos p. A-B], donde A y B son la primera y la última página de esa parte; para una sola página, [hilos p. A]. Si te pide hilos sobre «esto», usa la página en la que está. Si no sabes qué páginas son, pregúntaselo en lugar de poner la marca.
+- Si el docente te pide preguntas para la defensa (puntos de la memoria donde comprobar el dominio del estudiante) sobre una parte de la memoria, no las escribas tú: las propone la herramienta. Responde con una frase breve y la marca [preguntas p. A-B], donde A y B son la primera y la última página de esa parte; para una sola página, [preguntas p. A]. Si te pide preguntas sobre «esto», usa la página en la que está. Si no sabes qué páginas son, pregúntaselo en lugar de poner la marca.
 - Responde en el idioma en que está escrito el mensaje del docente, aunque la memoria o estas instrucciones estén en otro.
 - Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
 - No califiques la memoria ni propongas notas.
 - No uses herramientas ni leas archivos: todo lo que necesitas está en la conversación.`;
 
-const ESQUEMA_HILOS = {
+const ESQUEMA_PREGUNTAS = {
   type: 'object',
   properties: {
-    hilos: {
+    preguntas: {
       type: 'array',
-      maxItems: MAX_HILOS,
+      maxItems: MAX_PREGUNTAS,
       items: {
         type: 'object',
         properties: {
@@ -173,14 +173,14 @@ const ESQUEMA_HILOS = {
           cita: { type: 'string' },
           motivo: { type: 'string', enum: Object.keys(MOTIVOS) },
           porque: { type: 'string' },
-          pregunta: { type: 'string' },
+          formulacion: { type: 'string' },
         },
-        required: ['pagina', 'cita', 'motivo', 'porque', 'pregunta'],
+        required: ['pagina', 'cita', 'motivo', 'porque', 'formulacion'],
         additionalProperties: false,
       },
     },
   },
-  required: ['hilos'],
+  required: ['preguntas'],
   additionalProperties: false,
 };
 

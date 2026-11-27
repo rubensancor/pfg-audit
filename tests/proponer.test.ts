@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
-import type { Motivo } from '../server/hilos.ts';
-import type { EntradaHilos } from '../server/modelo.ts';
+import type { Motivo } from '../server/preguntas.ts';
+import type { EntradaPreguntas } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -11,7 +11,7 @@ const candidato = (cita: string, pagina = 1, motivo: Motivo = 'decision') => ({
   cita,
   motivo,
   porque: 'Conviene ver si sabe justificarlo.',
-  pregunta: `¿Y sobre ${cita}?`,
+  formulacion: `¿Y sobre ${cita}?`,
 });
 
 async function conMemoria() {
@@ -25,18 +25,18 @@ async function conMemoria() {
   ).json();
   await s.esperarLista(id);
   const pedir = (cuerpo: unknown) =>
-    fetch(`${s.base}/api/memorias/${id}/hilos/proponer`, {
+    fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cuerpo),
     });
-  const citas = async () => (await s.get(`/api/memorias/${id}/hilos`)).hilos.map((h: { cita: string }) => h.cita);
+  const citas = async () => (await s.get(`/api/memorias/${id}/preguntas`)).preguntas.map((h: { cita: string }) => h.cita);
   return { id, pedir, citas };
 }
 
-test('pedir hilos sobre una selección, un párrafo o una página los devuelve propuestos y pendientes', async () => {
+test('pedir preguntas sobre una selección, un párrafo o una página las devuelve propuestas y pendientes', async () => {
   const { pedir, citas } = await conMemoria();
-  s.proponerHilos = async ({ ambito }: EntradaHilos) => [candidato(ambito!.paginas[0].parrafos[0].slice(0, 11))];
+  s.proponerPreguntas = async ({ ambito }: EntradaPreguntas) => [candidato(ambito!.paginas[0].parrafos[0].slice(0, 11))];
 
   for (const cuerpo of [
     { ambito: 'seleccion', pagina: 1, cita: 'PostgreSQL frente' },
@@ -45,15 +45,15 @@ test('pedir hilos sobre una selección, un párrafo o una página los devuelve p
   ]) {
     const res = await pedir(cuerpo);
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
-    const [hilo] = await res.json();
-    expect(hilo).toMatchObject({ origen: 'propuesto', estado: 'pendiente', repreguntas: [] });
+    const [pregunta] = await res.json();
+    expect(pregunta).toMatchObject({ origen: 'propuesto', estado: 'pendiente', repreguntas: [] });
   }
   expect(await citas()).toEqual(['PostgreSQL ', 'El sistema ', 'Usamos una ']);
 });
 
-test('se descartan los hilos cuya cita no está dentro del ámbito pedido', async () => {
+test('se descartan las preguntas cuya cita no está dentro del ámbito pedido', async () => {
   const { pedir, citas } = await conMemoria();
-  s.proponerHilos = async () => [
+  s.proponerPreguntas = async () => [
     candidato('El sistema responde en 20 ms de media'), // in the page, not in the selection
     candidato('Usamos una caché en memoria', 2), // in another page
     candidato('PostgreSQL frente'),
@@ -65,13 +65,13 @@ test('se descartan los hilos cuya cita no está dentro del ámbito pedido', asyn
   expect(await citas()).toEqual(['PostgreSQL frente']);
 });
 
-test('llegan como mucho 10 hilos por petición', async () => {
+test('llegan como mucho 10 preguntas por petición', async () => {
   const frases = Array.from({ length: 12 }, (_, i) => `Frase número ${i + 1}.`);
   const { id } = await (await s.cargar(await crearPdf([[frases]]))).json();
   await s.esperarLista(id);
-  s.proponerHilos = async () => frases.map((f) => candidato(f));
+  s.proponerPreguntas = async () => frases.map((f) => candidato(f));
 
-  const res = await fetch(`${s.base}/api/memorias/${id}/hilos/proponer`, {
+  const res = await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, {
     method: 'POST',
     body: JSON.stringify({ ambito: 'pagina', pagina: 1 }),
   });
@@ -79,24 +79,24 @@ test('llegan como mucho 10 hilos por petición', async () => {
   expect(await res.json()).toHaveLength(10);
 });
 
-test('el modelo recibe los hilos existentes, descartados incluidos, y no se añade otro con la misma cita', async () => {
+test('el modelo recibe las preguntas existentes, descartadas incluidas, y no se añade otra con la misma cita', async () => {
   const { id, pedir, citas } = await conMemoria();
   const propio = await (
-    await fetch(`${s.base}/api/memorias/${id}/hilos`, {
+    await fetch(`${s.base}/api/memorias/${id}/preguntas`, {
       method: 'POST',
-      body: JSON.stringify({ ambito: 'seleccion', pagina: 1, cita: 'PostgreSQL', motivo: 'decision', pregunta: '¿Por qué?' }),
+      body: JSON.stringify({ ambito: 'seleccion', pagina: 1, cita: 'PostgreSQL', motivo: 'decision', formulacion: '¿Por qué?' }),
     })
   ).json();
-  await fetch(`${s.base}/api/memorias/${id}/hilos/${propio.id}`, { method: 'PATCH', body: JSON.stringify({ estado: 'descartado' }) });
-  let recibidos: EntradaHilos['ambito'];
-  s.proponerHilos = async ({ ambito }) => {
+  await fetch(`${s.base}/api/memorias/${id}/preguntas/${propio.id}`, { method: 'PATCH', body: JSON.stringify({ estado: 'descartada' }) });
+  let recibidos: EntradaPreguntas['ambito'];
+  s.proponerPreguntas = async ({ ambito }) => {
     recibidos = ambito;
     return [candidato('PostgreSQL'), candidato('MongoDB'), candidato('MongoDB')];
   };
 
   const res = await pedir({ ambito: 'pagina', pagina: 1 });
 
-  expect(recibidos!.existentes.map((h) => [h.cita, h.estado])).toEqual([['PostgreSQL', 'descartado']]);
+  expect(recibidos!.existentes.map((h) => [h.cita, h.estado])).toEqual([['PostgreSQL', 'descartada']]);
   expect((await res.json()).map((h: { cita: string }) => h.cita)).toEqual(['MongoDB']);
   expect(await citas()).toEqual(['PostgreSQL', 'MongoDB']);
 });
@@ -106,7 +106,7 @@ test('un ámbito inválido se rechaza y un fallo del modelo se cuenta', async ()
   for (const cuerpo of [null, { ambito: 'seleccion', pagina: 1, cita: 'texto que no está' }, { ambito: 'pagina', pagina: 9 }, { ambito: 'otro', pagina: 1 }])
     expect((await pedir(cuerpo)).status).toBe(400);
 
-  s.proponerHilos = async () => {
+  s.proponerPreguntas = async () => {
     throw new Error('Antigravity ha fallado: cuota agotada');
   };
   const res = await pedir({ ambito: 'pagina', pagina: 1 });

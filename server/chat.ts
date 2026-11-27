@@ -21,20 +21,20 @@ export function leerMensaje(datos: unknown, paginas: Pagina[]): Extract<Mensaje,
   return seleccion?.trim() ? { rol: 'docente', texto, pagina: pagina as number, seleccion: seleccion.trim() } : { rol: 'docente', texto, pagina: pagina as number };
 }
 
-// When the docente asks for hilos, the model answers with [hilos p. A-B] (or [hilos p. A]) instead of writing them.
-export function pedidoDeHilos(respuesta: string): { marca: string; desde: number; hasta: number } | undefined {
-  const m = /\[hilos p\.\s*(\d+)(?:\s*[-–]\s*(\d+))?\]/.exec(respuesta);
+// When the docente asks for preguntas, the model answers with [preguntas p. A-B] (or [preguntas p. A]) instead of writing them.
+export function pedidoDePreguntas(respuesta: string): { marca: string; desde: number; hasta: number } | undefined {
+  const m = /\[preguntas p\.\s*(\d+)(?:\s*[-–]\s*(\d+))?\]/.exec(respuesta);
   if (!m) return undefined;
   const [a, b] = [Number(m[1]), Number(m[2] ?? m[1])];
   return { marca: m[0], desde: Math.min(a, b), hasta: Math.max(a, b) };
 }
 
-// What replaces the mark in the answer: what came of the request for hilos on those pages.
-export function avisoDeHilos(desde: number, hasta: number, resultado: number | Error): string {
+// What replaces the mark in the answer: what came of the request for preguntas on those pages.
+export function avisoDePreguntas(desde: number, hasta: number, resultado: number | Error): string {
   const paginas = desde === hasta ? `[p. ${desde}]` : `[p. ${desde}]–[p. ${hasta}]`;
-  if (resultado instanceof Error) return `No he podido proponer hilos sobre ${paginas}: ${resultado.message}`;
-  if (!resultado) return `No he encontrado hilos nuevos sobre ${paginas}.`;
-  return `He propuesto ${resultado} ${resultado === 1 ? 'hilo nuevo' : 'hilos nuevos'} sobre ${paginas}.`;
+  if (resultado instanceof Error) return `No he podido proponer preguntas sobre ${paginas}: ${resultado.message}`;
+  if (!resultado) return `No he encontrado preguntas nuevas sobre ${paginas}.`;
+  return `He propuesto ${resultado} ${resultado === 1 ? 'pregunta nueva' : 'preguntas nuevas'} sobre ${paginas}.`;
 }
 
 // The model marks each page it cites as [p. N].

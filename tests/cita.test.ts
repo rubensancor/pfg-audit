@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { localizarCita } from '../server/hilos.ts';
+import { localizarCita } from '../server/preguntas.ts';
 
 // pdf.js text items of a page: a word split across items, a hyphenated line break and a ligature.
 const items = [

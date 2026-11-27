@@ -54,8 +54,8 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
   useEffect(() => guardar('indice-plegado', plegado), [plegado]);
   useEffect(() => guardar('indice-alto', alto), [alto]);
 
-  const vivos = estado?.hilos.filter((h) => h.estado !== 'descartado') ?? [];
-  // A chapter whose first subsection starts on its page gets an empty range, as in the B5 mock: its hilos count under the subsection.
+  const vivos = estado?.preguntas.filter((h) => h.estado !== 'descartada') ?? [];
+  // A chapter whose first subsection starts on its page gets an empty range, as in the B5 mock: its preguntas count under the subsection.
   const secciones: Seccion[] = marcadores.length
     ? marcadores.map((m, i) => ({ ...m, hasta: marcadores[i + 1]?.pagina ?? Infinity }))
     : [...new Set(vivos.map((h) => h.pagina))]
@@ -93,7 +93,7 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
           <ol>
             {secciones.map((s, i) => {
               const deEsta = vivos.filter((h) => h.pagina >= s.pagina && h.pagina < s.hasta);
-              const elegidos = deEsta.filter((h) => h.estado === 'elegido').length;
+              const elegidas = deEsta.filter((h) => h.estado === 'elegida').length;
               const actual = pagina >= s.pagina && pagina < s.hasta;
               return (
                 <li key={i} style={{ paddingLeft: s.nivel * 12 }}>
@@ -102,13 +102,13 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
                     {deEsta.length > 0 && (
                       <i>
                         {deEsta.length}
-                        <span className="solo-lectores"> {deEsta.length === 1 ? 'hilo' : 'hilos'}</span>
+                        <span className="solo-lectores"> {deEsta.length === 1 ? 'pregunta' : 'preguntas'}</span>
                       </i>
                     )}
-                    {elegidos > 0 && (
-                      <i className="elegidos">
-                        {elegidos}
-                        <span className="solo-lectores"> {elegidos === 1 ? 'elegido' : 'elegidos'}</span>
+                    {elegidas > 0 && (
+                      <i className="elegidas">
+                        {elegidas}
+                        <span className="solo-lectores"> {elegidas === 1 ? 'elegida' : 'elegidas'}</span>
                         <span aria-hidden="true"> ✓</span>
                       </i>
                     )}
@@ -118,7 +118,7 @@ export function Indice({ marcadores, estado, pagina, irA }: Props) {
               );
             })}
           </ol>
-          {!secciones.length && <p className="nota">Todavía no hay hilos.</p>}
+          {!secciones.length && <p className="nota">Todavía no hay preguntas.</p>}
         </nav>
       </details>
       {!plegado && (

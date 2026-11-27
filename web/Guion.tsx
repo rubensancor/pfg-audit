@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MOTIVOS, type EntradaGuion } from '../server/hilos.ts';
+import { MOTIVOS, type EntradaGuion } from '../server/preguntas.ts';
 
 // What the docente takes to the defensa: printed or saved as PDF from the browser.
 export function Guion({ id, nombre, volver }: { id: string; nombre: string; volver: () => void }) {
@@ -31,7 +31,7 @@ export function Guion({ id, nombre, volver }: { id: string; nombre: string; volv
         ) : !entradas ? (
           <p>Preparando el guion…</p>
         ) : entradas.length === 0 ? (
-          <p>Aún no has elegido ningún hilo. Los que elijas aparecerán aquí.</p>
+          <p>Aún no has elegido ninguna pregunta. Las que elijas aparecerán aquí.</p>
         ) : (
           <ol>
             {entradas.map((e) => (
@@ -40,7 +40,7 @@ export function Guion({ id, nombre, volver }: { id: string; nombre: string; volv
                   Página {e.pagina} · {MOTIVOS[e.motivo]}
                 </h3>
                 {e.cita && <blockquote>{e.cita}</blockquote>}
-                <p className="pregunta">{e.pregunta}</p>
+                <p className="formulacion">{e.formulacion}</p>
                 {e.repreguntas.length > 0 && (
                   <ul className="repreguntas" aria-label="Repreguntas">
                     {e.repreguntas.map((r, i) => (

@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
 import { expect, test, vi } from 'vitest';
 import { arrancar } from '../server/app.ts';
-import type { Motivo } from '../server/hilos.ts';
+import type { Motivo } from '../server/preguntas.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -14,9 +14,9 @@ const memoria = () =>
   ]);
 
 // Polls the API like the reader does, until the generation is no longer running.
-async function hilosCuandoTermine(id: string) {
+async function preguntasCuandoTermine(id: string) {
   return vi.waitFor(async () => {
-    const r = await s.get(`/api/memorias/${id}/hilos`);
+    const r = await s.get(`/api/memorias/${id}/preguntas`);
     if (r.generacion.estado === 'generando') throw new Error('aún generando');
     return r;
   });
@@ -27,12 +27,12 @@ const candidato = (pagina: number, cita: string, motivo: Motivo = 'decision') =>
   cita,
   motivo,
   porque: 'Conviene ver si sabe justificarlo.',
-  pregunta: '¿Por qué esa elección?',
+  formulacion: '¿Por qué esa elección?',
 });
 
-test('cargar una memoria la devuelve al momento con los hilos generándose, y luego llegan los hilos', async () => {
+test('cargar una memoria la devuelve al momento con las preguntas generándose, y luego llegan las preguntas', async () => {
   let responder = (_: ReturnType<typeof candidato>[]) => {};
-  s.proponerHilos = () => new Promise((r) => (responder = r));
+  s.proponerPreguntas = () => new Promise((r) => (responder = r));
 
   const cargada = await (await s.cargar(await memoria())).json();
 
@@ -41,16 +41,16 @@ test('cargar una memoria la devuelve al momento con los hilos generándose, y lu
     candidato(1, 'Elegimos PostgreSQL frente a MongoDB'),
     candidato(2, 'responde en 20 ms de media', 'resultado'),
   ]);
-  const { generacion, hilos } = await hilosCuandoTermine(cargada.id);
+  const { generacion, preguntas } = await preguntasCuandoTermine(cargada.id);
   expect(generacion).toEqual({ estado: 'lista' });
-  expect(hilos).toEqual([
+  expect(preguntas).toEqual([
     {
       id: expect.any(String),
       pagina: 1,
       cita: 'Elegimos PostgreSQL frente a MongoDB',
       motivo: 'decision',
       porque: 'Conviene ver si sabe justificarlo.',
-      pregunta: '¿Por qué esa elección?',
+      formulacion: '¿Por qué esa elección?',
       origen: 'propuesto',
       estado: 'pendiente',
       repreguntas: [],
@@ -60,12 +60,12 @@ test('cargar una memoria la devuelve al momento con los hilos generándose, y lu
   expect((await s.get(`/api/memorias/${cargada.id}`)).generacion).toEqual({ estado: 'lista' });
 });
 
-test('solo se aceptan los hilos cuya cita aparece en la memoria, normalizando espacios, guiones y ligaduras', async () => {
+test('solo se aceptan las preguntas cuya cita aparece en la memoria, normalizando espacios, guiones y ligaduras', async () => {
   const pdf = await crearPdf([
     [['Los resultados con el algo-', 'ritmo propuesto mejoran la fiabilidad del machine-', 'learning.']],
     [['Conclusiones del trabajo.']],
   ]);
-  s.proponerHilos = async () => [
+  s.proponerPreguntas = async () => [
     candidato(1, 'el algoritmo propuesto'), // hyphenated across two lines
     candidato(1, 'Los   resultados\ncon'), // different whitespace
     candidato(1, 'mejoran la ﬁabilidad'), // "fi" typographic ligature
@@ -76,9 +76,9 @@ test('solo se aceptan los hilos cuya cita aparece en la memoria, normalizando es
   ];
 
   const { id } = await (await s.cargar(pdf)).json();
-  const { hilos } = await hilosCuandoTermine(id);
+  const { preguntas } = await preguntasCuandoTermine(id);
 
-  expect(hilos.map((h: { cita: string }) => h.cita)).toEqual([
+  expect(preguntas.map((h: { cita: string }) => h.cita)).toEqual([
     'el algoritmo propuesto',
     'Los   resultados\ncon',
     'mejoran la ﬁabilidad',
@@ -86,7 +86,7 @@ test('solo se aceptan los hilos cuya cita aparece en la memoria, normalizando es
   ]);
 });
 
-test('un hilo con el número del pie de página va a la página del PDF donde está su cita, la más cercana si se repite', async () => {
+test('una pregunta con el número del pie de página va a la página del PDF donde está su cita, la más cercana si se repite', async () => {
   const pdf = await crearPdf([
     [['Portada']],
     [['Índice']],
@@ -95,83 +95,83 @@ test('un hilo con el número del pie de página va a la página del PDF donde es
     [['Anexo.', '3']],
     [['La caché reduce la latencia.', '4']],
   ]);
-  s.proponerHilos = async () => [
+  s.proponerPreguntas = async () => [
     candidato(1, 'Usamos una caché en memoria.'), // printed 1, PDF 3
     candidato(2, 'La caché reduce la latencia.', 'resultado'), // printed 2, PDF 4; also on PDF 6
   ];
 
   const { id } = await (await s.cargar(pdf)).json();
-  const { hilos } = await hilosCuandoTermine(id);
+  const { preguntas } = await preguntasCuandoTermine(id);
 
-  expect(hilos.map((h: { pagina: number; cita: string }) => [h.pagina, h.cita])).toEqual([
+  expect(preguntas.map((h: { pagina: number; cita: string }) => [h.pagina, h.cita])).toEqual([
     [3, 'Usamos una caché en memoria.'],
     [4, 'La caché reduce la latencia.'],
   ]);
 });
 
-test('un hilo cuya cita cierra una página y que el modelo pone en la siguiente va a la página de su cita', async () => {
+test('una pregunta cuya cita cierra una página y que el modelo pone en la siguiente va a la página de su cita', async () => {
   const pdf = await crearPdf([
     [['Introducción.', 'El esquema se actualiza solo en cada arranque.', '35']],
     [['Diseño de la API.', '36']],
   ]);
-  s.proponerHilos = async () => [candidato(2, 'El esquema se actualiza solo en cada arranque.')];
+  s.proponerPreguntas = async () => [candidato(2, 'El esquema se actualiza solo en cada arranque.')];
 
   const { id } = await (await s.cargar(pdf)).json();
-  const { hilos } = await hilosCuandoTermine(id);
+  const { preguntas } = await preguntasCuandoTermine(id);
 
-  expect(hilos.map((h: { pagina: number; cita: string }) => [h.pagina, h.cita])).toEqual([
+  expect(preguntas.map((h: { pagina: number; cita: string }) => [h.pagina, h.cita])).toEqual([
     [1, 'El esquema se actualiza solo en cada arranque.'],
   ]);
 });
 
-test('como mucho quedan 10 hilos, en el orden de prioridad del modelo', async () => {
+test('como mucho quedan 10 preguntas, en el orden de prioridad del modelo', async () => {
   const pdf = await crearPdf([[Array.from({ length: 12 }, (_, i) => `Frase número ${i + 1}.`)]]);
-  s.proponerHilos = async () => Array.from({ length: 12 }, (_, i) => candidato(1, `Frase número ${i + 1}.`));
+  s.proponerPreguntas = async () => Array.from({ length: 12 }, (_, i) => candidato(1, `Frase número ${i + 1}.`));
 
   const { id } = await (await s.cargar(pdf)).json();
-  const { hilos } = await hilosCuandoTermine(id);
+  const { preguntas } = await preguntasCuandoTermine(id);
 
-  expect(hilos.map((h: { cita: string }) => h.cita)).toEqual(
+  expect(preguntas.map((h: { cita: string }) => h.cita)).toEqual(
     Array.from({ length: 10 }, (_, i) => `Frase número ${i + 1}.`),
   );
 });
 
 test('una generación fallida dice por qué y se puede reintentar sin volver a cargar la memoria', async () => {
-  s.proponerHilos = async () => {
+  s.proponerPreguntas = async () => {
     throw new Error('Antigravity ha fallado: cuota agotada');
   };
   const { id } = await (await s.cargar(await memoria())).json();
 
-  expect(await hilosCuandoTermine(id)).toEqual({
+  expect(await preguntasCuandoTermine(id)).toEqual({
     generacion: { estado: 'fallida', error: 'Antigravity ha fallado: cuota agotada', causa: 'otro' },
-    hilos: [],
+    preguntas: [],
   });
 
-  s.proponerHilos = async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')];
-  const reintento = await fetch(`${s.base}/api/memorias/${id}/hilos/generar`, { method: 'POST' });
+  s.proponerPreguntas = async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')];
+  const reintento = await fetch(`${s.base}/api/memorias/${id}/preguntas/generar`, { method: 'POST' });
 
   expect(reintento.status).toBe(202);
-  const { generacion, hilos } = await hilosCuandoTermine(id);
+  const { generacion, preguntas } = await preguntasCuandoTermine(id);
   expect(generacion).toEqual({ estado: 'lista' });
-  expect(hilos).toHaveLength(1);
-  const otraVez = await fetch(`${s.base}/api/memorias/${id}/hilos/generar`, { method: 'POST' });
+  expect(preguntas).toHaveLength(1);
+  const otraVez = await fetch(`${s.base}/api/memorias/${id}/preguntas/generar`, { method: 'POST' });
   expect(otraVez.status).toBe(409);
 });
 
 test('una generación que se cortó porque se cerró la herramienta aparece como fallida y se puede reintentar', async () => {
-  s.proponerHilos = () => new Promise(() => {}); // never answers: the tool is closed mid-generation
+  s.proponerPreguntas = () => new Promise(() => {}); // never answers: the tool is closed mid-generation
   const { id } = await (await s.cargar(await memoria())).json();
 
   // The tool is started again on the same data folder.
-  const modelo = { proponerHilos: async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')], conversar: s.conversar, disponibilidad: s.disponibilidad };
+  const modelo = { proponerPreguntas: async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')], conversar: s.conversar, disponibilidad: s.disponibilidad };
   const otro = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
   await new Promise((r) => otro.once('listening', r));
   const base = `http://127.0.0.1:${(otro.address() as AddressInfo).port}`;
   try {
-    const { generacion } = await (await fetch(`${base}/api/memorias/${id}/hilos`)).json();
+    const { generacion } = await (await fetch(`${base}/api/memorias/${id}/preguntas`)).json();
     expect(generacion.estado).toBe('fallida');
     expect(generacion.error).toMatch(/se interrumpió/);
-    expect((await fetch(`${base}/api/memorias/${id}/hilos/generar`, { method: 'POST' })).status).toBe(202);
+    expect((await fetch(`${base}/api/memorias/${id}/preguntas/generar`, { method: 'POST' })).status).toBe(202);
   } finally {
     otro.close();
   }

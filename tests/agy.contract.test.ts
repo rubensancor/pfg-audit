@@ -5,21 +5,21 @@ import { expect, test } from 'vitest';
 import { partes } from '../server/chat.ts';
 import { leerConfig } from '../server/config.ts';
 import { extraer } from '../server/extraccion.ts';
-import { MOTIVOS, aceptarPropuestos } from '../server/hilos.ts';
+import { MOTIVOS, aceptarPropuestos } from '../server/preguntas.ts';
 import { crearModeloAgy } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 
 // Contract test against the real agy: uses quota and needs a signed-in session, so it only runs
 // by hand, never in CI:  PFG_AUDIT_AGY=1 npx vitest run tests/agy.contract.test.ts
 test.runIf(process.env.PFG_AUDIT_AGY)(
-  'agy propone hilos para un PDF de prueba, con citas que están en su página',
+  'agy propone preguntas para un PDF de prueba, con citas que están en su página',
   async () => {
     const extraccion = await extraer(await crearPdf(MEMORIA));
     const carpeta = await mkdtemp(join(tmpdir(), 'pfg-audit-agy-'));
     try {
       const modelo = crearModeloAgy(await leerConfig('config.json'));
 
-      const candidatos = await modelo.proponerHilos({ paginas: extraccion.paginas, carpeta });
+      const candidatos = await modelo.proponerPreguntas({ paginas: extraccion.paginas, carpeta });
 
       expect(candidatos.length).toBeGreaterThan(0);
       for (const c of candidatos) expect(Object.keys(MOTIVOS)).toContain(c.motivo);

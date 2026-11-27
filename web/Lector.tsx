@@ -3,11 +3,11 @@ import trabajador from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
-import { localizarCita, type Hilo, type Tramo, type ItemTexto } from '../server/hilos.ts';
+import { localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../server/preguntas.ts';
 import { Chat } from './Chat.tsx';
 import { Guion } from './Guion.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
-import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
+import { Margen, preguntasDeLaPagina, usePreguntas } from './Margen.tsx';
 
 GlobalWorkerOptions.workerSrc = trabajador;
 const ANCHO_MARGEN = 336; // .margen (20rem) plus the gap beside the page
@@ -24,7 +24,7 @@ type TextoPintado = { items: ItemTexto[]; divs: HTMLElement[] };
 // A page's size at 100 %.
 type Tamano = { ancho: number; alto: number };
 
-// A cita to highlight and the classes that say its hilo's motivo and whether it is elegido.
+// A cita to highlight and the classes that say its pregunta's motivo and whether it is elegida.
 type Marca = { cita: string; clase: string };
 
 // Highlights the tramos as pdf.js's own viewer does, splitting each item's element so the
@@ -145,7 +145,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
-  const { estado, reintentar, cambiar, crear, pedir, anadir } = useHilos(id, alCambiarEstado);
+  const { estado, reintentar, cambiar, crear, pedir, anadir } = usePreguntas(id, alCambiarEstado);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
   const cuerpo = useRef<HTMLDivElement>(null);
@@ -189,13 +189,13 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
       .catch(() => {});
   }, [id]);
 
-  // The text selected in the pages, kept for the form of a hilo propio.
+  // The text selected in the pages, kept for the form of a pregunta propia.
   useEffect(() => {
     const alSeleccionar = () => {
       const sel = document.getSelection();
       const enPagina = sel && !sel.isCollapsed ? paginaDe(paginas.current!, sel.anchorNode) : 0;
       setSeleccion(enPagina ? sel!.toString().trim() : '');
-      // A hilo on the selection belongs to the page it was selected on.
+      // A pregunta on the selection belongs to the page it was selected on.
       if (enPagina) setPagina(enPagina);
     };
     document.addEventListener('selectionchange', alSeleccionar);
@@ -240,12 +240,12 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   // shortcut: a cita that can't be located leaves the reader at the top of its page, silently; say so if docentes get lost.
   const buscando = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(buscando.current), []);
-  const irACita = (hilo: Hilo) => {
-    clearTimeout(buscando.current); // a hilo clicked before must not pull the view back
-    irA(hilo.pagina);
+  const irACita = (pregunta: Pregunta) => {
+    clearTimeout(buscando.current); // a pregunta clicked before must not pull the view back
+    irA(pregunta.pagina);
     let intentos = 30;
     const buscar = () => {
-      const marca = paginas.current?.children[hilo.pagina - 1]?.querySelector(`.h-${CSS.escape(hilo.id)}`);
+      const marca = paginas.current?.children[pregunta.pagina - 1]?.querySelector(`.h-${CSS.escape(pregunta.id)}`);
       if (marca) marca.scrollIntoView({ block: 'center' });
       else if (--intentos > 0) buscando.current = setTimeout(buscar, 100);
     };
@@ -281,7 +281,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               parrafos={parrafos[pagina - 1] ?? []}
               irA={irA}
               crear={crear}
-              alRecibirHilos={anadir}
+              alRecibirPreguntas={anadir}
             />
           </div>
           <div className="lectura">
@@ -339,9 +339,9 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                       numero={i + 1}
                       tamano={tamano}
                       escala={escala}
-                      marcas={hilosDeLaPagina(estado, i + 1).map((h) => ({
+                      marcas={preguntasDeLaPagina(estado, i + 1).map((h) => ({
                         cita: h.cita,
-                        clase: `m-${h.motivo} h-${h.id}${h.estado === 'elegido' ? ' elegido' : ''}`,
+                        clase: `m-${h.motivo} h-${h.id}${h.estado === 'elegida' ? ' elegida' : ''}`,
                       }))}
                     />
                   ))}

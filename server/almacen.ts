@@ -3,10 +3,18 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { join } from 'node:path';
 import type { Chat } from './chat.ts';
 import type { Extraccion } from './extraccion.ts';
-import type { Generacion, Hilo } from './hilos.ts';
+import type { Generacion, Pregunta } from './preguntas.ts';
 
 export type Memoria = { id: string; nombre: string; cargada: string; generacion: Generacion } & Extraccion;
-export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; elegidos: number };
+export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; elegidas: number };
+
+// A pregunta as the v1 saved it, when it was called hilo.
+type HiloV1 = Omit<Pregunta, 'formulacion' | 'estado' | 'repreguntas'> & {
+  pregunta: string;
+  estado: 'pendiente' | 'elegido' | 'descartado';
+  repreguntas?: string[];
+};
+const ESTADOS_V1 = { pendiente: 'pendiente', elegido: 'elegida', descartado: 'descartada' } as const;
 
 // One subfolder per memoria; ids are UUIDs, so anything else can never name a folder.
 const ID = /^[0-9a-f-]{36}$/;
@@ -38,16 +46,24 @@ export function crearAlmacen(carpetaDatos: string) {
     if (!memoria) return undefined;
     const generacion = (await leer<Generacion>(id, 'generacion.json')) ?? {
       estado: 'fallida',
-      error: 'Esta memoria se cargó antes de que la herramienta propusiera hilos.',
+      error: 'Esta memoria se cargó antes de que la herramienta propusiera preguntas.',
     };
     // Memorias saved before paginasSinTexto existed have no such field.
     return { ...memoria, paginasSinTexto: memoria.paginasSinTexto ?? [], generacion };
   }
 
-  async function hilos(id: string): Promise<Hilo[]> {
-    const guardados = (await leer<Hilo[]>(id, 'hilos.json')) ?? [];
-    // Hilos saved before repreguntas existed have no such field.
-    return guardados.map((h) => ({ ...h, repreguntas: h.repreguntas ?? [] }));
+  async function preguntas(id: string): Promise<Pregunta[]> {
+    const guardadas = await leer<Pregunta[]>(id, 'preguntas.json');
+    if (guardadas) return guardadas;
+    // Until its first change, a memoria saved by the v1 keeps them in hilos.json, with masculine
+    // estados, the formulación under «pregunta» and, the oldest ones, no repreguntas.
+    const hilos = (await leer<HiloV1[]>(id, 'hilos.json')) ?? [];
+    return hilos.map(({ pregunta, estado, repreguntas, ...h }) => ({
+      ...h,
+      formulacion: pregunta,
+      estado: ESTADOS_V1[estado],
+      repreguntas: repreguntas ?? [],
+    }));
   }
 
   return {
@@ -71,9 +87,9 @@ export function crearAlmacen(carpetaDatos: string) {
 
     guardarGeneracion: (id: string, generacion: Generacion) => escribir(id, 'generacion.json', generacion),
 
-    hilos,
+    preguntas,
 
-    guardarHilos: (id: string, hilos: Hilo[]) => escribir(id, 'hilos.json', hilos),
+    guardarPreguntas: (id: string, preguntas: Pregunta[]) => escribir(id, 'preguntas.json', preguntas),
 
     chat: async (id: string): Promise<Chat> => (await leer<Chat>(id, 'chat.json')) ?? { mensajes: [] },
 
@@ -85,7 +101,7 @@ export function crearAlmacen(carpetaDatos: string) {
       const resumenes = memorias.map(async ({ paginas, ...m }) => ({
         ...m,
         numPaginas: paginas.length,
-        elegidos: (await hilos(m.id)).filter((h) => h.estado === 'elegido').length,
+        elegidas: (await preguntas(m.id)).filter((h) => h.estado === 'elegida').length,
       }));
       return (await Promise.all(resumenes)).sort((a, b) => b.cargada.localeCompare(a.cargada));
     },

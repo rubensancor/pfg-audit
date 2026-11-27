@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
 import { arrancar } from '../server/app.ts';
-import type { HiloCandidato } from '../server/hilos.ts';
-import type { Disponibilidad, EntradaChat, EntradaHilos, RespuestaChat } from '../server/modelo.ts';
+import type { PreguntaCandidata } from '../server/preguntas.ts';
+import type { Disponibilidad, EntradaChat, EntradaPreguntas, RespuestaChat } from '../server/modelo.ts';
 
 // Starts the real server on a random port for each test, with the model double.
 export function servidorDePrueba() {
@@ -13,7 +13,7 @@ export function servidorDePrueba() {
     base: '',
     carpetaDatos: '',
     // What the model double answers; each test sets its own.
-    proponerHilos: async (_: EntradaHilos): Promise<HiloCandidato[]> => [],
+    proponerPreguntas: async (_: EntradaPreguntas): Promise<PreguntaCandidata[]> => [],
     conversar: async (_: EntradaChat): Promise<RespuestaChat> => ({ respuesta: '', conversacion: 'c' }),
     disponibilidad: async (): Promise<Disponibilidad> => ({ estado: 'listo' }),
     cargar(pdf: Uint8Array, nombre = 'memoria.pdf') {
@@ -26,10 +26,10 @@ export function servidorDePrueba() {
     async get(ruta: string) {
       return (await fetch(`${s.base}${ruta}`)).json();
     },
-    // Until the initial generation of a memoria's hilos ends.
+    // Until the initial generation of a memoria's preguntas ends.
     async esperarLista(id: string) {
       for (let i = 0; i < 100; i++) {
-        if ((await s.get(`/api/memorias/${id}/hilos`)).generacion.estado === 'lista') return;
+        if ((await s.get(`/api/memorias/${id}/preguntas`)).generacion.estado === 'lista') return;
         await new Promise((r) => setTimeout(r, 20));
       }
       throw new Error('la generación no termina');
@@ -39,11 +39,11 @@ export function servidorDePrueba() {
 
   beforeEach(async () => {
     s.carpetaDatos = await mkdtemp(join(tmpdir(), 'pfg-audit-'));
-    s.proponerHilos = async () => [];
+    s.proponerPreguntas = async () => [];
     s.conversar = async () => ({ respuesta: '', conversacion: 'c' });
     s.disponibilidad = async () => ({ estado: 'listo' });
     const modelo = {
-      proponerHilos: (e: EntradaHilos) => s.proponerHilos(e),
+      proponerPreguntas: (e: EntradaPreguntas) => s.proponerPreguntas(e),
       conversar: (e: EntradaChat) => s.conversar(e),
       disponibilidad: () => s.disponibilidad(),
     };

@@ -1,4 +1,4 @@
-// Domain rules for hilos. No Node imports: the reader shares this module.
+// Domain rules for preguntas. No Node imports: the reader shares this module.
 import type { Pagina } from './extraccion.ts';
 import type { CausaFallo } from './modelo.ts';
 
@@ -12,33 +12,33 @@ export const MOTIVOS = {
 } as const;
 export type Motivo = keyof typeof MOTIVOS;
 
-// A hilo as the model proposes it, before it is checked.
-export type HiloCandidato = { pagina: number; cita: string; motivo: Motivo; porque: string; pregunta: string };
+// A pregunta as the model proposes it, before it is checked.
+export type PreguntaCandidata = { pagina: number; cita: string; motivo: Motivo; porque: string; formulacion: string };
 
-const ESTADOS = ['pendiente', 'elegido', 'descartado'] as const;
+const ESTADOS = ['pendiente', 'elegida', 'descartada'] as const;
 
-export type Hilo = HiloCandidato & {
+export type Pregunta = PreguntaCandidata & {
   id: string;
   origen: 'propuesto' | 'propio';
   estado: (typeof ESTADOS)[number];
   repreguntas: string[];
 };
 
-// What the docente can change of a hilo. Only the docente writes repreguntas.
-export type CambiosHilo = Partial<Pick<Hilo, 'estado' | 'pregunta' | 'repreguntas'>>;
+// What the docente can change of a pregunta. Only the docente writes repreguntas.
+export type CambiosPregunta = Partial<Pick<Pregunta, 'estado' | 'formulacion' | 'repreguntas'>>;
 
 // The valid cambios sent to the API, only the docente's fields, or why they are not valid.
-export function leerCambios(datos: unknown): CambiosHilo | string {
-  if (typeof datos !== 'object' || datos === null) return 'Faltan los cambios del hilo.';
-  const { estado, pregunta, repreguntas } = datos as Record<string, unknown>;
-  const cambios: CambiosHilo = {};
+export function leerCambios(datos: unknown): CambiosPregunta | string {
+  if (typeof datos !== 'object' || datos === null) return 'Faltan los cambios de la pregunta.';
+  const { estado, formulacion, repreguntas } = datos as Record<string, unknown>;
+  const cambios: CambiosPregunta = {};
   if (estado !== undefined) {
-    if (!ESTADOS.includes(estado as Hilo['estado'])) return 'Ese estado no existe.';
-    cambios.estado = estado as Hilo['estado'];
+    if (!ESTADOS.includes(estado as Pregunta['estado'])) return 'Ese estado no existe.';
+    cambios.estado = estado as Pregunta['estado'];
   }
-  if (pregunta !== undefined) {
-    if (typeof pregunta !== 'string' || !pregunta.trim()) return 'La pregunta no puede quedar vacía.';
-    cambios.pregunta = pregunta.trim();
+  if (formulacion !== undefined) {
+    if (typeof formulacion !== 'string' || !formulacion.trim()) return 'La formulación no puede quedar vacía.';
+    cambios.formulacion = formulacion.trim();
   }
   if (repreguntas !== undefined) {
     if (!Array.isArray(repreguntas) || !repreguntas.every((r) => typeof r === 'string'))
@@ -50,7 +50,7 @@ export function leerCambios(datos: unknown): CambiosHilo | string {
 
 // The ámbito the docente points at: a selection, a paragraph or a page. A page-wide one has no cita;
 // a paragraph's cita is the whole paragraph; a selection's is any text found on the page.
-// Gives the page and the text a hilo there must stay inside, or why the ámbito is not valid.
+// Gives the page and the text a pregunta there must stay inside, or why the ámbito is not valid.
 function leerAmbito(datos: Record<string, unknown>, paginas: Pagina[]): { pagina: Pagina; texto: string } | string {
   const { ambito, pagina, cita } = datos;
   const p = paginas.find((p) => p.numero === pagina);
@@ -70,14 +70,14 @@ function leerAmbito(datos: Record<string, unknown>, paginas: Pagina[]): { pagina
   return 'Ese ámbito no existe.';
 }
 
-// A hilo propio as the docente sends it. porque: the chat answer it comes from, if any.
-export function crearPropio(datos: unknown, paginas: Pagina[]): Hilo | string {
+// A pregunta propia as the docente sends it. porque: the chat answer it comes from, if any.
+export function crearPropio(datos: unknown, paginas: Pagina[]): Pregunta | string {
   const d = (datos ?? {}) as Record<string, unknown>;
-  const { ambito, cita, motivo, pregunta, porque = '' } = d;
+  const { ambito, cita, motivo, formulacion, porque = '' } = d;
   const donde = leerAmbito(d, paginas);
   if (typeof donde === 'string') return donde;
   if (typeof motivo !== 'string' || !Object.hasOwn(MOTIVOS, motivo)) return 'Ese motivo no existe.';
-  if (typeof pregunta !== 'string' || !pregunta.trim()) return 'La pregunta no puede quedar vacía.';
+  if (typeof formulacion !== 'string' || !formulacion.trim()) return 'La formulación no puede quedar vacía.';
   if (typeof porque !== 'string') return 'El porqué debe ser un texto.';
   return {
     id: crypto.randomUUID(),
@@ -85,14 +85,14 @@ export function crearPropio(datos: unknown, paginas: Pagina[]): Hilo | string {
     cita: ambito === 'pagina' ? '' : (cita as string),
     motivo: motivo as Motivo,
     porque: porque.trim(),
-    pregunta: pregunta.trim(),
+    formulacion: formulacion.trim(),
     origen: 'propio',
     estado: 'pendiente',
     repreguntas: [],
   };
 }
 
-// The page and text where the docente asks for hilos, as a one-page memoria the candidates are checked
+// The page and text where the docente asks for preguntas, as a one-page memoria the candidates are checked
 // against; or why the ámbito is not valid.
 export function ambitoPedido(datos: unknown, paginas: Pagina[]): Pagina | string {
   const donde = leerAmbito((datos ?? {}) as Record<string, unknown>, paginas);
@@ -105,7 +105,7 @@ export type Generacion =
   | { estado: 'lista' }
   | { estado: 'fallida'; error: string; causa?: CausaFallo };
 
-export const MAX_HILOS = 10;
+export const MAX_PREGUNTAS = 10;
 
 // Ligatures (NFKC), soft hyphens, end-of-line hyphens and whitespace differ between how the PDF
 // stores the text and how the model quotes it. A hyphen at the end of a line can split a word
@@ -165,22 +165,22 @@ function estaEn(cita: string, texto: string): boolean {
   return posicion(cita, texto) >= 0;
 }
 
-export type EntradaGuion = Pick<Hilo, 'id' | 'pagina' | 'motivo' | 'pregunta' | 'repreguntas'> & { cita?: string };
+export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'formulacion' | 'repreguntas'> & { cita?: string };
 
-// The elegidos in reading order: by page and, within a page, by where the quote is.
-// A hilo de página entera has no quote and goes first on its page.
-export function guion(hilos: Hilo[], paginas: Pagina[]): EntradaGuion[] {
+// The elegidas in reading order: by page and, within a page, by where the quote is.
+// A pregunta de página entera has no quote and goes first on its page.
+export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] {
   const textoDe = new Map(paginas.map((p) => [p.numero, p.parrafos.join(' ')]));
-  return hilos
-    .filter((h) => h.estado === 'elegido')
+  return preguntas
+    .filter((h) => h.estado === 'elegida')
     .map((h) => ({ h, inicio: posicion(h.cita, textoDe.get(h.pagina) ?? '') }))
     .sort((a, b) => a.h.pagina - b.h.pagina || a.inicio - b.inicio)
-    .map(({ h: { id, pagina, cita, motivo, pregunta, repreguntas } }) => ({
+    .map(({ h: { id, pagina, cita, motivo, formulacion, repreguntas } }) => ({
       id,
       pagina,
       ...(cita && { cita }),
       motivo,
-      pregunta,
+      formulacion,
       repreguntas,
     }));
 }
@@ -222,16 +222,16 @@ export function localizarCita(cita: string, items: ItemTexto[]): Tramo[] {
 
 // Keeps, in the model's priority order, at most 10 candidates whose quote is really in the memoria.
 // The model sometimes gives the page number printed in the footer, or the next page for a quote
-// at the end of one, so a hilo goes on the page nearest to the model's where its quote really is.
-// A quote that is already the cita of an existing hilo (discarded ones included) is left out.
-export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[], existentes: Hilo[] = []): Hilo[] {
-  const aceptados: Hilo[] = [];
+// at the end of one, so a pregunta goes on the page nearest to the model's where its quote really is.
+// A quote that is already the cita of an existing pregunta (discarded ones included) is left out.
+export function aceptarPropuestos(candidatos: PreguntaCandidata[], paginas: Pagina[], existentes: Pregunta[] = []): Pregunta[] {
+  const aceptados: Pregunta[] = [];
   const vistas = new Set(existentes.map((h) => normalizar(h.cita, true)));
   for (const c of candidatos) {
-    if (aceptados.length === MAX_HILOS) break;
+    if (aceptados.length === MAX_PREGUNTAS) break;
     const valido =
       Object.hasOwn(MOTIVOS, c.motivo) &&
-      [c.cita, c.porque, c.pregunta].every((t) => typeof t === 'string') &&
+      [c.cita, c.porque, c.formulacion].every((t) => typeof t === 'string') &&
       !vistas.has(normalizar(c.cita, true));
     const pagina =
       valido &&
@@ -239,7 +239,7 @@ export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[]
         .sort((a, b) => Math.abs(a.numero - c.pagina) - Math.abs(b.numero - c.pagina))
         .find((p) => estaEn(c.cita, p.parrafos.join(' ')));
     if (!pagina) continue;
-    const { cita, motivo, porque, pregunta } = c;
+    const { cita, motivo, porque, formulacion } = c;
     vistas.add(normalizar(cita, true));
     aceptados.push({
       id: crypto.randomUUID(),
@@ -247,7 +247,7 @@ export function aceptarPropuestos(candidatos: HiloCandidato[], paginas: Pagina[]
       cita,
       motivo,
       porque,
-      pregunta,
+      formulacion,
       origen: 'propuesto',
       estado: 'pendiente',
       repreguntas: [],

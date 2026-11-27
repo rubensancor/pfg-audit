@@ -75,7 +75,7 @@ button:disabled {
   opacity: 0.6;
 }
 
-/* The one action that moves a hilo forward; the rest stay quiet beside it. */
+/* The one action that moves a pregunta forward; the rest stay quiet beside it. */
 button.principal {
   background: var(--ok);
   border-color: var(--ok);
@@ -442,7 +442,7 @@ main {
   gap: 1rem;
 }
 
-/* The page in the centre, its hilos in the margin. */
+/* The page in the centre, its preguntas in the margin. */
 .cuerpo {
   display: flex;
   gap: 1rem;
@@ -516,20 +516,20 @@ main {
   font-weight: 400;
 }
 
-.hilo[tabindex] {
+.pregunta[tabindex] {
   cursor: pointer;
 }
 
-.hilo.lejos {
+.pregunta.lejos {
   opacity: 0.55;
 }
 
-.hilo.lejos:hover,
-.hilo.lejos:focus-within {
+.pregunta.lejos:hover,
+.pregunta.lejos:focus-within {
   opacity: 1;
 }
 
-/* «Pedir hilos ▾»: under its button where anchoring works, at the right of the window elsewhere. */
+/* «Pedir preguntas ▾»: under its button where anchoring works, at the right of the window elsewhere. */
 .pop.menu {
   left: auto;
   right: 16px;
@@ -551,15 +551,15 @@ main {
   }
 }
 
-.hilo {
+.pregunta {
   background: var(--panel);
   border: 1px solid var(--borde);
   border-radius: 8px;
   padding: 0.75rem;
 }
 
-.hilo p,
-.hilo blockquote {
+.pregunta p,
+.pregunta blockquote {
   margin: 0.5rem 0 0;
 }
 
@@ -591,8 +591,8 @@ main {
   --highlight-bg-color: color-mix(in srgb, var(--m) 35%, transparent);
 }
 
-/* An elegido's cita is underlined too, so it doesn't rely on the tint alone. */
-.textLayer .highlight.elegido {
+/* An elegida's cita is underlined too, so it doesn't rely on the tint alone. */
+.textLayer .highlight.elegida {
   box-shadow: inset 0 -2.5px var(--m);
 }
 
@@ -626,30 +626,30 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
-.pregunta {
+.formulacion {
   font: 500 15px/1.35 var(--serif);
 }
 
 .origen,
-.hilo .elegido {
+.pregunta .elegida {
   font-size: 0.75rem;
   color: var(--suave);
 }
 
-/* Proposed hilos are the tool's; the docente's own ones carry the accent colour. */
-.hilo-propio {
+/* Proposed preguntas are the tool's; the docente's own ones carry the accent colour. */
+.pregunta-propio {
   border-left: 4px solid var(--acento);
 }
 
-.hilo-propuesto {
+.pregunta-propuesto {
   border-style: dashed;
 }
 
-.hilo-elegido {
+.pregunta-elegida {
   box-shadow: inset 0 0 0 2px var(--acento);
 }
 
-.hilo .elegido {
+.pregunta .elegida {
   margin-left: 0.5rem;
   font-weight: 600;
   color: var(--acento);
@@ -713,7 +713,7 @@ main {
   font-size: 0.9rem;
 }
 
-.hilo blockquote {
+.pregunta blockquote {
   padding-left: 0.5rem;
   border-left: 3px solid var(--borde);
   font-style: italic;
@@ -808,7 +808,7 @@ main {
   color: var(--suave);
 }
 
-.indice i.elegidos {
+.indice i.elegidas {
   background: color-mix(in srgb, var(--ok) 15%, transparent);
   color: var(--ok);
   font-weight: 600;
@@ -1011,7 +1011,7 @@ main {
   font-style: italic;
 }
 
-.guion .pregunta {
+.guion .formulacion {
   margin: 0;
 }
 

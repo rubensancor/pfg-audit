@@ -1,20 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { seccionDe, type Marcador } from './Indice.tsx';
-import { MOTIVOS, type CambiosHilo, type Generacion, type Hilo, type Motivo } from '../server/hilos.ts';
+import { MOTIVOS, type CambiosPregunta, type Generacion, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
-export type Estado = { generacion: Generacion; hilos: Hilo[] };
+export type Estado = { generacion: Generacion; preguntas: Pregunta[] };
 
-// Discarded hilos stay out of the reading so they don't distract it.
-export const hilosDeLaPagina = (estado: Estado | undefined, pagina: number) =>
-  estado?.hilos.filter((h) => h.pagina === pagina && h.estado !== 'descartado') ?? [];
+// Discarded preguntas stay out of the reading so they don't distract it.
+export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) =>
+  estado?.preguntas.filter((h) => h.pagina === pagina && h.estado !== 'descartada') ?? [];
 
 export type Crear = (cuerpo: unknown) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
-export type Cambiar = (hilo: Hilo, cambios: CambiosHilo) => Promise<void>;
+export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
 
-// The memoria's hilos, polled while they are being generated in the background.
-// alCambiarEstado lets the list of memorias recount the elegidos.
-export function useHilos(id: string, alCambiarEstado: () => void) {
+// The memoria's preguntas, polled while they are being generated in the background.
+// alCambiarEstado lets the list of memorias recount the elegidas.
+export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const [estado, setEstado] = useState<Estado>();
   const [intento, setIntento] = useState(0);
 
@@ -22,7 +22,7 @@ export function useHilos(id: string, alCambiarEstado: () => void) {
     let activo = true;
     let temporizador: ReturnType<typeof setTimeout>;
     const consultar = async () => {
-      const res = await fetch(`/api/memorias/${id}/hilos`).catch(() => undefined);
+      const res = await fetch(`/api/memorias/${id}/preguntas`).catch(() => undefined);
       if (!activo) return;
       const datos: Estado | undefined = res?.ok ? await res.json() : undefined;
       if (datos) setEstado(datos);
@@ -36,36 +36,36 @@ export function useHilos(id: string, alCambiarEstado: () => void) {
   }, [id, intento]);
 
   async function reintentar() {
-    await fetch(`/api/memorias/${id}/hilos/generar`, { method: 'POST' });
+    await fetch(`/api/memorias/${id}/preguntas/generar`, { method: 'POST' });
     setIntento((i) => i + 1);
   }
 
-  const cambiar: Cambiar = async (hilo, cambios) => {
-    const res = await fetch(`/api/memorias/${id}/hilos/${hilo.id}`, {
+  const cambiar: Cambiar = async (pregunta, cambios) => {
+    const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cambios),
     });
     const cuerpo = await res.json();
     if (!res.ok) throw new Error(cuerpo.error);
-    setEstado((e) => e && { ...e, hilos: e.hilos.map((h) => (h.id === cuerpo.id ? cuerpo : h)) });
+    setEstado((e) => e && { ...e, preguntas: e.preguntas.map((h) => (h.id === cuerpo.id ? cuerpo : h)) });
     if (cambios.estado) alCambiarEstado();
   };
 
   const crear: Crear = async (cuerpo) => {
-    const res = await fetch(`/api/memorias/${id}/hilos`, {
+    const res = await fetch(`/api/memorias/${id}/preguntas`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cuerpo),
     });
-    const hilo = await res.json();
-    if (!res.ok) throw new Error(hilo.error);
-    setEstado((e) => e && { ...e, hilos: [...e.hilos, hilo] });
+    const pregunta = await res.json();
+    if (!res.ok) throw new Error(pregunta.error);
+    setEstado((e) => e && { ...e, preguntas: [...e.preguntas, pregunta] });
   };
 
   // The model's answer takes a while, so the caller shows that it is waiting.
   const pedir: Pedir = async (cuerpo) => {
-    const res = await fetch(`/api/memorias/${id}/hilos/proponer`, {
+    const res = await fetch(`/api/memorias/${id}/preguntas/proponer`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cuerpo),
@@ -75,32 +75,32 @@ export function useHilos(id: string, alCambiarEstado: () => void) {
     anadir(nuevos);
   };
 
-  // Hilos created elsewhere, such as those asked for in the chat.
-  const anadir = (nuevos: Hilo[]) => setEstado((e) => e && { ...e, hilos: [...e.hilos, ...nuevos] });
+  // Preguntas created elsewhere, such as those asked for in the chat.
+  const anadir = (nuevos: Pregunta[]) => setEstado((e) => e && { ...e, preguntas: [...e.preguntas, ...nuevos] });
 
   return { estado, reintentar, cambiar, crear, pedir, anadir };
 }
 
-const ORIGENES = { propuesto: 'Propuesto', propio: 'Propio' } as const;
+const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
 
-// «Todos» leaves the descartados out: they are only seen on their own filter.
+// «Todas» leaves the descartadas out: they are only seen on their own filter.
 const FILTROS = {
-  todos: { nombre: 'Todos', cumple: (h: Hilo) => h.estado !== 'descartado' },
-  pendiente: { nombre: 'Pendientes', cumple: (h: Hilo) => h.estado === 'pendiente' },
-  elegido: { nombre: 'En el guion', cumple: (h: Hilo) => h.estado === 'elegido' },
-  descartado: { nombre: 'Descartados', cumple: (h: Hilo) => h.estado === 'descartado' },
+  todos: { nombre: 'Todas', cumple: (h: Pregunta) => h.estado !== 'descartada' },
+  pendiente: { nombre: 'Pendientes', cumple: (h: Pregunta) => h.estado === 'pendiente' },
+  elegida: { nombre: 'En el guion', cumple: (h: Pregunta) => h.estado === 'elegida' },
+  descartada: { nombre: 'Descartadas', cumple: (h: Pregunta) => h.estado === 'descartada' },
 } as const;
 
-// The docente's form for the pregunta and the repreguntas.
-function Edicion({ hilo, cambiar, cerrar }: { hilo: Hilo; cambiar: Cambiar; cerrar: () => void }) {
-  const [pregunta, setPregunta] = useState(hilo.pregunta);
-  const [repreguntas, setRepreguntas] = useState(hilo.repreguntas);
+// The docente's form for the formulacion and the repreguntas.
+function Edicion({ pregunta, cambiar, cerrar }: { pregunta: Pregunta; cambiar: Cambiar; cerrar: () => void }) {
+  const [formulacion, setFormulacion] = useState(pregunta.formulacion);
+  const [repreguntas, setRepreguntas] = useState(pregunta.repreguntas);
   const [error, setError] = useState<string>();
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     try {
-      await cambiar(hilo, { pregunta, repreguntas });
+      await cambiar(pregunta, { formulacion, repreguntas });
       cerrar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se han podido guardar los cambios.');
@@ -110,8 +110,8 @@ function Edicion({ hilo, cambiar, cerrar }: { hilo: Hilo; cambiar: Cambiar; cerr
   return (
     <form className="edicion" onSubmit={(e) => void guardar(e)}>
       <label>
-        Pregunta
-        <textarea value={pregunta} onChange={(e) => setPregunta(e.target.value)} required />
+        Formulación
+        <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required />
       </label>
       {repreguntas.map((r, i) => (
         <div key={i} className="repregunta">
@@ -141,9 +141,9 @@ function Edicion({ hilo, cambiar, cerrar }: { hilo: Hilo; cambiar: Cambiar; cerr
   );
 }
 
-// The docente's form for a hilo propio on a selection, a paragraph or the whole page.
-// porque: the chat answer the hilo comes from, kept so what it helped discover isn't lost.
-export function NuevoHilo({
+// The docente's form for a pregunta propia on a selection, a paragraph or the whole page.
+// porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost.
+export function NuevaPregunta({
   pagina,
   parrafos,
   seleccion,
@@ -161,7 +161,7 @@ export function NuevoHilo({
   const [fijada, setFijada] = useState(''); // the selection when the form opened
   const [parrafo, setParrafo] = useState(0);
   const [motivo, setMotivo] = useState<Motivo>('explicacion');
-  const [pregunta, setPregunta] = useState('');
+  const [formulacion, setFormulacion] = useState('');
   const [error, setError] = useState<string>();
 
   function abrir() {
@@ -175,22 +175,22 @@ export function NuevoHilo({
     setError(undefined);
     const cita = ambito === 'seleccion' ? fijada : ambito === 'parrafo' ? parrafos[parrafo] : undefined;
     try {
-      await crear({ ambito, pagina, cita, motivo, pregunta, porque });
-      setPregunta('');
+      await crear({ ambito, pagina, cita, motivo, formulacion, porque });
+      setFormulacion('');
       setAbierto(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se ha podido crear el hilo.');
+      setError(e instanceof Error ? e.message : 'No se ha podido crear la pregunta.');
     }
   }
 
   if (!abierto)
     return (
       <button onClick={abrir}>
-        {porque ? 'Crear hilo con esta respuesta' : seleccion ? 'Crear hilo sobre la selección' : 'Nuevo hilo'}
+        {porque ? 'Crear pregunta con esta respuesta' : seleccion ? 'Crear pregunta sobre la selección' : 'Nueva pregunta'}
       </button>
     );
   return (
-    <form className="edicion" aria-label="Nuevo hilo" onSubmit={(e) => void enviar(e)}>
+    <form className="edicion" aria-label="Nueva pregunta" onSubmit={(e) => void enviar(e)}>
       {porque && <p className="nota">Se crea en la página que estás leyendo, la {pagina}. Pulsa una página citada para llevarlo allí.</p>}
       <label>
         Ámbito
@@ -224,12 +224,12 @@ export function NuevoHilo({
         </select>
       </label>
       <label>
-        Pregunta
-        <textarea value={pregunta} onChange={(e) => setPregunta(e.target.value)} required />
+        Formulación
+        <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required />
       </label>
       {error && <p role="alert">{error}</p>}
       <div className="acciones">
-        <button type="submit">Crear hilo</button>
+        <button type="submit">Crear pregunta</button>
         <button type="button" onClick={() => setAbierto(false)}>
           Cancelar
         </button>
@@ -238,8 +238,8 @@ export function NuevoHilo({
   );
 }
 
-// Asks the model for hilos on the selection, a paragraph or the page being read.
-function PedirHilos({ pagina, parrafos, seleccion, pedir }: { pagina: number; parrafos: string[]; seleccion: string; pedir: Pedir }) {
+// Asks the model for preguntas on the selection, a paragraph or the page being read.
+function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number; parrafos: string[]; seleccion: string; pedir: Pedir }) {
   const [parrafo, setParrafo] = useState(0);
   const [pidiendo, setPidiendo] = useState(false);
   const [aviso, setAviso] = useState<string>();
@@ -250,7 +250,7 @@ function PedirHilos({ pagina, parrafos, seleccion, pedir }: { pagina: number; pa
     try {
       await pedir({ pagina, ...cuerpo });
     } catch (e) {
-      setAviso(e instanceof Error ? e.message : 'No se han podido pedir los hilos.');
+      setAviso(e instanceof Error ? e.message : 'No se han podido pedir las preguntas.');
     }
     setPidiendo(false);
   }
@@ -260,15 +260,15 @@ function PedirHilos({ pagina, parrafos, seleccion, pedir }: { pagina: number; pa
     <>
       {seleccion && (
         <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'seleccion', cita: seleccion })}>
-          Pedir hilos sobre la selección
+          Pedir preguntas sobre la selección
         </button>
       )}
-      <button popoverTarget="pedir-hilos" disabled={pidiendo}>
-        Pedir hilos <span aria-hidden="true">▾</span>
+      <button popoverTarget="pedir-preguntas" disabled={pidiendo}>
+        Pedir preguntas <span aria-hidden="true">▾</span>
       </button>
-      <div id="pedir-hilos" className="pop menu" popover="auto">
-        <button popoverTarget="pedir-hilos" popoverTargetAction="hide" onClick={() => void enviar({ ambito: 'pagina' })}>
-          Pedir hilos sobre la página
+      <div id="pedir-preguntas" className="pop menu" popover="auto">
+        <button popoverTarget="pedir-preguntas" popoverTargetAction="hide" onClick={() => void enviar({ ambito: 'pagina' })}>
+          Pedir preguntas sobre la página
         </button>
         {parrafos.length > 0 && (
           <>
@@ -280,69 +280,69 @@ function PedirHilos({ pagina, parrafos, seleccion, pedir }: { pagina: number; pa
               ))}
             </select>
             <button
-              popoverTarget="pedir-hilos"
+              popoverTarget="pedir-preguntas"
               popoverTargetAction="hide"
               onClick={() => void enviar({ ambito: 'parrafo', cita: parrafos[parrafo] })}
             >
-              Pedir hilos sobre el párrafo
+              Pedir preguntas sobre el párrafo
             </button>
           </>
         )}
       </div>
-      {pidiendo && <p role="status" className="nota">Pidiendo hilos…</p>}
+      {pidiendo && <p role="status" className="nota">Pidiendo preguntas…</p>}
       {aviso && <p role="alert">{aviso}</p>}
     </>
   );
 }
 
-function TarjetaHilo({ hilo, cambiar, ir, deOtraPagina }: { hilo: Hilo; cambiar: Cambiar; ir: () => void; deOtraPagina?: boolean }) {
+function TarjetaPregunta({ pregunta, cambiar, ir, deOtraPagina }: { pregunta: Pregunta; cambiar: Cambiar; ir: () => void; deOtraPagina?: boolean }) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string>();
-  const decidir = (estado: Hilo['estado']) =>
-    cambiar(hilo, { estado }).then(
+  const decidir = (estado: Pregunta['estado']) =>
+    cambiar(pregunta, { estado }).then(
       () => setError(undefined),
-      (e) => setError(e instanceof Error ? e.message : 'No se ha podido cambiar el hilo.'),
+      (e) => setError(e instanceof Error ? e.message : 'No se ha podido cambiar la pregunta.'),
     );
 
   return (
     // Clicking the card (not one of its controls) or Enter on it takes the reader to its cita.
     <article
-      className={`hilo hilo-${hilo.origen} hilo-${hilo.estado}${deOtraPagina ? ' lejos' : ''}`}
-      aria-label={`Hilo: ${hilo.pregunta}`}
+      className={`pregunta pregunta-${pregunta.origen} pregunta-${pregunta.estado}${deOtraPagina ? ' lejos' : ''}`}
+      aria-label={`Pregunta: ${pregunta.formulacion}`}
       aria-description="Pulsa Intro para ir a su cita en la página"
       tabIndex={0}
       onClick={(e) => !(e.target as Element).closest('button, input, textarea, select, label') && ir()}
       onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && ir()}
     >
-      <span className={`motivo m-${hilo.motivo}`}>
+      <span className={`motivo m-${pregunta.motivo}`}>
         <i className="punto" />
-        {MOTIVOS[hilo.motivo]}
+        {MOTIVOS[pregunta.motivo]}
       </span>{' '}
-      <span className="origen">{ORIGENES[hilo.origen]}</span>
-      {hilo.estado === 'elegido' && <span className="elegido">En el guion</span>}
+      <span className="origen">{ORIGENES[pregunta.origen]}</span>
+      {pregunta.estado === 'elegida' && <span className="elegida">En el guion</span>}
       {editando ? (
-        <Edicion hilo={hilo} cambiar={cambiar} cerrar={() => setEditando(false)} />
+        <Edicion pregunta={pregunta} cambiar={cambiar} cerrar={() => setEditando(false)} />
       ) : (
         <>
-          <p className="pregunta">{hilo.pregunta}</p>
-          {hilo.repreguntas.length > 0 && (
+          <p className="formulacion">{pregunta.formulacion}</p>
+          {pregunta.repreguntas.length > 0 && (
             <ul className="repreguntas" aria-label="Repreguntas">
-              {hilo.repreguntas.map((r, i) => (
+              {pregunta.repreguntas.map((r, i) => (
                 <li key={i}>{r}</li>
               ))}
             </ul>
           )}
         </>
       )}
-      {hilo.porque && <p className="porque">{hilo.porque}</p>}
-      {hilo.cita ? <blockquote>{hilo.cita}</blockquote> : <p className="porque">Página entera</p>}
+      {pregunta.porque && <p className="porque">{pregunta.porque}</p>}
+      {pregunta.cita ? <blockquote>{pregunta.cita}</blockquote> : <p className="porque">Página entera</p>}
       {error && <p role="alert">{error}</p>}
       {/* Hidden while editing: a decision moves the card and would drop the unsaved draft. */}
       {!editando && (
         <div className="acciones">
-          {hilo.estado !== 'elegido' && <button className="principal" onClick={() => void decidir('elegido')}>Elegir</button>}
-          {hilo.estado !== 'pendiente' && <button className="secundario" onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
-          {hilo.estado !== 'descartado' && <button className="secundario" onClick={() => void decidir('descartado')}>Descartar</button>}
+          {pregunta.estado !== 'elegida' && <button className="principal" onClick={() => void decidir('elegida')}>Elegir</button>}
+          {pregunta.estado !== 'pendiente' && <button className="secundario" onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
+          {pregunta.estado !== 'descartada' && <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>}
           <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
         </div>
       )}
@@ -350,7 +350,7 @@ function TarjetaHilo({ hilo, cambiar, ir, deOtraPagina }: { hilo: Hilo; cambiar:
   );
 }
 
-// Every hilo of the memoria, grouped by page; the list follows the page being read until the
+// Every pregunta of the memoria, grouped by page; the list follows the page being read until the
 // docente moves it by hand, and again from their next scroll of the pages.
 export function Margen({
   estado,
@@ -371,7 +371,7 @@ export function Margen({
   cambiar: Cambiar;
   crear: Crear;
   pedir: Pedir;
-  irACita: (hilo: Hilo) => void;
+  irACita: (pregunta: Pregunta) => void;
   parrafos: string[];
   seleccion: string;
 }) {
@@ -387,8 +387,8 @@ export function Margen({
     el.scrollTop += grupo.getBoundingClientRect().top - el.getBoundingClientRect().top;
     esperado.current = el.scrollTop; // read back: the browser clamps it at the end of the list
   };
-  // On the count, not every change: choosing a hilo of another page mustn't move the list away from it.
-  useLayoutEffect(seguir, [pagina, estado?.hilos.length, filtro]);
+  // On the count, not every change: choosing a pregunta of another page mustn't move the list away from it.
+  useLayoutEffect(seguir, [pagina, estado?.preguntas.length, filtro]);
 
   useEffect(() => {
     const alMover = (e: Event) => {
@@ -409,22 +409,22 @@ export function Margen({
 
   if (!estado) return <aside className="margen" />;
   const { generacion } = estado;
-  const vivos = estado.hilos.filter(FILTROS.todos.cumple);
-  const visibles = estado.hilos.filter(FILTROS[filtro].cumple);
-  // The pages with hilos, and the current one even without, so «estás aquí» always has its place.
-  const paginasConHilos = [...new Set([...visibles.map((h) => h.pagina), pagina])].sort((a, b) => a - b);
+  const vivos = estado.preguntas.filter(FILTROS.todos.cumple);
+  const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
+  // The pages with preguntas, and the current one even without, so «estás aquí» always has its place.
+  const paginasConPreguntas = [...new Set([...visibles.map((h) => h.pagina), pagina])].sort((a, b) => a - b);
 
   return (
-    <aside className="margen" aria-label="Hilos de la memoria">
+    <aside className="margen" aria-label="Preguntas de la memoria">
       <div className="cab">
-        <h2>Hilos de la memoria</h2>
-        <NuevoHilo key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
-        <PedirHilos key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
+        <h2>Preguntas de la memoria</h2>
+        <NuevaPregunta key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
+        <PedirPreguntas key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
       </div>
       <div className="filtros" role="group" aria-label="Filtrar por estado">
         {Object.entries(FILTROS).map(([clave, { nombre, cumple }]) => (
           <button key={clave} aria-pressed={filtro === clave} onClick={() => setFiltro(clave as keyof typeof FILTROS)}>
-            {nombre} <small>{estado.hilos.filter(cumple).length}</small>
+            {nombre} <small>{estado.preguntas.filter(cumple).length}</small>
           </button>
         ))}
       </div>
@@ -437,15 +437,15 @@ export function Margen({
           </li>
         ))}
       </ul>
-      {generacion.estado === 'generando' && <p className="nota">Generando hilos… Puedes ir leyendo.</p>}
+      {generacion.estado === 'generando' && <p className="nota">Generando preguntas… Puedes ir leyendo.</p>}
       {generacion.estado === 'fallida' && (
         <div role="alert" className="nota">
-          <p>No se han podido generar los hilos. {generacion.error}</p>
+          <p>No se han podido generar las preguntas. {generacion.error}</p>
           <button onClick={() => void reintentar()}>Reintentar</button>
         </div>
       )}
       <div className="lista" ref={lista}>
-        {paginasConHilos.map((n) => {
+        {paginasConPreguntas.map((n) => {
           const seccion = seccionDe(marcadores, n);
           return (
           <section key={n} aria-label={`Página ${n}`} className={n === pagina ? 'grupo-actual' : undefined}>
@@ -457,7 +457,7 @@ export function Margen({
             {visibles
               .filter((h) => h.pagina === n)
               .map((h) => (
-                <TarjetaHilo key={h.id} hilo={h} cambiar={cambiar} ir={() => irACita(h)} deOtraPagina={n !== pagina} />
+                <TarjetaPregunta key={h.id} pregunta={h} cambiar={cambiar} ir={() => irACita(h)} deOtraPagina={n !== pagina} />
               ))}
           </section>
           );

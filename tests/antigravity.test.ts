@@ -28,8 +28,8 @@ const FALLOS: [Error, CausaFallo, RegExp][] = [
   [new Error('algo raro'), 'otro', /algo raro/],
 ];
 
-test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al generar, al conversar y al pedir hilos', async (fallo, causa, mensaje) => {
-  s.proponerHilos = async () => {
+test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al generar, al conversar y al pedir preguntas', async (fallo, causa, mensaje) => {
+  s.proponerPreguntas = async () => {
     throw fallo;
   };
   s.conversar = async () => {
@@ -40,13 +40,13 @@ test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al gene
     fetch(`${s.base}/api/memorias/${id}${ruta}`, { method: 'POST', body: JSON.stringify(cuerpo) });
 
   const { generacion } = await vi.waitFor(async () => {
-    const r = await s.get(`/api/memorias/${id}/hilos`);
+    const r = await s.get(`/api/memorias/${id}/preguntas`);
     if (r.generacion.estado === 'generando') throw new Error('aún generando');
     return r;
   });
   expect(generacion).toEqual({ estado: 'fallida', causa, error: expect.stringMatching(mensaje) });
 
-  for (const res of [await post('/chat', { mensaje: 'Hola', pagina: 1 }), await post('/hilos/proponer', { ambito: 'pagina', pagina: 1 })]) {
+  for (const res of [await post('/chat', { mensaje: 'Hola', pagina: 1 }), await post('/preguntas/proponer', { ambito: 'pagina', pagina: 1 })]) {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ causa, error: expect.stringMatching(mensaje) });
   }

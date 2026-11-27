@@ -1,5 +1,5 @@
 {
   "carpetaDatos": "../.e2e-datos",
-  "modeloHilos": "doble",
+  "modeloPreguntas": "doble",
   "modeloChat": "doble"
 }

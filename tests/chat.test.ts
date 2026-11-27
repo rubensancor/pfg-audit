@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { EntradaChat, EntradaHilos } from '../server/modelo.ts';
+import type { EntradaChat, EntradaPreguntas } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -83,31 +83,31 @@ test('las páginas citadas se reconocen y las que no existen se marcan como inv�
   expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1].partes).toEqual(esperadas);
 });
 
-test('desde una respuesta del chat se crea un hilo propio que la guarda como porqué y aparece en su página', async () => {
+test('desde una respuesta del chat se crea una pregunta propia que la guarda como porqué y aparece en su página', async () => {
   const { id, enviar } = await conMemoria();
   s.conversar = async () => ({ respuesta: 'No justifica la elección de PostgreSQL [p. 1].', conversacion: 'c' });
   await enviar({ mensaje: '¿Lo justifica?', pagina: 1 });
 
-  const res = await fetch(`${s.base}/api/memorias/${id}/hilos`, {
+  const res = await fetch(`${s.base}/api/memorias/${id}/preguntas`, {
     method: 'POST',
     body: JSON.stringify({
       ambito: 'seleccion',
       pagina: 1,
       cita: 'PostgreSQL',
       motivo: 'afirmacion-sin-respaldo',
-      pregunta: '¿Por qué PostgreSQL?',
+      formulacion: '¿Por qué PostgreSQL?',
       porque: '  No justifica la elección de PostgreSQL (p. 1).  ',
     }),
   });
 
   expect(res.status).toBe(201);
-  const { hilos } = await s.get(`/api/memorias/${id}/hilos`);
-  expect(hilos).toMatchObject([
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas).toMatchObject([
     {
       pagina: 1,
       cita: 'PostgreSQL',
       motivo: 'afirmacion-sin-respaldo',
-      pregunta: '¿Por qué PostgreSQL?',
+      formulacion: '¿Por qué PostgreSQL?',
       porque: 'No justifica la elección de PostgreSQL (p. 1).',
       origen: 'propio',
       estado: 'pendiente',
@@ -115,60 +115,60 @@ test('desde una respuesta del chat se crea un hilo propio que la guarda como por
   ]);
 });
 
-test('una petición de hilos en el chat propone hilos sobre las páginas que se piden, con las mismas reglas', async () => {
+test('una petición de preguntas en el chat propone preguntas sobre las páginas que se piden, con las mismas reglas', async () => {
   const { id } = await (
     await s.cargar(
       await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']], [['El sistema responde en 20 ms.']], [['Usamos una caché.']]]),
     )
   ).json();
   await s.esperarLista(id);
-  await fetch(`${s.base}/api/memorias/${id}/hilos`, {
+  await fetch(`${s.base}/api/memorias/${id}/preguntas`, {
     method: 'POST',
-    body: JSON.stringify({ ambito: 'seleccion', pagina: 2, cita: '20 ms', motivo: 'resultado', pregunta: '¿Cómo lo midió?' }),
+    body: JSON.stringify({ ambito: 'seleccion', pagina: 2, cita: '20 ms', motivo: 'resultado', formulacion: '¿Cómo lo midió?' }),
   });
-  let recibido: EntradaHilos['ambito'];
-  s.conversar = async () => ({ respuesta: 'De acuerdo. [hilos p. 2-3]', conversacion: 'c' });
-  s.proponerHilos = async ({ ambito }) => {
+  let recibido: EntradaPreguntas['ambito'];
+  s.conversar = async () => ({ respuesta: 'De acuerdo. [preguntas p. 2-3]', conversacion: 'c' });
+  s.proponerPreguntas = async ({ ambito }) => {
     recibido = ambito;
-    const candidato = (pagina: number, cita: string) => ({ pagina, cita, motivo: 'decision' as const, porque: 'P.', pregunta: `¿${cita}?` });
+    const candidato = (pagina: number, cita: string) => ({ pagina, cita, motivo: 'decision' as const, porque: 'P.', formulacion: `¿${cita}?` });
     return [candidato(1, 'PostgreSQL'), candidato(2, '20 ms'), candidato(3, 'Usamos una caché.')];
   };
 
   const res = await fetch(`${s.base}/api/memorias/${id}/chat`, {
     method: 'POST',
-    body: JSON.stringify({ mensaje: 'Dame hilos sobre las páginas 2 y 3', pagina: 1 }),
+    body: JSON.stringify({ mensaje: 'Dame preguntas sobre las páginas 2 y 3', pagina: 1 }),
   });
 
   expect(res.status).toBe(201);
-  const { hilos, ...contestacion } = await res.json();
+  const { preguntas, ...contestacion } = await res.json();
   expect(recibido!.paginas.map((p) => p.numero)).toEqual([2, 3]);
   expect(recibido!.existentes.map((h) => h.cita)).toEqual(['20 ms']);
   // Outside the ámbito and repeating an existing cita are left out.
-  expect(hilos).toMatchObject([{ pagina: 3, cita: 'Usamos una caché.', origen: 'propuesto', estado: 'pendiente' }]);
+  expect(preguntas).toMatchObject([{ pagina: 3, cita: 'Usamos una caché.', origen: 'propuesto', estado: 'pendiente' }]);
   expect(contestacion).toEqual({
     rol: 'chat',
-    partes: ['De acuerdo. He propuesto 1 hilo nuevo sobre ', { pagina: 2, existe: true }, '–', { pagina: 3, existe: true }, '.'],
+    partes: ['De acuerdo. He propuesto 1 pregunta nueva sobre ', { pagina: 2, existe: true }, '–', { pagina: 3, existe: true }, '.'],
   });
-  expect((await s.get(`/api/memorias/${id}/hilos`)).hilos.map((h: { cita: string }) => h.cita)).toEqual(['20 ms', 'Usamos una caché.']);
+  expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas.map((h: { cita: string }) => h.cita)).toEqual(['20 ms', 'Usamos una caché.']);
   expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1]).toEqual(contestacion);
 });
 
-test('una petición de hilos en el chat se limita a las páginas que existen y, si el modelo falla, la respuesta no se pierde', async () => {
+test('una petición de preguntas en el chat se limita a las páginas que existen y, si el modelo falla, la respuesta no se pierde', async () => {
   const { id, enviar } = await conMemoria();
   await s.esperarLista(id);
-  s.conversar = async () => ({ respuesta: '[hilos p. 2-9]', conversacion: 'c' });
+  s.conversar = async () => ({ respuesta: '[preguntas p. 2-9]', conversacion: 'c' });
   let paginas: number[] = [];
-  s.proponerHilos = async ({ ambito }) => {
+  s.proponerPreguntas = async ({ ambito }) => {
     paginas = ambito!.paginas.map((p) => p.numero);
     throw new Error('Antigravity ha fallado: cuota agotada');
   };
 
-  const res = await enviar({ mensaje: 'Dame hilos del final', pagina: 1 });
+  const res = await enviar({ mensaje: 'Dame preguntas del final', pagina: 1 });
 
   expect(res.status).toBe(201);
   expect(paginas).toEqual([2]);
   const { partes } = await res.json();
-  expect(partes).toEqual(['No he podido proponer hilos sobre ', { pagina: 2, existe: true }, ': Antigravity ha fallado: cuota agotada']);
+  expect(partes).toEqual(['No he podido proponer preguntas sobre ', { pagina: 2, existe: true }, ': Antigravity ha fallado: cuota agotada']);
   expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1].partes).toEqual(partes);
 });
 

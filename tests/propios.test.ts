@@ -7,7 +7,7 @@ const s = servidorDePrueba();
 async function conMemoria() {
   const { id } = await (await s.cargar(await crearPdf([[['Primer párrafo', 'de dos líneas.'], ['Elegimos PostgreSQL frente a MongoDB.']]]))).json();
   const crear = (cuerpo: unknown) =>
-    fetch(`${s.base}/api/memorias/${id}/hilos`, {
+    fetch(`${s.base}/api/memorias/${id}/preguntas`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cuerpo),
@@ -15,9 +15,9 @@ async function conMemoria() {
   return { id, crear };
 }
 
-const base = { pagina: 1, motivo: 'decision', pregunta: '¿Por qué?' };
+const base = { pagina: 1, motivo: 'decision', formulacion: '¿Por qué?' };
 
-test('un hilo propio sobre una selección, un párrafo o una página entera aparece pendiente en su página', async () => {
+test('una pregunta propia sobre una selección, un párrafo o una página entera aparece pendiente en su página', async () => {
   const { id, crear } = await conMemoria();
   const casos = [
     { ambito: 'seleccion', cita: 'PostgreSQL frente' },
@@ -31,11 +31,11 @@ test('un hilo propio sobre una selección, un párrafo o una página entera apar
     expect(await res.json()).toMatchObject({ ...base, cita: caso.cita ?? '', origen: 'propio', estado: 'pendiente', repreguntas: [] });
   }
 
-  const { hilos } = await s.get(`/api/memorias/${id}/hilos`);
-  expect(hilos.map((h: { pagina: number; origen: string }) => [h.pagina, h.origen])).toEqual([[1, 'propio'], [1, 'propio'], [1, 'propio']]);
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas.map((h: { pagina: number; origen: string }) => [h.pagina, h.origen])).toEqual([[1, 'propio'], [1, 'propio'], [1, 'propio']]);
 });
 
-test('un hilo propio inválido se rechaza', async () => {
+test('una pregunta propia inválida se rechaza', async () => {
   const { id, crear } = await conMemoria();
   const invalidos = [
     null,
@@ -45,33 +45,33 @@ test('un hilo propio inválido se rechaza', async () => {
     { ...base, ambito: 'pagina', pagina: 9 },
     { ...base, ambito: 'otro' },
     { ...base, ambito: 'pagina', motivo: 'no-existe' },
-    { ...base, ambito: 'pagina', pregunta: '  ' },
+    { ...base, ambito: 'pagina', formulacion: '  ' },
     { ...base, ambito: 'pagina', porque: 3 },
   ];
   for (const cuerpo of invalidos) expect((await crear(cuerpo)).status).toBe(400);
-  expect((await s.get(`/api/memorias/${id}/hilos`)).hilos).toEqual([]);
+  expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toEqual([]);
 });
 
-test('un hilo propio de una memoria que no existe da 404', async () => {
-  const res = await fetch(`${s.base}/api/memorias/00000000-0000-0000-0000-000000000000/hilos`, { method: 'POST', body: '{}' });
+test('una pregunta propia de una memoria que no existe da 404', async () => {
+  const res = await fetch(`${s.base}/api/memorias/00000000-0000-0000-0000-000000000000/preguntas`, { method: 'POST', body: '{}' });
   expect(res.status).toBe(404);
 });
 
-test('un hilo propio creado mientras se generan los propuestos no se pierde', async () => {
+test('una pregunta propia creada mientras se generan las propuestas no se pierde', async () => {
   let terminar = () => {};
-  s.proponerHilos = () =>
+  s.proponerPreguntas = () =>
     new Promise((r) => {
-      terminar = () => r([{ pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'x', pregunta: '¿Propuesto?' }]);
+      terminar = () => r([{ pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'x', formulacion: '¿Propuesto?' }]);
     });
   const { id, crear } = await conMemoria();
   expect((await crear({ ...base, ambito: 'pagina' })).status).toBe(201);
 
   terminar();
   await vi.waitFor(async () => {
-    const { generacion } = await s.get(`/api/memorias/${id}/hilos`);
+    const { generacion } = await s.get(`/api/memorias/${id}/preguntas`);
     expect(generacion.estado).toBe('lista');
   });
 
-  const { hilos } = await s.get(`/api/memorias/${id}/hilos`);
-  expect(hilos.map((h: { pregunta: string }) => h.pregunta).sort()).toEqual(['¿Por qué?', '¿Propuesto?']);
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas.map((h: { formulacion: string }) => h.formulacion).sort()).toEqual(['¿Por qué?', '¿Propuesto?']);
 });

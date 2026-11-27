@@ -6,14 +6,14 @@ import { guardar, leer } from './preferencias.ts';
 
 const ESTADOS: Record<Disponibilidad['estado'], string> = {
   listo: 'Antigravity está listo.',
-  'no-instalado': 'Antigravity (agy) no está instalado: instálalo para que la herramienta proponga hilos y converse.',
+  'no-instalado': 'Antigravity (agy) no está instalado: instálalo para que la herramienta proponga preguntas y converse.',
   'sin-sesion': 'Antigravity no tiene la sesión iniciada: ejecuta agy en un terminal e inicia sesión con tu cuenta institucional.',
   error: 'No se ha podido comprobar Antigravity.',
 };
 
 type Tema = 'claro' | 'oscuro';
 
-const elegidos = (m: ResumenMemoria) => `${m.elegidos} ${m.elegidos === 1 ? 'hilo elegido' : 'hilos elegidos'}`;
+const elegidas = (m: ResumenMemoria) => `${m.elegidas} ${m.elegidas === 1 ? 'pregunta elegida' : 'preguntas elegidas'}`;
 
 export function App() {
   // undefined until the server answers, so a reload doesn't flash the screen without memoria.
@@ -117,7 +117,7 @@ export function App() {
           <button popoverTarget="todas" popoverTargetAction="hide" onClick={() => abrir(m.id)}>
             {m.nombre}
             <small>
-              {m.numPaginas} págs. · {elegidos(m)}
+              {m.numPaginas} págs. · {elegidas(m)}
             </small>
           </button>
           {abiertas.includes(m.id) && <span className="abierta">abierta</span>}
@@ -172,8 +172,8 @@ export function App() {
               <button onClick={() => setAbierta(m.id)}>
                 {m.nombre}{' '}
                 <span className="n">
-                  <span aria-hidden="true">{m.elegidos > 0 ? `${m.elegidos} ✓` : '0'}</span>
-                  <span className="solo-lectores">{elegidos(m)}</span>
+                  <span aria-hidden="true">{m.elegidas > 0 ? `${m.elegidas} ✓` : '0'}</span>
+                  <span className="solo-lectores">{elegidas(m)}</span>
                 </span>
               </button>
               <button className="cerrar" aria-label={`Cerrar ${m.nombre}`} title="Cerrar (no la borra)" onClick={() => cerrar(m.id)}>

@@ -2,9 +2,9 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
-import { avisoDeHilos, leerMensaje, partes, pedidoDeHilos, type Mensaje } from './chat.ts';
+import { avisoDePreguntas, leerMensaje, partes, pedidoDePreguntas, type Mensaje } from './chat.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
-import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion, type Hilo } from './hilos.ts';
+import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion, type Pregunta } from './preguntas.ts';
 import { FalloModelo, type Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
@@ -20,7 +20,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const noEncontrada = { error: 'No existe esa memoria.' };
   const enCurso = new Set<string>();
   const conversando = new Set<string>();
-  // Changes to hilos run one after another, so none overwrites another's hilos.json.
+  // Changes to preguntas run one after another, so none overwrites another's preguntas.json.
   let cola: Promise<unknown> = Promise.resolve();
   function enCola<T>(tarea: () => Promise<T>): Promise<T> {
     const resultado = cola.then(tarea);
@@ -28,16 +28,16 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return resultado;
   }
 
-  // Runs in the background: the docente can read while the hilos are generated.
+  // Runs in the background: the docente can read while the preguntas are generated.
   async function generar(id: string, paginas: Pagina[]) {
     enCurso.add(id);
     try {
-      const candidatos = await modelo.proponerHilos({ paginas, carpeta: almacen.carpeta(id) });
+      const candidatos = await modelo.proponerPreguntas({ paginas, carpeta: almacen.carpeta(id) });
       const propuestos = aceptarPropuestos(candidatos, paginas);
-      // The docente may have created hilos propios while the model was working.
+      // The docente may have created preguntas propias while the model was working.
       await enCola(async () => {
-        const propios = (await almacen.hilos(id)).filter((h) => h.origen === 'propio');
-        await almacen.guardarHilos(id, [...propuestos, ...propios]);
+        const propios = (await almacen.preguntas(id)).filter((h) => h.origen === 'propio');
+        await almacen.guardarPreguntas(id, [...propuestos, ...propios]);
       });
       await almacen.guardarGeneracion(id, { estado: 'lista' });
     } catch (e) {
@@ -85,25 +85,25 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return memoria ? c.json(memoria) : c.json(noEncontrada, 404);
   });
 
-  app.get('/api/memorias/:id/hilos', async (c) => {
+  app.get('/api/memorias/:id/preguntas', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    return c.json({ generacion: memoria.generacion, hilos: await almacen.hilos(memoria.id) });
+    return c.json({ generacion: memoria.generacion, preguntas: await almacen.preguntas(memoria.id) });
   });
 
-  // Derived from the hilos each time, so it never goes out of step with them.
+  // Derived from the preguntas each time, so it never goes out of step with them.
   app.get('/api/memorias/:id/guion', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    return c.json(guion(await almacen.hilos(memoria.id), memoria.paginas));
+    return c.json(guion(await almacen.preguntas(memoria.id), memoria.paginas));
   });
 
   // Retries the initial generation without loading the memoria again.
-  app.post('/api/memorias/:id/hilos/generar', async (c) => {
+  app.post('/api/memorias/:id/preguntas/generar', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    if (enCurso.has(memoria.id)) return c.json({ error: 'Los hilos ya se están generando.' }, 409);
-    if (memoria.generacion.estado === 'lista') return c.json({ error: 'Los hilos ya están generados.' }, 409);
+    if (enCurso.has(memoria.id)) return c.json({ error: 'Las preguntas ya se están generando.' }, 409);
+    if (memoria.generacion.estado === 'lista') return c.json({ error: 'Las preguntas ya están generadas.' }, 409);
     const generacion = { estado: 'generando' } as const;
     enCurso.add(memoria.id); // before saving the state, so no request sees it as interrupted
     await almacen.guardarGeneracion(memoria.id, generacion);
@@ -111,21 +111,21 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return c.json(generacion, 202);
   });
 
-  app.post('/api/memorias/:id/hilos', async (c) => {
+  app.post('/api/memorias/:id/preguntas', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    const hilo = crearPropio(await c.req.json().catch(() => undefined), memoria.paginas);
-    if (typeof hilo === 'string') return c.json({ error: hilo }, 400);
-    await enCola(async () => almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]));
-    return c.json(hilo, 201);
+    const pregunta = crearPropio(await c.req.json().catch(() => undefined), memoria.paginas);
+    if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
+    await enCola(async () => almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]));
+    return c.json(pregunta, 201);
   });
 
-  // "Hilos sobre esto": the model proposes hilos on a selection, a paragraph or a page.
-  app.post('/api/memorias/:id/hilos/proponer', async (c) => {
+  // "Preguntas sobre esto": the model proposes preguntas on a selection, a paragraph or a page.
+  app.post('/api/memorias/:id/preguntas/proponer', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    // The initial generation rewrites hilos.json when it ends and would drop these.
-    if (enCurso.has(memoria.id)) return c.json({ error: 'Espera a que acabe la generación de hilos.' }, 409);
+    // The initial generation rewrites preguntas.json when it ends and would drop these.
+    if (enCurso.has(memoria.id)) return c.json({ error: 'Espera a que acabe la generación de preguntas.' }, 409);
     const donde = ambitoPedido(await c.req.json().catch(() => undefined), memoria.paginas);
     if (typeof donde === 'string') return c.json({ error: donde }, 400);
     try {
@@ -135,53 +135,53 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     }
   });
 
-  // The hilos the model proposes on the pages of an ámbito, saved and returned.
-  async function proponerSobre(memoria: Memoria, ambito: Pagina[]): Promise<Hilo[]> {
-    const candidatos = await modelo.proponerHilos({
+  // The preguntas the model proposes on the pages of an ámbito, saved and returned.
+  async function proponerSobre(memoria: Memoria, ambito: Pagina[]): Promise<Pregunta[]> {
+    const candidatos = await modelo.proponerPreguntas({
       paginas: memoria.paginas,
       carpeta: almacen.carpeta(memoria.id),
-      ambito: { paginas: ambito, existentes: await almacen.hilos(memoria.id) },
+      ambito: { paginas: ambito, existentes: await almacen.preguntas(memoria.id) },
     });
-    // Checked against the hilos as they are now: the docente may have created one meanwhile.
+    // Checked against the preguntas as they are now: the docente may have created one meanwhile.
     return enCola(async () => {
-      const hilos = await almacen.hilos(memoria.id);
-      const aceptados = aceptarPropuestos(candidatos, ambito, hilos);
-      await almacen.guardarHilos(memoria.id, [...hilos, ...aceptados]);
+      const preguntas = await almacen.preguntas(memoria.id);
+      const aceptados = aceptarPropuestos(candidatos, ambito, preguntas);
+      await almacen.guardarPreguntas(memoria.id, [...preguntas, ...aceptados]);
       return aceptados;
     });
   }
 
-  // A request for hilos in the chat is a request for hilos on the pages the model marks.
-  // Gives the notice that replaces the mark and the hilos proposed. A failure is only told in the
+  // A request for preguntas in the chat is a request for preguntas on the pages the model marks.
+  // Gives the notice that replaces the mark and the preguntas proposed. A failure is only told in the
   // notice, so the docente keeps the rest of the answer.
-  async function hilosDelChat(memoria: Memoria, { desde, hasta }: { desde: number; hasta: number }) {
+  async function preguntasDelChat(memoria: Memoria, { desde, hasta }: { desde: number; hasta: number }) {
     const ambito = memoria.paginas.filter((p) => p.numero >= desde && p.numero <= hasta);
-    if (enCurso.has(memoria.id)) return { aviso: 'Los hilos iniciales aún se están generando: pídemelos cuando acaben.' };
+    if (enCurso.has(memoria.id)) return { aviso: 'Las preguntas iniciales aún se están generando: pídemelas cuando acaben.' };
     if (!ambito.length) return { aviso: 'La memoria no tiene esas páginas.' };
     const [primera, ultima] = [ambito[0].numero, ambito.at(-1)!.numero];
     try {
-      const hilos = await proponerSobre(memoria, ambito);
-      return { aviso: avisoDeHilos(primera, ultima, hilos.length), hilos };
+      const preguntas = await proponerSobre(memoria, ambito);
+      return { aviso: avisoDePreguntas(primera, ultima, preguntas.length), preguntas };
     } catch (e) {
-      return { aviso: avisoDeHilos(primera, ultima, e instanceof Error ? e : new Error(String(e))) };
+      return { aviso: avisoDePreguntas(primera, ultima, e instanceof Error ? e : new Error(String(e))) };
     }
   }
 
-  // The docente's decision on a hilo: its estado, its pregunta or its repreguntas.
-  app.patch('/api/memorias/:id/hilos/:hilo', async (c) => {
+  // The docente's decision on a pregunta: its estado, its formulacion or its repreguntas.
+  app.patch('/api/memorias/:id/preguntas/:pregunta', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     const cambios = leerCambios(await c.req.json().catch(() => undefined));
     if (typeof cambios === 'string') return c.json({ error: cambios }, 400);
-    const hilo = await enCola(async () => {
-      const hilos = await almacen.hilos(memoria.id);
-      const i = hilos.findIndex((h) => h.id === c.req.param('hilo'));
+    const pregunta = await enCola(async () => {
+      const preguntas = await almacen.preguntas(memoria.id);
+      const i = preguntas.findIndex((h) => h.id === c.req.param('pregunta'));
       if (i < 0) return undefined;
-      hilos[i] = { ...hilos[i], ...cambios };
-      await almacen.guardarHilos(memoria.id, hilos);
-      return hilos[i];
+      preguntas[i] = { ...preguntas[i], ...cambios };
+      await almacen.guardarPreguntas(memoria.id, preguntas);
+      return preguntas[i];
     });
-    return hilo ? c.json(hilo) : c.json({ error: 'No existe ese hilo.' }, 404);
+    return pregunta ? c.json(pregunta) : c.json({ error: 'No existe esa pregunta.' }, 404);
   });
 
   app.get('/api/memorias/:id/chat', async (c) => {
@@ -194,8 +194,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   app.post('/api/memorias/:id/chat', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    const pregunta = leerMensaje(await c.req.json().catch(() => undefined), memoria.paginas);
-    if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
+    const enviado = leerMensaje(await c.req.json().catch(() => undefined), memoria.paginas);
+    if (typeof enviado === 'string') return c.json({ error: enviado }, 400);
     // Two messages at once would both start a conversation and one would be lost.
     if (conversando.has(memoria.id)) return c.json({ error: 'Espera a la respuesta del mensaje anterior.' }, 409);
     conversando.add(memoria.id);
@@ -204,18 +204,18 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       const { respuesta, conversacion } = await modelo.conversar({
         paginas: memoria.paginas,
         carpeta: almacen.carpeta(memoria.id),
-        mensaje: pregunta.texto,
-        pagina: pregunta.pagina,
-        seleccion: pregunta.seleccion,
+        mensaje: enviado.texto,
+        pagina: enviado.pagina,
+        seleccion: enviado.seleccion,
         conversacion: chat.conversacion,
       });
-      const pedido = pedidoDeHilos(respuesta);
-      const { aviso, hilos } = pedido ? await hilosDelChat(memoria, pedido) : {};
+      const pedido = pedidoDePreguntas(respuesta);
+      const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, pedido) : {};
       const texto = pedido ? respuesta.replace(pedido.marca, aviso!) : respuesta;
       const contestacion: Mensaje = { rol: 'chat', partes: partes(texto, memoria.paginas) };
-      await almacen.guardarChat(memoria.id, { conversacion, mensajes: [...chat.mensajes, pregunta, contestacion] });
-      // The new hilos go back too, so the reader puts them in the margin; the chat keeps only the notice.
-      return c.json({ ...contestacion, ...(hilos && { hilos }) }, 201);
+      await almacen.guardarChat(memoria.id, { conversacion, mensajes: [...chat.mensajes, enviado, contestacion] });
+      // The new preguntas go back too, so the reader puts them in the margin; the chat keeps only the notice.
+      return c.json({ ...contestacion, ...(preguntas && { preguntas }) }, 201);
     } catch (e) {
       return c.json(fallo(e), 502);
     } finally {

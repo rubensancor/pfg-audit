@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Mensaje, Parte } from '../server/chat.ts';
-import type { Hilo } from '../server/hilos.ts';
-import { NuevoHilo, type Crear } from './Margen.tsx';
+import type { Pregunta } from '../server/preguntas.ts';
+import { NuevaPregunta, type Crear } from './Margen.tsx';
 
 type Props = {
   id: string;
@@ -10,15 +10,15 @@ type Props = {
   parrafos: string[];
   irA: (pagina: number) => void;
   crear: Crear;
-  // The hilos the docente asked for in the chat, for the margin.
-  alRecibirHilos: (hilos: Hilo[]) => void;
+  // The preguntas the docente asked for in the chat, for the margin.
+  alRecibirPreguntas: (preguntas: Pregunta[]) => void;
 };
 
-// An answer as plain text, kept as the porqué of a hilo created from it.
+// An answer as plain text, kept as the porqué of a pregunta created from it.
 const comoTexto = (partes: Parte[]) => partes.map((p) => (typeof p === 'string' ? p : `p. ${p.pagina}`)).join('');
 
 // The conversation with the memoria, beside the reader. Every page it cites takes the reader there.
-export function Chat({ id, pagina, seleccion, parrafos, irA, crear, alRecibirHilos }: Props) {
+export function Chat({ id, pagina, seleccion, parrafos, irA, crear, alRecibirPreguntas }: Props) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [texto, setTexto] = useState('');
   // Kept when the selection collapses as the docente clicks into the message box; dropped on another page.
@@ -42,17 +42,17 @@ export function Chat({ id, pagina, seleccion, parrafos, irA, crear, alRecibirHil
     e.preventDefault();
     setError(undefined);
     setEsperando(true);
-    const pregunta: Mensaje = { rol: 'docente', texto: texto.trim(), pagina, ...(adjunta && { seleccion: adjunta }) };
+    const enviado: Mensaje = { rol: 'docente', texto: texto.trim(), pagina, ...(adjunta && { seleccion: adjunta }) };
     try {
       const res = await fetch(`/api/memorias/${id}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mensaje: pregunta.texto, pagina, seleccion: pregunta.seleccion }),
+        body: JSON.stringify({ mensaje: enviado.texto, pagina, seleccion: enviado.seleccion }),
       });
-      const { hilos, ...respuesta } = await res.json();
+      const { preguntas, ...respuesta } = await res.json();
       if (!res.ok) throw new Error(respuesta.error);
-      setMensajes((m) => [...m, pregunta, respuesta]);
-      if (hilos) alRecibirHilos(hilos);
+      setMensajes((m) => [...m, enviado, respuesta]);
+      if (preguntas) alRecibirPreguntas(preguntas);
       setTexto('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido enviar el mensaje.');
@@ -90,7 +90,7 @@ export function Chat({ id, pagina, seleccion, parrafos, irA, crear, alRecibirHil
           ) : (
             <li key={i} className="respuesta">
               <p>{m.partes.map(parte)}</p>
-              <NuevoHilo pagina={pagina} parrafos={parrafos} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} />
+              <NuevaPregunta pagina={pagina} parrafos={parrafos} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} />
             </li>
           ),
         )}
