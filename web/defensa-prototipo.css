@@ -1,0 +1,595 @@
+/* PROTOTIPO #32, desechable: estilos de las tres variantes del modo defensa. */
+
+.defensa {
+  height: calc(100vh - var(--barra) - 2rem);
+}
+
+.defensa > * {
+  min-height: 0;
+}
+
+.defensa h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.defensa .meta {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--suave);
+}
+
+.defensa.vacia {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  color: var(--suave);
+}
+
+.panel-d,
+.var-a .izq,
+.var-a .der,
+.var-c .atril,
+.var-c .cajon,
+.evaluacion {
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.barra-defensa {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0 0 0.75rem;
+}
+
+.con-apunte {
+  color: var(--acento);
+}
+
+/* The memoria, fitted to its column and scrolled on its own. */
+.memoria-defensa {
+  height: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  box-sizing: border-box;
+}
+
+.memoria-defensa .paginas {
+  align-items: center;
+  padding-bottom: 1rem;
+}
+
+/* The cita of the pregunta being asked stands out from the other elegidas. */
+.textLayer .highlight.actual {
+  --highlight-bg-color: color-mix(in srgb, var(--m) 45%, transparent);
+  outline: 2px solid var(--m);
+}
+
+.ficha {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.ficha > * {
+  margin: 0;
+}
+
+.ficha .contexto {
+  padding: 0.5rem 0.65rem;
+  border-radius: 6px;
+  background: var(--fondo);
+  font-size: 0.92rem;
+}
+
+.ficha .contexto span,
+.apunte .etiqueta {
+  display: block;
+  margin-bottom: 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--suave);
+}
+
+.formulacion {
+  margin: 0;
+  font: 500 17px/1.35 var(--serif);
+}
+
+.ficha blockquote {
+  padding-left: 0.5rem;
+  border-left: 3px solid var(--borde);
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--suave);
+}
+
+.apunte {
+  display: flex;
+  flex-direction: column;
+}
+
+.apunte textarea {
+  font: 14px/1.45 var(--sans);
+  color: var(--texto);
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 0.5rem;
+  resize: vertical;
+}
+
+.apunte textarea:focus {
+  outline: 2px solid var(--acento);
+  outline-offset: -1px;
+}
+
+.hilo-lectura .respuesta p {
+  margin: 0;
+}
+
+/* White paper, as it prints, in both themes. */
+.hoja-defensa {
+  --panel: #fff;
+  --fondo: #f1f3f5;
+  --acento: #1f5fa8;
+}
+
+.hoja-defensa > ol {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.hoja-defensa > ol > li {
+  break-inside: avoid;
+}
+
+.hoja-defensa h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--suave);
+}
+
+.hoja-defensa .apunte {
+  margin-top: 0.6rem;
+}
+
+/* ---------- A · Marco B5 ---------- */
+
+.var-a {
+  display: grid;
+  grid-template-columns: 22rem minmax(0, 1fr) 22rem;
+  gap: 1rem;
+}
+
+.var-a .izq {
+  display: flex;
+  flex-direction: column;
+}
+
+.lector .lista-preguntas {
+  display: block;
+  flex: 0 1 auto;
+  max-height: 58%;
+  overflow: auto;
+  padding: 0.75rem;
+  border-bottom: 4px solid var(--borde);
+}
+
+.lista-preguntas ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lista-preguntas li button,
+.lista-preguntas .repaso {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr;
+  width: 100%;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+
+.lista-preguntas button[aria-current] {
+  background: color-mix(in srgb, var(--acento) 12%, transparent);
+}
+
+.lista-preguntas .num {
+  grid-row: span 2;
+  font-weight: 600;
+  color: var(--suave);
+  font-variant-numeric: tabular-nums;
+}
+
+.lista-preguntas .meta {
+  font-size: 0.75rem;
+  color: var(--suave);
+}
+
+.lista-preguntas .texto {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 500 13.5px/1.3 var(--serif);
+}
+
+.lista-preguntas .repaso {
+  display: block;
+  margin-top: 0.5rem;
+  border: 1px dashed var(--borde);
+  color: var(--acento);
+}
+
+.hilo-a {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+}
+
+.hilo-a small {
+  font-weight: 400;
+  color: var(--suave);
+}
+
+.var-a .centro {
+  display: flex;
+  flex-direction: column;
+}
+
+.var-a .centro > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.repaso-a {
+  overflow: auto;
+}
+
+.var-a .der {
+  overflow: auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.var-a .der .apunte:not(.general) {
+  flex: 1;
+  min-height: 9rem;
+}
+
+.var-a .der .apunte:not(.general) textarea {
+  flex: 1;
+}
+
+.var-a .der .apunte.general {
+  padding-top: 0.75rem;
+  border-top: 4px solid var(--borde);
+}
+
+/* ---------- B · Guion vivo ---------- */
+
+.var-b {
+  display: grid;
+  grid-template-columns: minmax(0, 44rem) minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.var-b.en-repaso {
+  grid-template-columns: minmax(0, 52rem);
+  justify-content: center;
+}
+
+.hoja-b {
+  overflow: auto;
+}
+
+.var-b .barra-defensa {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-top: 0.25rem;
+  background: var(--fondo);
+}
+
+.var-b .hoja {
+  max-width: none;
+  min-height: 0;
+  padding: 2rem 2.25rem;
+}
+
+.var-b .hoja > ol > li {
+  padding: 0.9rem 1rem 1rem 1.1rem;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.var-b .hoja > ol > li.activa {
+  border-left-color: var(--acento);
+  background: color-mix(in srgb, var(--acento) 6%, #fff);
+}
+
+.var-b details {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.var-b summary {
+  cursor: pointer;
+  color: var(--acento);
+}
+
+.var-b details .mensajes {
+  max-height: 16rem;
+  margin-top: 0.5rem;
+}
+
+.var-b.en-repaso .ficha > :not(.formulacion, .repreguntas),
+.var-b.en-repaso details {
+  display: none;
+}
+
+.modo {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--panel);
+}
+
+.modo button {
+  padding: 3px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--suave);
+}
+
+.modo button[aria-pressed='true'] {
+  background: var(--texto);
+  color: var(--panel);
+}
+
+/* ---------- C · Una a una ---------- */
+
+.var-c {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0 1rem 1rem;
+  background: var(--fondo);
+}
+
+.pasos {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0;
+}
+
+.pasos ol {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.pasos ol button {
+  padding: 4px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pasos ol button[aria-current='true'] {
+  background: var(--texto);
+  border-color: var(--texto);
+  color: var(--panel);
+}
+
+.escena {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(26rem, 1fr);
+  gap: 1rem;
+}
+
+.escena > * {
+  min-height: 0;
+}
+
+.memoria-c {
+  position: relative;
+}
+
+.atril {
+  overflow: auto;
+  padding: 1.5rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.atril .formulacion {
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.atril .contexto {
+  font-size: 1rem;
+}
+
+.atril .ver-hilo {
+  align-self: flex-start;
+}
+
+.atril .apunte {
+  flex: 1;
+}
+
+.atril .apunte textarea {
+  flex: 1;
+  min-height: 8rem;
+}
+
+.cajon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(26rem, 90%);
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  box-shadow: -8px 0 24px rgb(0 0 0 / 0.18);
+}
+
+.cajon header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.evaluacion-c {
+  flex: 1;
+  overflow: auto;
+}
+
+.evaluacion {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1.5rem 2rem;
+}
+
+.evaluacion table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+}
+
+.evaluacion th,
+.evaluacion td {
+  padding: 0.75rem 0.5rem;
+  border-top: 1px solid var(--borde);
+  text-align: left;
+  vertical-align: top;
+}
+
+.evaluacion th {
+  font-size: 0.75rem;
+  color: var(--suave);
+}
+
+.evaluacion td:first-child {
+  width: 50%;
+}
+
+.evaluacion td .formulacion {
+  margin-top: 0.25rem;
+  font-size: 15px;
+}
+
+/* ---------- The prototype's switcher, unlike anything in the design ---------- */
+
+.conmutador {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  z-index: 100;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35), 0 0 0 2px #ff3d7f;
+  font: 600 13px var(--sans);
+}
+
+.conmutador button {
+  border: 0;
+  background: none;
+  color: #fff;
+}
+
+.conmutador span {
+  padding: 0 6px;
+}
+
+/* ---------- Printing ---------- */
+
+@media screen {
+  .solo-imprimir {
+    display: none !important;
+  }
+}
+
+@media print {
+  .defensa,
+  .defensa * {
+    overflow: visible !important;
+  }
+
+  .defensa {
+    position: static !important;
+    display: block !important;
+    height: auto !important;
+    padding: 0 !important;
+  }
+
+  .hoja-b,
+  .var-b .hoja {
+    padding: 0;
+  }
+
+  .var-b .hoja > ol > li {
+    padding: 0;
+    border: 0;
+  }
+
+  .evaluacion {
+    border: 0;
+    padding: 0;
+  }
+
+  .apunte .impreso {
+    display: block;
+    white-space: pre-wrap;
+  }
+
+  .apunte .hueco {
+    display: block;
+    height: 5rem;
+    border: 1px solid #bbb;
+    border-radius: 4px;
+  }
+}

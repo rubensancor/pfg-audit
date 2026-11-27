@@ -5,6 +5,7 @@ import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { localizarCita, type Hilo, type Tramo, type ItemTexto } from '../server/hilos.ts';
 import { Chat } from './Chat.tsx';
+import { Conmutador, DefensaPrototipo, EntradaDefensa, useVariante, type Apuntes } from './DefensaPrototipo.tsx';
 import { Guion } from './Guion.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
 import { Margen, hilosDeLaPagina, useHilos } from './Margen.tsx';
@@ -16,13 +17,13 @@ const [ESCALA_MIN, ESCALA_MAX] = [0.3, 4];
 // The page of the continuous scroll that holds a node, counted from 1; 0 if none does.
 const paginaDe = (paginas: HTMLElement, nodo: Node | null | undefined) => {
   const caja = (nodo instanceof Element ? nodo : nodo?.parentElement)?.closest('.pagina');
-  return caja ? Array.from(paginas.children).indexOf(caja) + 1 : 0;
+  return caja ? Array.from(paginas?.children ?? []).indexOf(caja) + 1 : 0;
 };
 
 // The text layer drawn for a page: one pdf.js element per text item.
 type TextoPintado = { items: ItemTexto[]; divs: HTMLElement[] };
 // A page's size at 100 %.
-type Tamano = { ancho: number; alto: number };
+export type Tamano = { ancho: number; alto: number };
 
 // A cita to highlight and the classes that say its hilo's motivo and whether it is elegido.
 type Marca = { cita: string; clase: string };
@@ -53,7 +54,7 @@ function resaltar({ items, divs }: TextoPintado, tramos: (Tramo & { clase: strin
 type PropsPagina = { pdf: PDFDocumentProxy; numero: number; tamano: Tamano; escala: number; marcas: Marca[] };
 
 // One page of the continuous scroll. It is drawn only near the view; elsewhere it just keeps its size.
-function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
+export function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
   const caja = useRef<HTMLDivElement>(null);
   const lienzo = useRef<HTMLCanvasElement>(null);
   const capaTexto = useRef<HTMLDivElement>(null);
@@ -64,7 +65,7 @@ function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
     // A screen above and below, so the next page is usually drawn before it shows.
     // root: main scrolls the pages; with the viewport as root its clipping would cancel the margin.
     const observador = new IntersectionObserver(([e]) => setCerca(e.isIntersecting), {
-      root: caja.current!.closest('main'),
+      root: caja.current!.closest('.memoria-defensa, main'), // PROTOTIPO #32: the defensa's memoria scrolls on its own
       rootMargin: '100% 0px',
     });
     observador.observe(caja.current!);
@@ -152,6 +153,10 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const paginas = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
   const escala = tamanoElegido ?? ajuste;
+  // PROTOTIPO #32
+  const [variante, setVariante] = useVariante();
+  const [defensa, setDefensa] = useState(false);
+  const [apuntes, setApuntes] = useState<Apuntes>({});
 
   useEffect(() => {
     const tarea = getDocument({ url: `/api/memorias/${id}/pdf` });
@@ -259,15 +264,29 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     mostrar(pagina);
   }, [tamanoElegido]);
 
+  // PROTOTIPO #32: back from the defensa, the reading is where it was.
+  useLayoutEffect(() => {
+    if (!defensa) mostrar(pagina);
+  }, [defensa]);
+
   // Steps of 10 %, from whatever size the page has now.
   const cambiarTamano = (pasos: number, actual: number) =>
     setTamanoElegido(Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, Math.round(actual * 10 + pasos) / 10)));
 
   if (error) return <p role="alert">No se ha podido abrir la memoria.</p>;
   if (!pdf) return <p>Abriendo la memoria…</p>;
+  if (defensa)
+    return (
+      <section className="lector">
+        <DefensaPrototipo variante={variante} id={id} nombre={nombre} pdf={pdf} tamanos={tamanos ?? []} estado={estado}
+          parrafos={parrafos} apuntes={apuntes} setApuntes={setApuntes} salir={() => setDefensa(false)} />
+        <Conmutador variante={variante} cambiar={setVariante} />
+      </section>
+    );
 
   return (
     <section className="lector">
+      <Conmutador variante={variante} cambiar={setVariante} />
       {verGuion && <Guion id={id} nombre={nombre} volver={() => setVerGuion(false)} />}
       {/* Left under the guion, not unmounted or hidden, so the reading keeps its scroll for the way back. */}
       <div className={verGuion ? 'no-imprimir' : undefined}>
@@ -318,9 +337,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                   </button>
                 </span>
               )}
-              <button className="principal" onClick={() => setVerGuion(true)}>
-                Ver el guion
-              </button>
+              <EntradaDefensa variante={variante} entrar={() => setDefensa(true)} />
             </nav>
             {paginasSinTexto.length > 0 && (
               <p role="status" className="aviso">
