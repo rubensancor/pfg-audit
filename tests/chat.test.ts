@@ -172,6 +172,23 @@ test('una petición de preguntas en el chat se limita a las páginas que existen
   expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1].partes).toEqual(partes);
 });
 
+test('una conversación empezada en la v1, que aún pide preguntas con [hilos p. A-B], las sigue obteniendo', async () => {
+  const { id, enviar } = await conMemoria();
+  await s.esperarLista(id);
+  s.conversar = async () => ({ respuesta: 'De acuerdo. [hilos p. 2]', conversacion: 'c' });
+  let paginas: number[] = [];
+  s.proponerPreguntas = async ({ ambito }) => {
+    paginas = ambito!.paginas.map((p) => p.numero);
+    return [];
+  };
+
+  const res = await enviar({ mensaje: 'Dame preguntas de la página 2', pagina: 1 });
+
+  expect(res.status).toBe(201);
+  expect(paginas).toEqual([2]);
+  expect((await res.json()).partes).toEqual(['De acuerdo. No he encontrado preguntas nuevas sobre ', { pagina: 2, existe: true }, '.']);
+});
+
 test('un mensaje inválido se rechaza y un fallo del modelo se cuenta sin guardar nada', async () => {
   const { id, enviar } = await conMemoria();
   for (const cuerpo of [null, { mensaje: '  ', pagina: 1 }, { mensaje: 'Hola', pagina: 9 }, { mensaje: 'Hola', pagina: 1, seleccion: 3 }])

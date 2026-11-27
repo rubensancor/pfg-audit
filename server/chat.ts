@@ -22,8 +22,9 @@ export function leerMensaje(datos: unknown, paginas: Pagina[]): Extract<Mensaje,
 }
 
 // When the docente asks for preguntas, the model answers with [preguntas p. A-B] (or [preguntas p. A]) instead of writing them.
+// A conversation started by the v1 was told to answer [hilos p. A-B], and keeps doing so.
 export function pedidoDePreguntas(respuesta: string): { marca: string; desde: number; hasta: number } | undefined {
-  const m = /\[preguntas p\.\s*(\d+)(?:\s*[-–]\s*(\d+))?\]/.exec(respuesta);
+  const m = /\[(?:preguntas|hilos) p\.\s*(\d+)(?:\s*[-–]\s*(\d+))?\]/.exec(respuesta);
   if (!m) return undefined;
   const [a, b] = [Number(m[1]), Number(m[2] ?? m[1])];
   return { marca: m[0], desde: Math.min(a, b), hasta: Math.max(a, b) };
