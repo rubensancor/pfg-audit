@@ -26,7 +26,9 @@ const modelo: Modelo = {
       }));
   },
   // Cites the last page, so a test can follow the citation away from page 1; asked for preguntas, marks the current page.
+  // Asked to answer slowly, takes a few seconds, so a test can leave and come back while it answers.
   async conversar({ paginas, mensaje, pagina }) {
+    if (/despacio/i.test(mensaje)) await new Promise((r) => setTimeout(r, 5000));
     if (/preguntas/i.test(mensaje)) return { respuesta: `Vamos allá. [preguntas p. ${pagina}]`, conversacion: 'doble' };
     return { respuesta: `Lo explica en la última página [p. ${paginas.length}].`, conversacion: 'doble' };
   },

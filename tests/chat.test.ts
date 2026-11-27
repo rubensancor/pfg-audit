@@ -9,13 +9,8 @@ async function conMemoria() {
   const { id } = await (
     await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']], [['El sistema responde en 20 ms.']]]))
   ).json();
-  const enviar = (cuerpo: unknown) =>
-    fetch(`${s.base}/api/memorias/${id}/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cuerpo),
-    });
-  return { id, enviar };
+  const { ruta, enviar } = await s.abrirHilo(id);
+  return { id, ruta, enviar };
 }
 
 test('un mensaje llega al modelo con la página actual y la selección, y se recibe la respuesta', async () => {
@@ -50,7 +45,8 @@ test('la conversación de una memoria se guarda, continúa y no se mezcla con la
   expect(continuadas[0]).toBeUndefined();
   expect(continuadas[1]).toBe('conv-Primera');
   expect(continuadas[2]).toBeUndefined();
-  expect(await s.get(`/api/memorias/${una.id}/chat`)).toEqual({
+  expect(await s.get(una.ruta)).toMatchObject({
+    titulo: 'Primera',
     mensajes: [
       { rol: 'docente', texto: 'Primera', pagina: 1 },
       { rol: 'chat', partes: ['Respuesta a Primera'] },
@@ -58,14 +54,14 @@ test('la conversación de una memoria se guarda, continúa y no se mezcla con la
       { rol: 'chat', partes: ['Respuesta a Segunda'] },
     ],
   });
-  expect((await s.get(`/api/memorias/${otra.id}/chat`)).mensajes.map((m: { texto?: string }) => m.texto)).toEqual([
+  expect((await s.get(otra.ruta)).mensajes.map((m: { texto?: string }) => m.texto)).toEqual([
     'De la otra',
     undefined,
   ]);
 });
 
 test('las páginas citadas se reconocen y las que no existen se marcan como inválidas', async () => {
-  const { id, enviar } = await conMemoria();
+  const { ruta, enviar } = await conMemoria();
   s.conversar = async () => ({ respuesta: 'Elige PostgreSQL [p. 1] y mide 20 ms [p.2], pero no 9 [p. 9].', conversacion: 'c' });
 
   const respuesta = await (await enviar({ mensaje: '¿Qué elige?', pagina: 1 })).json();
@@ -80,7 +76,7 @@ test('las páginas citadas se reconocen y las que no existen se marcan como inv�
     '.',
   ];
   expect(respuesta.partes).toEqual(esperadas);
-  expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1].partes).toEqual(esperadas);
+  expect((await s.get(ruta)).mensajes[1].partes).toEqual(esperadas);
 });
 
 test('desde una respuesta del chat se crea una pregunta propia que la guarda como porqué y aparece en su página', async () => {
@@ -134,10 +130,8 @@ test('una petición de preguntas en el chat propone preguntas sobre las páginas
     return [candidato(1, 'PostgreSQL'), candidato(2, '20 ms'), candidato(3, 'Usamos una caché.')];
   };
 
-  const res = await fetch(`${s.base}/api/memorias/${id}/chat`, {
-    method: 'POST',
-    body: JSON.stringify({ mensaje: 'Dame preguntas sobre las páginas 2 y 3', pagina: 1 }),
-  });
+  const { ruta, enviar } = await s.abrirHilo(id);
+  const res = await enviar({ mensaje: 'Dame preguntas sobre las páginas 2 y 3', pagina: 1 });
 
   expect(res.status).toBe(201);
   const { preguntas, ...contestacion } = await res.json();
@@ -150,11 +144,11 @@ test('una petición de preguntas en el chat propone preguntas sobre las páginas
     partes: ['De acuerdo. He propuesto 1 pregunta nueva sobre ', { pagina: 2, existe: true }, '–', { pagina: 3, existe: true }, '.'],
   });
   expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas.map((h: { cita: string }) => h.cita)).toEqual(['20 ms', 'Usamos una caché.']);
-  expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1]).toEqual(contestacion);
+  expect((await s.get(ruta)).mensajes[1]).toEqual(contestacion);
 });
 
 test('una petición de preguntas en el chat se limita a las páginas que existen y, si el modelo falla, la respuesta no se pierde', async () => {
-  const { id, enviar } = await conMemoria();
+  const { id, ruta, enviar } = await conMemoria();
   await s.esperarLista(id);
   s.conversar = async () => ({ respuesta: '[preguntas p. 2-9]', conversacion: 'c' });
   let paginas: number[] = [];
@@ -169,7 +163,7 @@ test('una petición de preguntas en el chat se limita a las páginas que existen
   expect(paginas).toEqual([2]);
   const { partes } = await res.json();
   expect(partes).toEqual(['No he podido proponer preguntas sobre ', { pagina: 2, existe: true }, ': Antigravity ha fallado: cuota agotada']);
-  expect((await s.get(`/api/memorias/${id}/chat`)).mensajes[1].partes).toEqual(partes);
+  expect((await s.get(ruta)).mensajes[1].partes).toEqual(partes);
 });
 
 test('una conversación empezada en la v1, que aún pide preguntas con [hilos p. A-B], las sigue obteniendo', async () => {
@@ -190,7 +184,7 @@ test('una conversación empezada en la v1, que aún pide preguntas con [hilos p.
 });
 
 test('un mensaje inválido se rechaza y un fallo del modelo se cuenta sin guardar nada', async () => {
-  const { id, enviar } = await conMemoria();
+  const { ruta, enviar } = await conMemoria();
   for (const cuerpo of [null, { mensaje: '  ', pagina: 1 }, { mensaje: 'Hola', pagina: 9 }, { mensaje: 'Hola', pagina: 1, seleccion: 3 }])
     expect((await enviar(cuerpo)).status).toBe(400);
 
@@ -200,6 +194,6 @@ test('un mensaje inválido se rechaza y un fallo del modelo se cuenta sin guarda
   const res = await enviar({ mensaje: 'Hola', pagina: 1 });
   expect(res.status).toBe(502);
   expect((await res.json()).error).toMatch(/cuota agotada/);
-  expect(await s.get(`/api/memorias/${id}/chat`)).toEqual({ mensajes: [] });
-  expect((await fetch(`${s.base}/api/memorias/00000000-0000-0000-0000-000000000000/chat`)).status).toBe(404);
+  expect(await s.get(ruta)).toMatchObject({ titulo: '', mensajes: [] });
+  expect((await fetch(`${s.base}/api/memorias/00000000-0000-0000-0000-000000000000/hilos`)).status).toBe(404);
 });

@@ -851,6 +851,97 @@ main {
   font-size: 1rem;
 }
 
+.hilos {
+  flex: 1;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.hilos li {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.hilos button {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hilos button:hover {
+  color: var(--acento);
+}
+
+.hilos small,
+.ambito-hilo {
+  color: var(--suave);
+  font-size: 0.8rem;
+}
+
+/* The open hilo fills the chat, so its messages scroll and the message box stays below. */
+.hilo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cab-hilo {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.cab-hilo button:first-child {
+  margin-right: auto;
+}
+
+.renombrar {
+  display: flex;
+  align-items: end;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.ambito-hilo {
+  margin: 0 0 0.5rem;
+}
+
+.ambito-hilo .enlace {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--acento);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A hilo anchored on the page: discreet, in the margin beside its preguntas. */
+.marca-hilo {
+  display: block;
+  margin: 2px 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--suave);
+  font: inherit;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.marca-hilo:hover {
+  color: var(--acento);
+}
+
 .mensajes {
   flex: 1;
   overflow-y: auto;

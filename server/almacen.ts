@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Chat } from './chat.ts';
+import { hilosDeV1, type ChatV1, type Hilo } from './chat.ts';
 import type { Extraccion } from './extraccion.ts';
 import type { Generacion, Pregunta } from './preguntas.ts';
 
@@ -91,9 +91,14 @@ export function crearAlmacen(carpetaDatos: string) {
 
     guardarPreguntas: (id: string, preguntas: Pregunta[]) => escribir(id, 'preguntas.json', preguntas),
 
-    chat: async (id: string): Promise<Chat> => (await leer<Chat>(id, 'chat.json')) ?? { mensajes: [] },
+    // Until its first change, a memoria saved by the v1 keeps its single conversation in chat.json.
+    async hilos(id: string): Promise<Hilo[]> {
+      const chat = await leer<{ hilos: Hilo[] } | ChatV1>(id, 'chat.json');
+      if (!chat) return [];
+      return 'hilos' in chat ? chat.hilos : hilosDeV1(chat);
+    },
 
-    guardarChat: (id: string, chat: Chat) => escribir(id, 'chat.json', chat),
+    guardarHilos: (id: string, hilos: Hilo[]) => escribir(id, 'chat.json', { hilos }),
 
     async listar(): Promise<ResumenMemoria[]> {
       const ids = await readdir(carpetaDatos).catch(() => []);

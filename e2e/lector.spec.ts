@@ -396,9 +396,18 @@ test('seleccionar texto permite pedir preguntas sobre la selección', async ({ p
   await expect(nuevo.locator('blockquote')).toHaveText('PostgreSQL');
 });
 
+// Opens a hilo on the whole memoria from the chat, with nothing selected.
+async function abrirHilo(page: Page) {
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  await chat.getByRole('button', { name: 'Nuevo hilo', exact: true }).click();
+  await chat.getByRole('button', { name: 'Abrir hilo' }).click();
+  await expect(chat.getByText('Toda la memoria')).toBeVisible();
+  return chat;
+}
+
 test('pulsar una página citada en el chat lleva a esa página', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  const chat = await abrirHilo(page);
   await expect(campoPagina(page)).toHaveValue('1');
 
   await chat.getByLabel('Mensaje').fill('¿Dónde lo explica?');
@@ -412,7 +421,7 @@ test('pulsar una página citada en el chat lleva a esa página', async ({ page }
 
 test('el chat dice sobre qué página trabaja y sigue al scroll', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  const chat = await abrirHilo(page);
   await expect(chat.getByText('Sobre la página 1')).toBeVisible();
 
   await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
@@ -422,7 +431,7 @@ test('el chat dice sobre qué página trabaja y sigue al scroll', async ({ page 
 
 test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen en el margen de su página', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
-  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  const chat = await abrirHilo(page);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
   await expect(margen.getByRole('article')).toHaveCount(2); // the initial generation has ended
 
@@ -438,6 +447,55 @@ test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen
   const propio = grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué falta aquí?' });
   await expect(propio).toContainText('Propia');
   await expect(propio).toContainText('He propuesto 1 pregunta nueva sobre p. 1.');
+});
+
+test('se abre un hilo sobre una selección y otro sobre toda la memoria, y la marca del margen abre el suyo', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']], [['Texto de la segunda página.']]]);
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+
+  await seleccionar(page, 'PostgreSQL');
+  await chat.getByRole('button', { name: 'Nuevo hilo sobre la selección' }).click();
+  await chat.getByRole('button', { name: 'Abrir hilo' }).click();
+  await expect(chat.getByText('Página 1 · «PostgreSQL»')).toBeVisible();
+  await chat.getByLabel('Mensaje').fill('¿Por qué esta base de datos?');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await expect(chat.getByRole('heading', { name: '¿Por qué esta base de datos?' })).toBeVisible();
+  await chat.getByRole('button', { name: 'Hilos', exact: true }).click();
+
+  await page.evaluate(() => document.getSelection()!.removeAllRanges());
+  await abrirHilo(page);
+  await chat.getByLabel('Mensaje').fill('¿De qué trata?');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await expect(chat.getByRole('heading', { name: '¿De qué trata?' })).toBeVisible();
+  await chat.getByRole('button', { name: 'Hilos', exact: true }).click();
+
+  const lista = chat.getByRole('list', { name: 'Hilos' });
+  await expect(lista.getByRole('listitem')).toHaveCount(2);
+  await expect(lista.getByRole('listitem').filter({ hasText: '¿Por qué esta base de datos?' })).toContainText('«PostgreSQL»');
+  await expect(lista.getByRole('listitem').filter({ hasText: '¿De qué trata?' })).toContainText('Toda la memoria');
+
+  // Only the hilo with an ámbito has a mark, in the margin of its page.
+  await expect(page.locator('.marca-hilo')).toHaveCount(1);
+  await grupo(page, 1).getByRole('button', { name: 'Abrir el hilo «¿Por qué esta base de datos?»' }).click();
+  await expect(chat.getByRole('region', { name: 'Hilo: ¿Por qué esta base de datos?' })).toBeVisible();
+  await expect(chat.getByText('Lo explica en la última página')).toBeVisible();
+});
+
+test('con una respuesta en curso, cambiar de memoria y volver muestra el mensaje y «Pensando…»', async ({ page }) => {
+  const primera = await cargarEnLector(page, [[['Texto de la primera memoria.']]]);
+  const chat = await abrirHilo(page);
+  await chat.getByLabel('Mensaje').fill('Contesta despacio');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await expect(chat.getByText('Pensando…')).toBeVisible();
+
+  await cargarEnLector(page, [[['Texto de la segunda memoria.']]]);
+  await expect(enLaPagina(page).getByText('Texto de la segunda memoria.')).toBeVisible();
+  await page.getByRole('list', { name: 'Memorias abiertas' }).getByRole('listitem').filter({ hasText: primera }).getByRole('button').first().click();
+
+  await expect(chat.getByText('Contesta despacio')).toBeVisible();
+  await expect(chat.getByText('Pensando…')).toBeVisible();
+  await expect(chat.getByText('Lo explica en la última página')).toBeVisible({ timeout: 15_000 });
+  await expect(chat.getByText('Pensando…')).toBeHidden();
 });
 
 test('escribir un número en el campo de página lleva a esa página, sin pintar toda la memoria', async ({ page }) => {

@@ -1,13 +1,27 @@
+import { randomUUID } from 'node:crypto';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { crearAlmacen, type Memoria } from './almacen.ts';
-import { avisoDePreguntas, leerMensaje, partes, pedidoDePreguntas, type Mensaje } from './chat.ts';
+import {
+  avisoDePreguntas,
+  leerAmbitoHilo,
+  leerMensaje,
+  leerTitulo,
+  partes,
+  pedidoDePreguntas,
+  tituloDe,
+  type Hilo,
+  type Mensaje,
+  type ResumenHilo,
+} from './chat.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
 import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Generacion, type Pregunta } from './preguntas.ts';
-import { FalloModelo, type Modelo } from './modelo.ts';
+import { ConversacionPerdida, FalloModelo, type Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
+
+const resumen = ({ id, titulo, ambito }: Hilo): ResumenHilo => ({ id, titulo, ...(ambito && { ambito }) });
 
 // What the reader gets when a call to the model fails.
 function fallo(e: unknown) {
@@ -19,7 +33,9 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
   const enCurso = new Set<string>();
-  const conversando = new Set<string>();
+  const noExisteHilo = { error: 'No existe ese hilo.' };
+  // By memoria/hilo, the docente's message whose answer is on its way: one at a time per hilo.
+  const pendientes = new Map<string, Mensaje>();
   // Changes to preguntas run one after another, so none overwrites another's preguntas.json.
   let cola: Promise<unknown> = Promise.resolve();
   function enCola<T>(tarea: () => Promise<T>): Promise<T> {
@@ -184,43 +200,114 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return pregunta ? c.json(pregunta) : c.json({ error: 'No existe esa pregunta.' }, 404);
   });
 
-  app.get('/api/memorias/:id/chat', async (c) => {
+  app.get('/api/memorias/:id/hilos', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
-    return c.json({ mensajes: (await almacen.chat(memoria.id)).mensajes });
+    return c.json({ hilos: (await almacen.hilos(memoria.id)).map(resumen) });
+  });
+
+  // Opens a hilo on an ámbito (ambito, pagina, cita, as for a pregunta) or, with none, on the whole memoria.
+  // Its title comes with its first message.
+  app.post('/api/memorias/:id/hilos', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const datos = ((await c.req.json().catch(() => undefined)) ?? {}) as Record<string, unknown>;
+    const ambito = datos.ambito === undefined ? undefined : leerAmbitoHilo(datos, memoria.paginas);
+    if (typeof ambito === 'string') return c.json({ error: ambito }, 400);
+    const hilo: Hilo = { id: randomUUID(), titulo: '', ...(ambito && { ambito }), mensajes: [] };
+    await enCola(async () => almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]));
+    return c.json(resumen(hilo), 201);
   });
 
   // Saved only once answered, so a failed message leaves the conversation as it was.
-  app.post('/api/memorias/:id/chat', async (c) => {
+  app.post('/api/memorias/:id/hilos/:hilo/mensajes', async (c) => {
     const memoria = await obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
+    const hilo = (await almacen.hilos(memoria.id)).find((h) => h.id === c.req.param('hilo'));
+    if (!hilo) return c.json(noExisteHilo, 404);
     const enviado = leerMensaje(await c.req.json().catch(() => undefined), memoria.paginas);
     if (typeof enviado === 'string') return c.json({ error: enviado }, 400);
     // Two messages at once would both start a conversation and one would be lost.
-    if (conversando.has(memoria.id)) return c.json({ error: 'Espera a la respuesta del mensaje anterior.' }, 409);
-    conversando.add(memoria.id);
+    const clave = `${memoria.id}/${hilo.id}`;
+    if (pendientes.has(clave)) return c.json({ error: 'Espera a la respuesta del mensaje anterior.' }, 409);
+    pendientes.set(clave, enviado);
     try {
-      const chat = await almacen.chat(memoria.id);
-      const { respuesta, conversacion } = await modelo.conversar({
+      const entrada = {
         paginas: memoria.paginas,
         carpeta: almacen.carpeta(memoria.id),
         mensaje: enviado.texto,
         pagina: enviado.pagina,
         seleccion: enviado.seleccion,
-        conversacion: chat.conversacion,
-      });
+        ambito: hilo.ambito,
+      };
+      // A lost conversation starts again with what the hilo had, so the docente loses nothing.
+      const { respuesta, conversacion } = await modelo
+        .conversar({ ...entrada, conversacion: hilo.conversacion })
+        .catch((e) => {
+          if (!(e instanceof ConversacionPerdida)) throw e;
+          return modelo.conversar({ ...entrada, historial: hilo.mensajes });
+        });
       const pedido = pedidoDePreguntas(respuesta);
       const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, pedido) : {};
       const texto = pedido ? respuesta.replace(pedido.marca, aviso!) : respuesta;
       const contestacion: Mensaje = { rol: 'chat', partes: partes(texto, memoria.paginas) };
-      await almacen.guardarChat(memoria.id, { conversacion, mensajes: [...chat.mensajes, enviado, contestacion] });
+      // Read again: another hilo may have been saved meanwhile, or this one renamed or deleted.
+      await enCola(async () => {
+        const hilos = await almacen.hilos(memoria.id);
+        const i = hilos.findIndex((h) => h.id === hilo.id);
+        if (i < 0) return;
+        const { titulo, mensajes } = hilos[i];
+        hilos[i] = { ...hilos[i], titulo: titulo || tituloDe(enviado.texto), conversacion, mensajes: [...mensajes, enviado, contestacion] };
+        await almacen.guardarHilos(memoria.id, hilos);
+      });
       // The new preguntas go back too, so the reader puts them in the margin; the chat keeps only the notice.
       return c.json({ ...contestacion, ...(preguntas && { preguntas }) }, 201);
     } catch (e) {
       return c.json(fallo(e), 502);
     } finally {
-      conversando.delete(memoria.id);
+      pendientes.delete(clave);
     }
+  });
+
+  app.get('/api/memorias/:id/hilos/:hilo', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const hilo = (await almacen.hilos(memoria.id)).find((h) => h.id === c.req.param('hilo'));
+    if (!hilo) return c.json(noExisteHilo, 404);
+    const { conversacion: _, ...visible } = hilo;
+    // pendiente: the message whose answer is on its way, not saved until it arrives.
+    const pendiente = pendientes.get(`${memoria.id}/${hilo.id}`);
+    return c.json({ ...visible, ...(pendiente && { pendiente }) });
+  });
+
+  // Renames a hilo: its title is the only thing the docente changes.
+  app.patch('/api/memorias/:id/hilos/:hilo', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const cambio = leerTitulo(await c.req.json().catch(() => undefined));
+    if (typeof cambio === 'string') return c.json({ error: cambio }, 400);
+    const hilo = await enCola(async () => {
+      const hilos = await almacen.hilos(memoria.id);
+      const i = hilos.findIndex((h) => h.id === c.req.param('hilo'));
+      if (i < 0) return undefined;
+      hilos[i] = { ...hilos[i], ...cambio };
+      await almacen.guardarHilos(memoria.id, hilos);
+      return resumen(hilos[i]);
+    });
+    return hilo ? c.json(hilo) : c.json(noExisteHilo, 404);
+  });
+
+  app.delete('/api/memorias/:id/hilos/:hilo', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const borrado = await enCola(async () => {
+      const hilos = await almacen.hilos(memoria.id);
+      const quedan = hilos.filter((h) => h.id !== c.req.param('hilo'));
+      if (quedan.length === hilos.length) return false;
+      await almacen.guardarHilos(memoria.id, quedan);
+      return true;
+    });
+    return borrado ? c.body(null, 204) : c.json(noExisteHilo, 404);
   });
 
   app.delete('/api/memorias/:id', async (c) =>

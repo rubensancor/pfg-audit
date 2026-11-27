@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
 import { seccionDe, type Marcador } from './Indice.tsx';
 import { MOTIVOS, type CambiosPregunta, type Generacion, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
@@ -363,7 +364,11 @@ export function Margen({
   irACita,
   parrafos,
   seleccion,
+  hilos,
+  abrirHilo,
 }: {
+  hilos: ResumenHilo[];
+  abrirHilo: (hilo: string) => void;
   estado?: Estado;
   marcadores: Marcador[];
   pagina: number;
@@ -411,8 +416,11 @@ export function Margen({
   const { generacion } = estado;
   const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
-  // The pages with preguntas, and the current one even without, so «estás aquí» always has its place.
-  const paginasConPreguntas = [...new Set([...visibles.map((h) => h.pagina), pagina])].sort((a, b) => a - b);
+  const conAmbito = hilos.filter((h) => h.ambito);
+  // The pages with preguntas or hilos, and the current one even without, so «estás aquí» always has its place.
+  const paginasConPreguntas = [...new Set([...visibles.map((h) => h.pagina), ...conAmbito.map((h) => h.ambito!.pagina), pagina])].sort(
+    (a, b) => a - b,
+  );
 
   return (
     <aside className="margen" aria-label="Preguntas de la memoria">
@@ -454,6 +462,14 @@ export function Margen({
               {seccion && ` · ${seccion.titulo}`}
               {n === pagina && <span>estás aquí</span>}
             </h3>
+            {conAmbito
+              .filter((h) => h.ambito!.pagina === n)
+              .map((h) => (
+                <button key={h.id} className="marca-hilo" title={describirAmbito(h.ambito)} onClick={() => abrirHilo(h.id)}>
+                  <span aria-hidden="true">💬 </span>
+                  {`Abrir el hilo «${tituloVisible(h)}»`}
+                </button>
+              ))}
             {visibles
               .filter((h) => h.pagina === n)
               .map((h) => (

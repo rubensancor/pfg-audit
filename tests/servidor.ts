@@ -26,6 +26,19 @@ export function servidorDePrueba() {
     async get(ruta: string) {
       return (await fetch(`${s.base}${ruta}`)).json();
     },
+    // Opens a hilo on the ámbito given (none: the whole memoria). ruta: where to get it; enviar: posts a message.
+    async abrirHilo(id: string, ambito?: object) {
+      const res = await fetch(`${s.base}/api/memorias/${id}/hilos`, { method: 'POST', body: JSON.stringify(ambito ?? {}) });
+      const hilo = await res.clone().json();
+      const ruta = `/api/memorias/${id}/hilos/${hilo.id}`;
+      const enviar = (cuerpo: unknown) =>
+        fetch(`${s.base}${ruta}/mensajes`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cuerpo),
+        });
+      return { res, hilo, ruta, enviar };
+    },
     // Until the initial generation of a memoria's preguntas ends.
     async esperarLista(id: string) {
       for (let i = 0; i < 100; i++) {

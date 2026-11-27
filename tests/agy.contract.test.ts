@@ -6,7 +6,7 @@ import { partes } from '../server/chat.ts';
 import { leerConfig } from '../server/config.ts';
 import { extraer } from '../server/extraccion.ts';
 import { MOTIVOS, aceptarPropuestos } from '../server/preguntas.ts';
-import { crearModeloAgy } from '../server/modelo.ts';
+import { ConversacionPerdida, crearModeloAgy } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 
 // Contract test against the real agy: uses quota and needs a signed-in session, so it only runs
@@ -52,6 +52,32 @@ test.runIf(process.env.PFG_AUDIT_AGY)(
       });
       expect(segunda.conversacion).toBe(primera.conversacion);
       expect(segunda.respuesta).toMatch(/moderna/i);
+    } finally {
+      await rm(carpeta, { recursive: true, force: true });
+    }
+  },
+  10 * 60 * 1000,
+);
+
+// Records what agy does with a conversation id it doesn't have. agy 1.5.18 warns
+// «conversation "…" not found» on stderr and goes on; the answer must not be taken as the hilo's.
+test.runIf(process.env.PFG_AUDIT_AGY)(
+  'con un id de conversación que agy no tiene, conversar avisa de que la conversación se ha perdido',
+  async () => {
+    const { paginas } = await extraer(await crearPdf(MEMORIA));
+    const carpeta = await mkdtemp(join(tmpdir(), 'pfg-audit-agy-'));
+    try {
+      const modelo = crearModeloAgy(await leerConfig('config.json'));
+
+      const conversando = modelo.conversar({
+        paginas,
+        carpeta,
+        mensaje: '¿Qué base de datos eligen?',
+        pagina: 1,
+        conversacion: '00000000-0000-4000-8000-000000000000',
+      });
+
+      await expect(conversando).rejects.toBeInstanceOf(ConversacionPerdida);
     } finally {
       await rm(carpeta, { recursive: true, force: true });
     }

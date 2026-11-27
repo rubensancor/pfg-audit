@@ -46,7 +46,8 @@ test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al gene
   });
   expect(generacion).toEqual({ estado: 'fallida', causa, error: expect.stringMatching(mensaje) });
 
-  for (const res of [await post('/chat', { mensaje: 'Hola', pagina: 1 }), await post('/preguntas/proponer', { ambito: 'pagina', pagina: 1 })]) {
+  const { enviar } = await s.abrirHilo(id);
+  for (const res of [await enviar({ mensaje: 'Hola', pagina: 1 }), await post('/preguntas/proponer', { ambito: 'pagina', pagina: 1 })]) {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ causa, error: expect.stringMatching(mensaje) });
   }

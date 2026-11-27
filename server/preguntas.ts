@@ -51,7 +51,8 @@ export function leerCambios(datos: unknown): CambiosPregunta | string {
 // The ámbito the docente points at: a selection, a paragraph or a page. A page-wide one has no cita;
 // a paragraph's cita is the whole paragraph; a selection's is any text found on the page.
 // Gives the page and the text a pregunta there must stay inside, or why the ámbito is not valid.
-function leerAmbito(datos: Record<string, unknown>, paginas: Pagina[]): { pagina: Pagina; texto: string } | string {
+// A hilo opens on an ámbito read the same way.
+export function leerAmbito(datos: Record<string, unknown>, paginas: Pagina[]): { pagina: Pagina; texto: string } | string {
   const { ambito, pagina, cita } = datos;
   const p = paginas.find((p) => p.numero === pagina);
   if (!p) return 'Esa página no existe.';

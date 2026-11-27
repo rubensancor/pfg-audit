@@ -4,7 +4,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../server/preguntas.ts';
-import { Chat } from './Chat.tsx';
+import { Chat, useHilos } from './Chat.tsx';
 import { Guion } from './Guion.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
 import { Margen, preguntasDeLaPagina, usePreguntas } from './Margen.tsx';
@@ -146,6 +146,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [verGuion, setVerGuion] = useState(false);
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
   const { estado, reintentar, cambiar, crear, pedir, anadir } = usePreguntas(id, alCambiarEstado);
+  const hilos = useHilos(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
   const cuerpo = useRef<HTMLDivElement>(null);
@@ -276,6 +277,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
             <Indice marcadores={marcadores} estado={estado} pagina={pagina} irA={irA} />
             <Chat
               id={id}
+              hilos={hilos}
               pagina={pagina}
               seleccion={seleccion}
               parrafos={parrafos[pagina - 1] ?? []}
@@ -352,6 +354,8 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                 irACita={irACita}
                 parrafos={parrafos[pagina - 1] ?? []}
                 seleccion={seleccion}
+                hilos={hilos.hilos}
+                abrirHilo={hilos.abrir}
               />
             </div>
           </div>

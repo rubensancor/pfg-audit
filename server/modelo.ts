@@ -1,4 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
+import type { AmbitoHilo, Mensaje } from './chat.ts';
 import type { Pagina } from './extraccion.ts';
 import { MAX_PREGUNTAS, MOTIVOS, type Pregunta, type PreguntaCandidata } from './preguntas.ts';
 
@@ -12,7 +13,8 @@ export type EntradaPreguntas = {
   ambito?: { paginas: Pagina[]; existentes: Pregunta[] };
 };
 
-// conversacion: the Antigravity conversation to continue; without it a new one starts.
+// conversacion: the Antigravity conversation to continue; without it a new one starts, with the memoria,
+// the hilo's ámbito, if any, and its historial: the messages so far, when the conversation was lost.
 export type EntradaChat = {
   paginas: Pagina[];
   carpeta: string;
@@ -20,6 +22,8 @@ export type EntradaChat = {
   pagina: number;
   seleccion?: string;
   conversacion?: string;
+  ambito?: AmbitoHilo;
+  historial?: Mensaje[];
 };
 export type RespuestaChat = { respuesta: string; conversacion: string };
 
@@ -57,15 +61,15 @@ export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: 
       return (resultado.structured_output as { preguntas: PreguntaCandidata[] }).preguntas;
     },
 
-    // The memoria goes only in the first message: the conversation keeps it for the next ones.
-    async conversar({ paginas, carpeta, mensaje, pagina, seleccion, conversacion }) {
+    // The memoria and the ámbito go only in the first message: the conversation keeps them for the next ones.
+    async conversar({ paginas, carpeta, mensaje, pagina, seleccion, conversacion, ambito, historial }) {
       const contexto = `[El docente está en la página ${pagina}.]${
         seleccion ? `\n[Ha seleccionado este texto de esa página:\n<<<\n${seleccion}\n>>>]` : ''
       }\n\nMensaje del docente:\n${mensaje}`;
       const resultado = await ejecutarAgy({
         carpeta,
         modelo: opciones.modeloChat,
-        mensaje: conversacion ? contexto : `${INSTRUCCIONES_CHAT}\n\n${textoPaginado(paginas)}\n\n${contexto}`,
+        mensaje: conversacion ? contexto : `${inicioDeConversacion(paginas, ambito, historial)}\n\n${contexto}`,
         conversacion,
       });
       return { respuesta: resultado.response as string, conversacion: resultado.conversation_id as string };
@@ -88,6 +92,30 @@ export class FalloModelo extends Error {
     super(causa === 'otro' ? `Antigravity ha fallado: ${detalle}` : MENSAJES[causa]);
     this.causa = causa;
   }
+}
+
+// agy no longer has the conversation the hilo continues (e.g. Antigravity's data was cleared).
+export class ConversacionPerdida extends Error {
+  constructor() {
+    super('Antigravity ya no tiene la conversación de este hilo.');
+  }
+}
+
+// What starts a hilo's conversation: the instructions, the memoria and, if any, the hilo's ámbito and
+// the messages it had when its conversation was lost.
+export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, historial: Mensaje[] = []): string {
+  const sobre = !ambito
+    ? ''
+    : ambito.tipo === 'pagina'
+      ? `\n\nEn esta conversación el docente habla de la página ${ambito.pagina}.`
+      : `\n\nEn esta conversación el docente habla de este texto de la página ${ambito.pagina}:\n<<<\n${ambito.cita}\n>>>`;
+  const lineas = historial.map((m) =>
+    m.rol === 'docente'
+      ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
+      : `Tú: ${m.partes.map((p) => (typeof p === 'string' ? p : `[p. ${p.pagina}]`)).join('')}`,
+  );
+  const previa = lineas.length ? `\n\nEsta conversación ya había empezado. Esto es lo que se dijo:\n${lineas.join('\n\n')}` : '';
+  return `${INSTRUCCIONES_CHAT}\n\n${textoPaginado(paginas)}${sobre}${previa}`;
 }
 
 // From what agy prints on failure: its error text and the gRPC status in its AGY_ERROR line.
@@ -245,8 +273,16 @@ async function ejecutarAgy(opciones: {
       }
     })
     .find((e) => e.event === 'result')?.result;
-  if (resultado?.status === 'SUCCESS' && (opciones.esquema ? resultado.structured_output : resultado.response))
+  // agy 1.5.18, given a conversation it doesn't have, warns «conversation "…" not found» on stderr and
+  // goes on (checked before signing in); an answer then comes from a conversation without the memoria.
+  const perdida =
+    opciones.conversacion &&
+    (errores.includes(`conversation "${opciones.conversacion}" not found`) ||
+      (resultado?.conversation_id && resultado.conversation_id !== opciones.conversacion));
+  if (resultado?.status === 'SUCCESS' && (opciones.esquema ? resultado.structured_output : resultado.response)) {
+    if (perdida) throw new ConversacionPerdida();
     return resultado;
+  }
   const detalle = resultado?.error || errores.trim() || (codigo === null ? 'tardó demasiado y se detuvo' : `salió con código ${codigo}`);
   // Not all of stderr: an unrelated line saying "log in" or "network" would mislead.
   throw new FalloModelo(causaDelFallo(`${detalle}\n${errores.match(/^AGY_ERROR:.*$/m)?.[0] ?? ''}`), detalle);
