@@ -1,5 +1,3 @@
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { tituloDe } from '../server/chat.ts';
 import { ConversacionPerdida, inicioDeConversacion, type EntradaChat, type RespuestaChat } from '../server/modelo.ts';
@@ -91,31 +89,6 @@ test('dos hilos de una memoria mantienen conversaciones separadas, y el título 
   ]);
   // The Antigravity conversation stays in the server.
   expect(await s.get(general.ruta)).not.toHaveProperty('conversacion');
-});
-
-test('una memoria con la conversación de la v1 la muestra como un hilo sin ámbito, que continúa esa conversación', async () => {
-  const { id } = await memoria();
-  const mensajes = [
-    { rol: 'docente', texto: '¿Qué base de datos eligen?', pagina: 1 },
-    { rol: 'chat', partes: ['PostgreSQL ', { pagina: 1, existe: true }] },
-  ];
-  await writeFile(join(s.carpetaDatos, id, 'chat.json'), JSON.stringify({ conversacion: 'conv-v1', mensajes }));
-  let continuada: string | undefined;
-  s.conversar = async (e) => {
-    continuada = e.conversacion;
-    return { respuesta: 'Por la integridad.', conversacion: 'conv-v1' };
-  };
-
-  const { hilos: lista } = await hilos(id);
-  expect(lista).toEqual([{ id: expect.any(String), titulo: '¿Qué base de datos eligen?' }]);
-  const ruta = `/api/memorias/${id}/hilos/${lista[0].id}`;
-  expect((await s.get(ruta)).mensajes).toEqual(mensajes);
-
-  const res = await fetch(`${s.base}${ruta}/mensajes`, { method: 'POST', body: JSON.stringify({ mensaje: '¿Por qué?', pagina: 1 }) });
-  expect(res.status).toBe(201);
-  expect(continuada).toBe('conv-v1');
-  expect((await s.get(ruta)).mensajes).toHaveLength(4);
-  expect((await hilos(id)).hilos).toHaveLength(1);
 });
 
 test('con una respuesta en curso, el hilo devuelve el mensaje enviado y no acepta otro; los demás hilos siguen', async () => {

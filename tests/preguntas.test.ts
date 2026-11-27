@@ -1,5 +1,3 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { aceptarPropuestos, type Motivo } from '../server/preguntas.ts';
 import type { Pagina } from '../server/extraccion.ts';
@@ -32,27 +30,6 @@ test('cargar una memoria no llama al modelo y la memoria llega sin preguntas ni 
   expect((await fetch(`${s.base}/api/memorias/${cargada.id}/preguntas/generar`, { method: 'POST' })).status).toBe(404);
   expect(llamado).toBe(false);
 });
-
-test.each([{ estado: 'generando' }, { estado: 'fallida', error: 'cuota agotada' }, { estado: 'lista' }])(
-  'una memoria antigua con estado de generación guardado ($estado) se abre sin error y sin ese estado',
-  async (generacion) => {
-    const id = '0f8e2c3a-1b2c-4d5e-8f90-123456789abc';
-    const carpeta = join(s.carpetaDatos, id);
-    await mkdir(carpeta, { recursive: true });
-    await writeFile(
-      join(carpeta, 'memoria.json'),
-      JSON.stringify({ id, nombre: 'antigua.pdf', cargada: '2026-05-01T10:00:00.000Z', paginas: [{ numero: 1, parrafos: ['Uno.'] }], paginasSinTexto: [] }),
-    );
-    await writeFile(join(carpeta, 'generacion.json'), JSON.stringify(generacion));
-
-    const res = await fetch(`${s.base}/api/memorias/${id}`);
-
-    expect(res.status).toBe(200);
-    expect(await res.json()).not.toHaveProperty('generacion');
-    expect(await s.get(`/api/memorias/${id}/preguntas`)).toEqual({ preguntas: [] });
-    expect((await s.get('/api/memorias'))[0]).not.toHaveProperty('generacion');
-  },
-);
 
 const pagina = (numero: number, ...parrafos: string[]): Pagina => ({ numero, parrafos });
 

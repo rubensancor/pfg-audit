@@ -591,8 +591,8 @@ main {
   --highlight-bg-color: color-mix(in srgb, var(--m) 35%, transparent);
 }
 
-/* An elegida's cita is underlined too, so it doesn't rely on the tint alone. */
-.textLayer .highlight.elegida {
+/* The cita of a pregunta in the guion is underlined too, so it doesn't rely on the tint alone. */
+.textLayer .highlight.en-guion {
   box-shadow: inset 0 -2.5px var(--m);
 }
 
@@ -631,7 +631,7 @@ main {
 }
 
 .origen,
-.pregunta .elegida {
+.pregunta .en-guion {
   font-size: 0.75rem;
   color: var(--suave);
 }
@@ -645,11 +645,11 @@ main {
   border-style: dashed;
 }
 
-.pregunta-elegida {
+.pregunta-guion {
   box-shadow: inset 0 0 0 2px var(--acento);
 }
 
-.pregunta .elegida {
+.pregunta .en-guion {
   margin-left: 0.5rem;
   font-weight: 600;
   color: var(--acento);
@@ -813,7 +813,7 @@ main {
   color: var(--suave);
 }
 
-.indice i.elegidas {
+.indice i.en-guion {
   background: color-mix(in srgb, var(--ok) 15%, transparent);
   color: var(--ok);
   font-weight: 600;
@@ -1223,7 +1223,7 @@ main {
   display: none;
 }
 
-/* The cita of the pregunta being asked stands out from the other elegidas. */
+/* The cita of the pregunta being asked stands out from the rest of the guion. */
 .textLayer .highlight.actual {
   --highlight-bg-color: color-mix(in srgb, var(--m) 45%, transparent);
   outline: 2px solid var(--m);

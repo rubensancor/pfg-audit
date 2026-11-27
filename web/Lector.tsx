@@ -25,7 +25,7 @@ type TextoPintado = { items: ItemTexto[]; divs: HTMLElement[] };
 // A page's size at 100 %.
 type Tamano = { ancho: number; alto: number };
 
-// A cita to highlight and the classes that say its pregunta's motivo and whether it is elegida.
+// A cita to highlight and the classes that say its pregunta's motivo and whether it is in the guion.
 type Marca = { cita: string; clase: string };
 
 // Highlights the tramos as pdf.js's own viewer does, splitting each item's element so the
@@ -152,7 +152,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   // The page being read when the defensa started, to come back to it.
   const paginaLectura = useRef<number>(undefined);
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
-  const { estado, cambiar, crear, pedir, borrador, anadir, ligar } = usePreguntas(id, alCambiarEstado);
+  const { estado, cambiar, crear, borrar, pedir, borrador, anadir, ligar } = usePreguntas(id, alCambiarEstado);
   const hilos = useHilos(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
@@ -292,13 +292,13 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     irACita(pregunta);
   }
 
-  // In the defensa, only the elegidas' citas, the one being asked standing out.
+  // In the defensa, only the citas of the guion, the one being asked standing out.
   const marcasDe = (numero: number) =>
     preguntasDeLaPagina(estado, numero)
-      .filter((p) => !defensa || p.estado === 'elegida')
+      .filter((p) => !defensa || p.estado === 'guion')
       .map((p) => ({
         cita: p.cita,
-        clase: `m-${p.motivo} h-${p.id}${p.estado === 'elegida' ? ' elegida' : ''}${defensa && p.id === activa ? ' actual' : ''}`,
+        clase: `m-${p.motivo} h-${p.id}${p.estado === 'guion' ? ' en-guion' : ''}${defensa && p.id === activa ? ' actual' : ''}`,
       }));
 
   // Steps of 10 %, from whatever size the page has now.
@@ -397,6 +397,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               </div>
               {!defensa && (
                 <Margen estado={estado} marcadores={marcadores} pagina={pagina} cambiar={cambiar}
+                  borrar={borrar}
                   crear={crear}
                   pedir={pedir}
                   borrador={borrador}

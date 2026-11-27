@@ -106,7 +106,7 @@ test('desde una respuesta del chat se crea una pregunta propia que la guarda com
       formulacion: '¿Por qué PostgreSQL?',
       porque: 'No justifica la elección de PostgreSQL (p. 1).',
       origen: 'propio',
-      estado: 'pendiente',
+      estado: 'guion',
     },
   ]);
 });
@@ -137,7 +137,7 @@ test('una petición de preguntas en el chat propone preguntas sobre las páginas
   expect(recibido!.paginas.map((p) => p.numero)).toEqual([2, 3]);
   expect(recibido!.existentes.map((h) => h.cita)).toEqual(['20 ms']);
   // Outside the ámbito and repeating an existing cita are left out.
-  expect(preguntas).toMatchObject([{ pagina: 3, cita: 'Usamos una caché.', origen: 'propuesto', estado: 'pendiente' }]);
+  expect(preguntas).toMatchObject([{ pagina: 3, cita: 'Usamos una caché.', origen: 'propuesto', estado: 'propuesta' }]);
   expect(contestacion).toEqual({
     rol: 'chat',
     partes: ['De acuerdo. He propuesto 1 pregunta nueva sobre ', { pagina: 2, existe: true }, '–', { pagina: 3, existe: true }, '.'],
@@ -202,20 +202,21 @@ test('las instrucciones del chat le dicen al modelo que pregunte sobre qué pág
   expect(inicioDeConversacion([{ numero: 1, parrafos: ['Uno.'] }])).toMatch(/memoria entera.*pregúntale sobre qué páginas/);
 });
 
-test('una conversación empezada en la v1, que aún pide preguntas con [hilos p. A-B], las sigue obteniendo', async () => {
+test('la marca [hilos p. A-B] de la v1 ya no pide preguntas', async () => {
   const { id, enviar } = await conMemoria();
   s.conversar = async () => ({ respuesta: 'De acuerdo. [hilos p. 2]', conversacion: 'c' });
-  let paginas: number[] = [];
-  s.proponerPreguntas = async ({ ambito }) => {
-    paginas = ambito!.paginas.map((p) => p.numero);
+  let llamado = false;
+  s.proponerPreguntas = async () => {
+    llamado = true;
     return [];
   };
 
   const res = await enviar({ mensaje: 'Dame preguntas de la página 2', pagina: 1 });
 
   expect(res.status).toBe(201);
-  expect(paginas).toEqual([2]);
-  expect((await res.json()).partes).toEqual(['De acuerdo. No he encontrado preguntas nuevas sobre ', { pagina: 2, existe: true }, '.']);
+  expect(llamado).toBe(false);
+  expect(await res.json()).not.toHaveProperty('preguntas');
+  expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toEqual([]);
 });
 
 test('un mensaje inválido se rechaza y un fallo del modelo se cuenta sin guardar nada', async () => {

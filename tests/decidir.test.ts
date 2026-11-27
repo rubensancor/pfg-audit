@@ -23,16 +23,23 @@ async function conUnaPregunta() {
   return { id, pregunta, cambiar, guardado };
 }
 
-test('una pregunta pasa de pendiente a elegida o descartada, y de vuelta', async () => {
+test('una propuesta pasa al guion o a descartada, y una descartada vuelve al guion', async () => {
   const { pregunta, cambiar, guardado } = await conUnaPregunta();
-  expect(pregunta.estado).toBe('pendiente');
+  expect(pregunta.estado).toBe('propuesta');
 
-  for (const estado of ['elegida', 'pendiente', 'descartada', 'elegida', 'descartada', 'pendiente']) {
+  for (const estado of ['guion', 'descartada', 'guion', 'propuesta', 'descartada']) {
     const res = await cambiar({ estado });
     expect(res.status).toBe(200);
     expect((await res.json()).estado).toBe(estado);
     expect((await guardado()).estado).toBe(estado);
   }
+});
+
+test('los estados de antes ya no existen', async () => {
+  const { cambiar, guardado } = await conUnaPregunta();
+
+  for (const estado of ['pendiente', 'elegida']) expect((await cambiar({ estado })).status).toBe(400);
+  expect((await guardado()).estado).toBe('propuesta');
 });
 
 test('se reescribe la formulación de una pregunta y se añaden, editan y quitan sus repreguntas', async () => {
@@ -73,24 +80,34 @@ test('los cambios no válidos se rechazan y no tocan la pregunta', async () => {
   for (const cambios of [{ estado: 'archivado' }, { formulacion: '  ' }, { repreguntas: '¿Y?' }, { repreguntas: [3] }, { contexto: 3 }])
     expect((await cambiar(cambios)).status).toBe(400);
   // Only the docente's fields change: the rest of the pregunta is what the tool checked.
-  await cambiar({ cita: 'Otra cita', origen: 'propio', estado: 'elegida' });
+  await cambiar({ cita: 'Otra cita', origen: 'propio', estado: 'guion' });
 
-  expect(await guardado()).toEqual({ ...pregunta, estado: 'elegida' });
+  expect(await guardado()).toEqual({ ...pregunta, estado: 'guion' });
 });
 
 test('una pregunta que no existe da 404', async () => {
   const { id } = await conUnaPregunta();
-  const res = await fetch(`${s.base}/api/memorias/${id}/preguntas/no-existe`, { method: 'PATCH', body: '{"estado":"elegida"}' });
+  const res = await fetch(`${s.base}/api/memorias/${id}/preguntas/no-existe`, { method: 'PATCH', body: '{"estado":"guion"}' });
   expect(res.status).toBe(404);
 });
 
-test('la lista de memorias dice cuántas preguntas ha elegido el docente en cada una', async () => {
+test('la lista de memorias dice cuántas preguntas hay en el guion de cada una', async () => {
   const { cambiar } = await conUnaPregunta();
-  expect((await s.get('/api/memorias'))[0].elegidas).toBe(0);
+  expect((await s.get('/api/memorias'))[0].enGuion).toBe(0);
 
-  await cambiar({ estado: 'elegida' });
-  expect((await s.get('/api/memorias'))[0].elegidas).toBe(1);
+  await cambiar({ estado: 'guion' });
+  expect((await s.get('/api/memorias'))[0].enGuion).toBe(1);
 
   await cambiar({ estado: 'descartada' });
-  expect((await s.get('/api/memorias'))[0].elegidas).toBe(0);
+  expect((await s.get('/api/memorias'))[0].enGuion).toBe(0);
+});
+
+test('una pregunta propia cuenta en el guion de la lista de memorias desde que se crea', async () => {
+  const { id } = await conUnaPregunta();
+  await fetch(`${s.base}/api/memorias/${id}/preguntas`, {
+    method: 'POST',
+    body: JSON.stringify({ ambito: 'pagina', pagina: 1, motivo: 'decision', formulacion: '¿Qué más?' }),
+  });
+
+  expect((await s.get('/api/memorias'))[0].enGuion).toBe(1);
 });
