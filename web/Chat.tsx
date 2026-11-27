@@ -12,6 +12,8 @@ export function useHilos(id: string) {
   const [hilos, setHilos] = useState<ResumenHilo[]>([]);
   const [abierto, setAbierto] = useState<string | undefined>(() => leer(`hilo-abierto:${id}`, undefined));
   const [error, setError] = useState<string>();
+  // What a hilo just opened from the selection bar starts with in its message box, not sent.
+  const [borradorInicial, setBorradorInicial] = useState<{ hilo: string; texto: string }>();
 
   const recargar = useCallback(
     () =>
@@ -30,11 +32,13 @@ export function useHilos(id: string) {
     guardar(`hilo-abierto:${id}`, hilo ?? null);
   };
 
-  async function nuevo(ambito?: object) {
+  // texto: what its message box starts with.
+  async function nuevo(ambito?: object, texto?: string) {
     const res = await fetch(`/api/memorias/${id}/hilos`, { method: 'POST', body: JSON.stringify(ambito ?? {}) });
     const hilo = await res.json();
     if (!res.ok) throw new Error(hilo.error);
     setHilos((h) => [...h, hilo]);
+    setBorradorInicial(texto ? { hilo: hilo.id, texto } : undefined);
     abrir(hilo.id);
     return hilo as ResumenHilo;
   }
@@ -55,7 +59,7 @@ export function useHilos(id: string) {
 
   // A remembered hilo that no longer exists opens nothing.
   const actual = hilos.find((h) => h.id === abierto);
-  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error };
+  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error, borradorInicial };
 }
 
 export type Hilos = ReturnType<typeof useHilos>;
@@ -134,24 +138,23 @@ export function Chat(props: Props) {
   );
 }
 
-// Opens a hilo on the selection, a paragraph or the page being read, or on the whole memoria.
-function NuevoHilo({ hilos, pagina, seleccion, parrafos }: Props) {
+// Opens a hilo on a paragraph or the page being read, or on the whole memoria; one on the selection opens from
+// the selection bar.
+function NuevoHilo({ hilos, pagina, parrafos }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [ambito, setAmbito] = useState('memoria');
-  const [fijada, setFijada] = useState(''); // the selection when the form opened
   const [parrafo, setParrafo] = useState(0);
   const [error, setError] = useState<string>();
 
   function desplegar() {
-    setFijada(seleccion);
-    setAmbito(seleccion ? 'seleccion' : 'memoria');
+    setAmbito('memoria');
     setError(undefined);
     setAbierto(true);
   }
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
-    const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
+    const cita = citaDelAmbito(ambito, '', parrafos[parrafo]);
     try {
       await hilos.nuevo(ambito === 'memoria' ? undefined : { ambito, pagina, cita });
     } catch (e) {
@@ -159,19 +162,17 @@ function NuevoHilo({ hilos, pagina, seleccion, parrafos }: Props) {
     }
   }
 
-  if (!abierto) return <button onClick={desplegar}>{seleccion ? 'Nuevo hilo sobre la selección' : 'Nuevo hilo'}</button>;
+  if (!abierto) return <button onClick={desplegar}>Nuevo hilo</button>;
   return (
     <form className="edicion" aria-label="Nuevo hilo" onSubmit={(e) => void enviar(e)}>
       <label>
         Sobre
         <select value={ambito} onChange={(e) => setAmbito(e.target.value)}>
           <option value="memoria">Toda la memoria</option>
-          {fijada && <option value="seleccion">La selección</option>}
           {parrafos.length > 0 && <option value="parrafo">Un párrafo de la página {pagina}</option>}
           <option value="pagina">La página {pagina}</option>
         </select>
       </label>
-      {ambito === 'seleccion' && <blockquote>{fijada}</blockquote>}
       {ambito === 'parrafo' && (
         <label>
           Párrafo
@@ -200,7 +201,7 @@ function NuevoHilo({ hilos, pagina, seleccion, parrafos }: Props) {
 function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear, alRecibirPreguntas }: Props & { hilo: ResumenHilo }) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [pendiente, setPendiente] = useState<Mensaje>();
-  const [texto, setTexto] = useState('');
+  const [texto, setTexto] = useState(() => (hilos.borradorInicial?.hilo === hilo.id ? hilos.borradorInicial.texto : ''));
   // Kept when the selection collapses as the docente clicks into the message box; dropped on another page.
   const [adjunta, setAdjunta] = useState('');
   const [renombrando, setRenombrando] = useState<string>();
@@ -342,7 +343,14 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
         )}
         <label>
           Mensaje
-          <textarea value={texto} onChange={(e) => setTexto(e.target.value)} required />
+          <textarea
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            required
+            autoFocus={hilos.borradorInicial?.hilo === hilo.id}
+            // The cursor after the text, where the docente goes on writing.
+            onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
+          />
         </label>
         <button type="submit" disabled={pendiente !== undefined}>
           Enviar

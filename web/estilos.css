@@ -551,7 +551,8 @@ main {
   }
 }
 
-.pregunta {
+.pregunta,
+article.anotacion {
   background: var(--panel);
   border: 1px solid var(--borde);
   border-radius: 8px;
@@ -559,8 +560,51 @@ main {
 }
 
 .pregunta p,
-.pregunta blockquote {
+.pregunta blockquote,
+article.anotacion p,
+article.anotacion blockquote {
   margin: 0.5rem 0 0;
+}
+
+/* The anotación's card: dashed in its ochre, like its mark on the page. */
+article.anotacion {
+  border: 1px dashed var(--m);
+  cursor: pointer;
+}
+
+article.anotacion.lejos {
+  opacity: 0.55;
+}
+
+article.anotacion.lejos:hover,
+article.anotacion.lejos:focus-within {
+  opacity: 1;
+}
+
+.tipo-anotacion {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--suave);
+}
+
+article.anotacion label {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--suave);
+}
+
+article.anotacion label textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--texto);
+}
+
+/* Kept in the page while empty, so screen readers hear it when it says «Guardado». */
+article.anotacion .nota:empty {
+  margin: 0;
 }
 
 .motivo {
@@ -591,9 +635,26 @@ main {
   --highlight-bg-color: color-mix(in srgb, var(--m) 35%, transparent);
 }
 
-/* An elegida's cita is underlined too, so it doesn't rely on the tint alone. */
-.textLayer .highlight.elegida {
+/* The cita of a pregunta in the guion is underlined too, so it doesn't rely on the tint alone. */
+.textLayer .highlight.en-guion {
   box-shadow: inset 0 -2.5px var(--m);
+}
+
+/* An anotación is no motivo: a neutral ochre, apart from the six, and dashed around so it doesn't rely on the tint. */
+/* Its own variable: a piece of the page under an anotación and a pregunta keeps the pregunta's --m. */
+:root {
+  --ocre: #8a6a2c;
+}
+
+article.anotacion,
+.tipo-anotacion {
+  --m: var(--ocre);
+}
+
+.textLayer .highlight.anotacion {
+  --highlight-bg-color: color-mix(in srgb, var(--ocre) 22%, transparent);
+  outline: 1.5px dashed var(--ocre);
+  outline-offset: -1px;
 }
 
 .punto {
@@ -631,7 +692,7 @@ main {
 }
 
 .origen,
-.pregunta .elegida {
+.pregunta .en-guion {
   font-size: 0.75rem;
   color: var(--suave);
 }
@@ -645,11 +706,11 @@ main {
   border-style: dashed;
 }
 
-.pregunta-elegida {
+.pregunta-guion {
   box-shadow: inset 0 0 0 2px var(--acento);
 }
 
-.pregunta .elegida {
+.pregunta .en-guion {
   margin-left: 0.5rem;
   font-weight: 600;
   color: var(--acento);
@@ -813,10 +874,15 @@ main {
   color: var(--suave);
 }
 
-.indice i.elegidas {
+.indice i.en-guion {
   background: color-mix(in srgb, var(--ok) 15%, transparent);
   color: var(--ok);
   font-weight: 600;
+}
+
+/* The propuestas keep the plain grey; the anotaciones get their ochre, as in the margin. */
+.indice i.anotaciones .icono {
+  color: var(--ocre);
 }
 
 .indice small {
@@ -1223,7 +1289,7 @@ main {
   display: none;
 }
 
-/* The cita of the pregunta being asked stands out from the other elegidas. */
+/* The cita of the pregunta being asked stands out from the rest of the guion. */
 .textLayer .highlight.actual {
   --highlight-bg-color: color-mix(in srgb, var(--m) 45%, transparent);
   outline: 2px solid var(--m);
@@ -1286,4 +1352,24 @@ main {
     font: 14px/1.45 var(--sans);
     white-space: pre-wrap;
   }
+}
+
+/* Beside the text selected on the pages, over them. */
+.barra-seleccion {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 340px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+
+.barra-seleccion p {
+  flex-basis: 100%;
+  margin: 0;
 }

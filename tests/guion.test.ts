@@ -13,28 +13,29 @@ const candidato = (pagina: number, cita: string, formulacion: string) => ({
   formulacion,
 });
 
-test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro de cada página, de posición, con su contexto, su porqué y sus apuntes', async () => {
+test('el guion tiene solo las preguntas en el guion, en orden de página y, dentro de cada página, de posición, con su contexto, su porqué y sus apuntes', async () => {
   const pdf = await crearPdf([
     [['Elegimos PostgreSQL frente a MongoDB', 'por la integridad referencial.']],
     [['El sistema responde en 20 ms de media.']],
   ]);
   const { id } = await (await s.cargar(pdf)).json();
-  // Created out of the memoria's order.
+  // Preguntas propias, in the guion from birth, created out of the memoria's order.
   const preguntas: Pregunta[] = [];
-  for (const c of [
-    candidato(2, 'responde en 20 ms', 'B'),
-    candidato(1, 'por la integridad referencial', 'A2'),
-    candidato(1, 'Elegimos PostgreSQL', 'A1'),
-    candidato(2, 'El sistema', 'pendiente'),
-    candidato(1, 'frente a MongoDB', 'descartada'),
-  ])
+  for (const c of [candidato(2, 'responde en 20 ms', 'B'), candidato(1, 'por la integridad referencial', 'A2'), candidato(1, 'Elegimos PostgreSQL', 'A1')])
     preguntas.push(await (await fetch(`${s.base}/api/memorias/${id}/preguntas`, { method: 'POST', body: JSON.stringify({ ...c, ambito: 'seleccion' }) })).json());
+  // Two propuestas: one left undecided, one descartada.
+  const proponer = async (c: ReturnType<typeof candidato>) => {
+    s.proponerPreguntas = async () => [c];
+    const body = JSON.stringify({ ambito: 'pagina', pagina: c.pagina });
+    preguntas.push(...(await (await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body })).json()));
+  };
+  await proponer(candidato(2, 'El sistema', 'propuesta'));
+  await proponer(candidato(1, 'frente a MongoDB', 'descartada'));
   const decidir = (formulacion: string, cambios: object) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/${preguntas.find((h) => h.formulacion === formulacion)!.id}`, {
       method: 'PATCH',
       body: JSON.stringify(cambios),
     });
-  for (const p of ['B', 'A2', 'A1']) await decidir(p, { estado: 'elegida' });
   await decidir('descartada', { estado: 'descartada' });
   await decidir('A1', { formulacion: '¿Por qué PostgreSQL?', repreguntas: ['¿Y MongoDB?'], contexto: 'Lo justifica en el capítulo 3.' });
   const apuntar = (ruta: string, texto: string) => fetch(`${s.base}/api/memorias/${id}${ruta}`, { method: 'PUT', body: JSON.stringify({ texto }) });
@@ -44,9 +45,9 @@ test('el guion tiene solo las preguntas elegidas, en orden de página y, dentro 
   const res = await fetch(`${s.base}/api/memorias/${id}/guion`);
 
   expect(res.status).toBe(200);
-  const { general, preguntas: elegidas } = await res.json();
+  const { general, preguntas: enGuion } = await res.json();
   expect(general).toBe('Expone con soltura.');
-  expect(elegidas.map(({ id: _, ...e }: { id: string }) => e)).toEqual([
+  expect(enGuion.map(({ id: _, ...e }: { id: string }) => e)).toEqual([
     {
       pagina: 1,
       cita: 'Elegimos PostgreSQL',
@@ -73,7 +74,7 @@ test('una pregunta de página entera va en el guion sin cita, antes que las de s
     id: formulacion,
     contexto: '',
     origen: 'propio',
-    estado: 'elegida',
+    estado: 'guion',
     repreguntas: [],
   });
   const paginas = [{ numero: 1, parrafos: ['Figura 3. Arquitectura del sistema.'] }];

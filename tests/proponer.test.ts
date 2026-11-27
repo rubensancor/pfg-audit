@@ -33,7 +33,7 @@ async function conMemoria() {
   return { id, pedir, citas };
 }
 
-test('pedir preguntas sobre una selección, un párrafo o una página las devuelve propuestas y pendientes', async () => {
+test('pedir preguntas sobre una selección, un párrafo o una página las deja como propuestas', async () => {
   const { pedir, citas } = await conMemoria();
   s.proponerPreguntas = async ({ ambito }: EntradaPreguntas) => [candidato(ambito!.paginas[0].parrafos[0].slice(0, 11))];
 
@@ -45,7 +45,7 @@ test('pedir preguntas sobre una selección, un párrafo o una página las devuel
     const res = await pedir(cuerpo);
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
     const [pregunta] = await res.json();
-    expect(pregunta).toMatchObject({ origen: 'propuesto', estado: 'pendiente', repreguntas: [] });
+    expect(pregunta).toMatchObject({ origen: 'propuesto', estado: 'propuesta', repreguntas: [] });
   }
   expect(await citas()).toEqual(['PostgreSQL ', 'El sistema ', 'Usamos una ']);
 });

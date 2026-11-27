@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
+import { TarjetaAnotacion, type Anotaciones } from './Anotaciones.tsx';
 import { seccionDe, type Marcador } from './Indice.tsx';
 import type { Borrador } from '../server/modelo.ts';
 import { MOTIVOS, type CambiosPregunta, type Pregunta, type Motivo } from '../server/preguntas.ts';
@@ -10,23 +11,34 @@ export type Estado = { preguntas: Pregunta[] };
 export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) =>
   estado?.preguntas.filter((p) => p.pagina === pagina && p.estado !== 'descartada') ?? [];
 
-export type Crear = (cuerpo: unknown) => Promise<void>;
+// A pregunta propia as the reader sends it. hilo: the hilo it comes from; anotacion: the one it takes the place of.
+export type DatosPregunta = {
+  ambito: string;
+  pagina: number;
+  cita?: string;
+  motivo: Motivo;
+  formulacion: string;
+  porque?: string;
+  hilo?: string;
+  anotacion?: string;
+};
+export type Crear = (datos: DatosPregunta) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
+export type Borrar = (pregunta: Pregunta) => Promise<void>;
 export type PedirBorrador = (pregunta: Pregunta) => Promise<Borrador>;
 
-// The memoria's preguntas, retried until the server answers.
-// alCambiarEstado lets the list of memorias recount the elegidas.
-export function usePreguntas(id: string, alCambiarEstado: () => void) {
-  const [estado, setEstado] = useState<Estado>();
+// What the server answers at url, asked for again every 2 s until it does; leer takes what is kept from its body.
+export function useReintentado<T>(url: string, leer: (cuerpo: unknown) => T = (cuerpo) => cuerpo as T) {
+  const [valor, setValor] = useState<T>();
 
   useEffect(() => {
     let activo = true;
     let temporizador: ReturnType<typeof setTimeout>;
     const consultar = async () => {
-      const res = await fetch(`/api/memorias/${id}/preguntas`).catch(() => undefined);
+      const res = await fetch(url).catch(() => undefined);
       if (!activo) return;
-      if (res?.ok) setEstado(await res.json());
+      if (res?.ok) setValor(leer(await res.json()));
       else temporizador = setTimeout(consultar, 2000);
     };
     void consultar();
@@ -34,7 +46,15 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
       activo = false;
       clearTimeout(temporizador);
     };
-  }, [id]);
+  }, [url]);
+
+  return [valor, setValor] as const;
+}
+
+// The memoria's preguntas, retried until the server answers.
+// alCambiarEstado lets the list of memorias recount the preguntas in the guion.
+export function usePreguntas(id: string, alCambiarEstado: () => void) {
+  const [estado, setEstado] = useReintentado<Estado>(`/api/memorias/${id}/preguntas`);
 
   const cambiar: Cambiar = async (pregunta, cambios) => {
     const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}`, {
@@ -57,6 +77,16 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     const pregunta = await res.json();
     if (!res.ok) throw new Error(pregunta.error);
     setEstado((e) => e && { ...e, preguntas: [...e.preguntas, pregunta] });
+    // Born in the guion (ADR 0005).
+    alCambiarEstado();
+  };
+
+  // A pregunta propia the docente no longer wants, with its apunte.
+  const borrar: Borrar = async (pregunta) => {
+    const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}`, { method: 'DELETE' });
+    if (!res.ok) throw new Error((await res.json()).error);
+    setEstado((e) => e && { ...e, preguntas: e.preguntas.filter((p) => p.id !== pregunta.id) });
+    alCambiarEstado();
   };
 
   // The model's answer takes a while, so the caller shows that it is waiting.
@@ -86,17 +116,21 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const ligar = (pregunta: string, hilo: string) =>
     setEstado((e) => e && { ...e, preguntas: e.preguntas.map((p) => (p.id === pregunta ? { ...p, hilo } : p)) });
 
-  return { estado, cambiar, crear, pedir, borrador, anadir, ligar };
+  return { estado, cambiar, crear, borrar, pedir, borrador, anadir, ligar };
 }
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
 
-// «Todas» leaves the descartadas out: they are only seen on their own filter.
+// cumple: the preguntas a filter shows; anotaciones, hilos: whether it shows the anotaciones and the hilos' marks.
+// «Todas» shows everything but the descartadas: they are only seen on their own filter.
+const ninguna = () => false;
 const FILTROS = {
-  todas: { nombre: 'Todas', cumple: (p: Pregunta) => p.estado !== 'descartada' },
-  pendiente: { nombre: 'Pendientes', cumple: (p: Pregunta) => p.estado === 'pendiente' },
-  elegida: { nombre: 'En el guion', cumple: (p: Pregunta) => p.estado === 'elegida' },
-  descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada' },
+  todas: { nombre: 'Todas', cumple: (p: Pregunta) => p.estado !== 'descartada', anotaciones: true, hilos: true },
+  guion: { nombre: 'En el guion', cumple: (p: Pregunta) => p.estado === 'guion', anotaciones: false, hilos: false },
+  propuesta: { nombre: 'Propuestas', cumple: (p: Pregunta) => p.estado === 'propuesta', anotaciones: false, hilos: false },
+  anotaciones: { nombre: 'Anotaciones', cumple: ninguna, anotaciones: true, hilos: false },
+  hilos: { nombre: 'Hilos', cumple: ninguna, anotaciones: false, hilos: true },
+  descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada', anotaciones: false, hilos: false },
 } as const;
 
 // The docente's form for the formulacion, the contexto and the repreguntas. A borrador from the model fills
@@ -208,7 +242,7 @@ export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | 
   return undefined;
 }
 
-// The docente's form for a pregunta propia on a selection, a paragraph or the whole page.
+// The docente's button for a pregunta propia on a selection, a paragraph or the whole page, and its form.
 // porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost; hilo: its hilo.
 export function NuevaPregunta({
   pagina,
@@ -225,42 +259,70 @@ export function NuevaPregunta({
   porque?: string;
   hilo?: string;
 }) {
-  const [abierto, setAbierto] = useState(false);
-  const [ambito, setAmbito] = useState('pagina');
-  const [fijada, setFijada] = useState(''); // the selection when the form opened
+  const [fijada, setFijada] = useState<string>(); // the selection when the form opened; set while it is open
+
+  if (fijada === undefined)
+    return (
+      <button onClick={() => setFijada(seleccion)}>
+        {porque ? 'Crear pregunta con esta respuesta' : 'Nueva pregunta'}
+      </button>
+    );
+  return (
+    <FormPregunta
+      pagina={pagina}
+      parrafos={parrafos}
+      fijada={fijada}
+      crear={(datos) => crear({ ...datos, porque, hilo })}
+      cerrar={() => setFijada(undefined)}
+      nota={porque && `Se crea en la página que estás leyendo, la ${pagina}. Pulsa una página citada para llevarlo allí.`}
+    />
+  );
+}
+
+// The form of a pregunta propia. fijada: the selection it is on, if any, chosen as its ámbito.
+// porque: shown to edit only when given, as an anotación's comentario is.
+export function FormPregunta({
+  pagina,
+  parrafos,
+  fijada,
+  crear,
+  cerrar,
+  porque: inicial,
+  nota,
+  enfocar,
+}: {
+  pagina: number;
+  parrafos: string[];
+  fijada: string;
+  crear: Crear;
+  cerrar: () => void;
+  porque?: string;
+  nota?: string;
+  // Focus on the formulación, the one thing left to write.
+  enfocar?: boolean;
+}) {
+  const [ambito, setAmbito] = useState(fijada ? 'seleccion' : 'pagina');
   const [parrafo, setParrafo] = useState(0);
   const [motivo, setMotivo] = useState<Motivo>('explicacion');
   const [formulacion, setFormulacion] = useState('');
+  const [porque, setPorque] = useState(inicial);
   const [error, setError] = useState<string>();
-
-  function abrir() {
-    setFijada(seleccion);
-    setAmbito(seleccion ? 'seleccion' : 'pagina');
-    setAbierto(true);
-  }
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setError(undefined);
     const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
     try {
-      await crear({ ambito, pagina, cita, motivo, formulacion, porque, hilo });
-      setFormulacion('');
-      setAbierto(false);
+      await crear({ ambito, pagina, cita, motivo, formulacion, ...(porque !== undefined && { porque }) });
+      cerrar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido crear la pregunta.');
     }
   }
 
-  if (!abierto)
-    return (
-      <button onClick={abrir}>
-        {porque ? 'Crear pregunta con esta respuesta' : seleccion ? 'Crear pregunta sobre la selección' : 'Nueva pregunta'}
-      </button>
-    );
   return (
     <form className="edicion" aria-label="Nueva pregunta" onSubmit={(e) => void enviar(e)}>
-      {porque && <p className="nota">Se crea en la página que estás leyendo, la {pagina}. Pulsa una página citada para llevarlo allí.</p>}
+      {nota && <p className="nota">{nota}</p>}
       <label>
         Ámbito
         <select value={ambito} onChange={(e) => setAmbito(e.target.value)}>
@@ -292,14 +354,20 @@ export function NuevaPregunta({
           ))}
         </select>
       </label>
+      {porque !== undefined && (
+        <label>
+          Porqué
+          <textarea value={porque} onChange={(e) => setPorque(e.target.value)} />
+        </label>
+      )}
       <label>
         Formulación
-        <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required />
+        <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required autoFocus={enfocar} />
       </label>
       {error && <p role="alert">{error}</p>}
       <div className="acciones">
         <button type="submit">Crear pregunta</button>
-        <button type="button" onClick={() => setAbierto(false)}>
+        <button type="button" onClick={cerrar}>
           Cancelar
         </button>
       </div>
@@ -307,8 +375,8 @@ export function NuevaPregunta({
   );
 }
 
-// Asks the model for preguntas on the selection, a paragraph or the page being read.
-function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number; parrafos: string[]; seleccion: string; pedir: Pedir }) {
+// Asks the model for preguntas on a paragraph or the page being read; on the selection, it is asked in a hilo.
+function PedirPreguntas({ pagina, parrafos, pedir }: { pagina: number; parrafos: string[]; pedir: Pedir }) {
   const [parrafo, setParrafo] = useState(0);
   const [pidiendo, setPidiendo] = useState(false);
   const [aviso, setAviso] = useState<string>();
@@ -324,14 +392,9 @@ function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number
     setPidiendo(false);
   }
 
-  // The page and the paragraph in a menu (a native popover); the selection, only while there is one, outside it.
+  // The page and the paragraph in a menu (a native popover).
   return (
     <>
-      {seleccion && (
-        <button disabled={pidiendo} onClick={() => void enviar({ ambito: 'seleccion', cita: seleccion })}>
-          Pedir preguntas sobre la selección
-        </button>
-      )}
       <button popoverTarget="pedir-preguntas" disabled={pidiendo}>
         Pedir preguntas <span aria-hidden="true">▾</span>
       </button>
@@ -368,6 +431,7 @@ function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number
 function TarjetaPregunta({
   pregunta,
   cambiar,
+  borrar,
   borrador,
   ir,
   deOtraPagina,
@@ -375,6 +439,7 @@ function TarjetaPregunta({
 }: {
   pregunta: Pregunta;
   cambiar: Cambiar;
+  borrar: Borrar;
   borrador: PedirBorrador;
   ir: () => void;
   deOtraPagina?: boolean;
@@ -387,6 +452,10 @@ function TarjetaPregunta({
       () => setError(undefined),
       (e) => setError(e instanceof Error ? e.message : 'No se ha podido cambiar la pregunta.'),
     );
+  const quitar = () => borrar(pregunta).catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido borrar la pregunta.'));
+  // Only propuestas are decided (ADR 0005): a pregunta propia in the guion is deleted, one come from a propuesta discarded.
+  const enGuion = pregunta.estado === 'guion';
+  const propiaEnGuion = enGuion && pregunta.origen === 'propio';
 
   return (
     // Clicking the card (not one of its controls) or Enter on it takes the reader to its cita.
@@ -403,7 +472,7 @@ function TarjetaPregunta({
         {MOTIVOS[pregunta.motivo]}
       </span>{' '}
       <span className="origen">{ORIGENES[pregunta.origen]}</span>
-      {pregunta.estado === 'elegida' && <span className="elegida">En el guion</span>}
+      {enGuion && <span className="en-guion">En el guion</span>}
       {editando ? (
         <Edicion pregunta={pregunta} cambiar={cambiar} borrador={borrador} cerrar={() => setEditando(false)} />
       ) : (
@@ -425,9 +494,11 @@ function TarjetaPregunta({
       {/* Hidden while editing: a decision moves the card and would drop the unsaved draft. */}
       {!editando && (
         <div className="acciones">
-          {pregunta.estado !== 'elegida' && <button className="principal" onClick={() => void decidir('elegida')}>Elegir</button>}
-          {pregunta.estado !== 'pendiente' && <button className="secundario" onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
-          {pregunta.estado !== 'descartada' && <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>}
+          {!enGuion && <button className="principal" onClick={() => void decidir('guion')}>Al guion</button>}
+          {propiaEnGuion && <button className="secundario" onClick={() => void quitar()}>Borrar</button>}
+          {pregunta.estado !== 'descartada' && !propiaEnGuion && (
+            <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>
+          )}
           <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
           <button
             className="secundario"
@@ -443,23 +514,27 @@ function TarjetaPregunta({
   );
 }
 
-// Every pregunta of the memoria, grouped by page; the list follows the page being read until the
+// Every pregunta and anotación of the memoria, grouped by page; the list follows the page being read until the
 // docente moves it by hand, and again from their next scroll of the pages.
 export function Margen({
   estado,
   marcadores,
   pagina,
   cambiar,
+  borrar,
   crear,
   pedir,
   borrador,
   irACita,
   parrafos,
-  seleccion,
+  sobreSeleccion,
+  cerrarSobreSeleccion,
   hilos,
   abrirHilo,
   abrirHiloSobre,
+  anotaciones,
 }: {
+  anotaciones: Anotaciones;
   hilos: ResumenHilo[];
   abrirHilo: (hilo: string) => void;
   abrirHiloSobre: (pregunta: Pregunta) => Promise<void>;
@@ -467,12 +542,16 @@ export function Margen({
   marcadores: Marcador[];
   pagina: number;
   cambiar: Cambiar;
+  borrar: Borrar;
   crear: Crear;
   pedir: Pedir;
   borrador: PedirBorrador;
-  irACita: (pregunta: Pregunta) => void;
+  irACita: (marca: { id: string; pagina: number }) => void;
   parrafos: string[];
-  seleccion: string;
+  // The selection the bar asked for a pregunta on, whose form is open; pedidaEn, when it was asked for, tells one
+  // request from the next.
+  sobreSeleccion?: { cita: string; pagina: number; pedidaEn: number };
+  cerrarSobreSeleccion: () => void;
 }) {
   const lista = useRef<HTMLDivElement>(null);
   const siguiendo = useRef(true);
@@ -486,8 +565,13 @@ export function Margen({
     el.scrollTop += grupo.getBoundingClientRect().top - el.getBoundingClientRect().top;
     esperado.current = el.scrollTop; // read back: the browser clamps it at the end of the list
   };
+  // An anotación just made is shown, whatever the filter, so its comentario can be written.
+  useEffect(() => {
+    if (anotaciones.recien && !FILTROS[filtro].anotaciones) setFiltro('todas');
+  }, [anotaciones.recien]);
+
   // On the count, not every change: choosing a pregunta of another page mustn't move the list away from it.
-  useLayoutEffect(seguir, [pagina, estado?.preguntas.length, filtro]);
+  useLayoutEffect(seguir, [pagina, estado?.preguntas.length, anotaciones.anotaciones?.length, filtro]);
 
   useEffect(() => {
     const alMover = (e: Event) => {
@@ -506,31 +590,50 @@ export function Margen({
     return () => document.removeEventListener('scroll', alMover, { capture: true });
   }, []);
 
-  if (!estado) return <aside className="margen" />;
+  if (!estado || !anotaciones.anotaciones) return <aside className="margen" />;
   const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
+  const anotadas = FILTROS[filtro].anotaciones ? anotaciones.anotaciones : [];
+  // Only a hilo with an ámbito has a mark in the margin.
   const conAmbito = hilos.filter((h) => h.ambito);
+  const marcados = FILTROS[filtro].hilos ? conAmbito : [];
+  const cuenta = (f: (typeof FILTROS)[keyof typeof FILTROS]) =>
+    estado.preguntas.filter(f.cumple).length + (f.anotaciones ? anotaciones.anotaciones!.length : 0) + (f.hilos ? conAmbito.length : 0);
   // A link to a hilo deleted since the preguntas were loaded no longer counts.
   const hiloDe = (p: Pregunta) => {
     const tiene = !!p.hilo && hilos.some((h) => h.id === p.hilo);
     return { tiene, abrir: async () => (tiene ? abrirHilo(p.hilo!) : abrirHiloSobre(p)) };
   };
-  // The pages with preguntas or hilos, and the current one even without, so «estás aquí» always has its place.
-  const paginasConPreguntas = [...new Set([...visibles.map((p) => p.pagina), ...conAmbito.map((h) => h.ambito!.pagina), pagina])].sort(
-    (a, b) => a - b,
-  );
+  // The pages with preguntas, anotaciones or hilos, and the current one even without, so «estás aquí» always has its place.
+  const paginasConPreguntas = [
+    ...new Set([...visibles.map((p) => p.pagina), ...anotadas.map((a) => a.pagina), ...marcados.map((h) => h.ambito!.pagina), pagina]),
+  ].sort((a, b) => a - b);
 
   return (
-    <aside className="margen" aria-label="Preguntas de la memoria">
+    <aside className="margen" aria-label="Preguntas y anotaciones">
       <div className="cab">
-        <h2>Preguntas de la memoria</h2>
-        <NuevaPregunta key={pagina} pagina={pagina} parrafos={parrafos} seleccion={seleccion} crear={crear} />
-        <PedirPreguntas key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} seleccion={seleccion} pedir={pedir} />
+        <h2>Preguntas y anotaciones</h2>
+        {/* A pregunta on the selection is asked for from the selection bar. */}
+        {sobreSeleccion === undefined ? (
+          <NuevaPregunta key={pagina} pagina={pagina} parrafos={parrafos} seleccion="" crear={crear} />
+        ) : (
+          <FormPregunta
+            key={sobreSeleccion.pedidaEn}
+            // On the selection's page, wherever the reading goes while it is open; so without another page's paragraphs.
+            pagina={sobreSeleccion.pagina}
+            parrafos={[]}
+            fijada={sobreSeleccion.cita}
+            crear={crear}
+            cerrar={cerrarSobreSeleccion}
+            enfocar
+          />
+        )}
+        <PedirPreguntas key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} pedir={pedir} />
       </div>
-      <div className="filtros" role="group" aria-label="Filtrar por estado">
-        {Object.entries(FILTROS).map(([clave, { nombre, cumple }]) => (
+      <div className="filtros" role="group" aria-label="Filtrar el margen">
+        {Object.entries(FILTROS).map(([clave, f]) => (
           <button key={clave} aria-pressed={filtro === clave} onClick={() => setFiltro(clave as keyof typeof FILTROS)}>
-            {nombre} <small>{estado.preguntas.filter(cumple).length}</small>
+            {f.nombre} <small>{cuenta(f)}</small>
           </button>
         ))}
       </div>
@@ -546,8 +649,9 @@ export function Margen({
       {/* Preguntas come from the reading (ADR 0004): none until the docente creates or asks for them. */}
       {!estado.preguntas.length && (
         <p className="nota">
-          Aún no hay preguntas. Crea una con «Nueva pregunta» o pide hasta 3 con «Pedir preguntas», sobre un texto que
-          selecciones, un párrafo o la página que estás leyendo.
+          Aún no hay preguntas. Crea una con «Nueva pregunta» o pide hasta 3 con «Pedir preguntas», sobre un párrafo o
+          la página que estás leyendo. Al seleccionar un texto, la barra que sale junto a él lo anota, lo pregunta al
+          agente o crea una pregunta sobre él.
         </p>
       )}
       <div className="lista" ref={lista}>
@@ -560,13 +664,26 @@ export function Margen({
               {seccion && ` · ${seccion.titulo}`}
               {n === pagina && <span>estás aquí</span>}
             </h3>
-            {conAmbito
+            {/* In each page: the hilos' marks, the anotaciones, the preguntas. */}
+            {marcados
               .filter((h) => h.ambito!.pagina === n)
               .map((h) => (
                 <button key={h.id} className="marca-hilo" title={describirAmbito(h.ambito)} onClick={() => abrirHilo(h.id)}>
                   <span aria-hidden="true">💬 </span>
                   {`Abrir el hilo «${tituloVisible(h)}»`}
                 </button>
+              ))}
+            {anotadas
+              .filter((a) => a.pagina === n)
+              .map((a) => (
+                <TarjetaAnotacion
+                  key={a.id}
+                  anotacion={a}
+                  anotaciones={anotaciones}
+                  crear={crear}
+                  ir={() => irACita(a)}
+                  deOtraPagina={n !== pagina}
+                />
               ))}
             {visibles
               .filter((p) => p.pagina === n)
@@ -575,6 +692,7 @@ export function Margen({
                   key={p.id}
                   pregunta={p}
                   cambiar={cambiar}
+                  borrar={borrar}
                   borrador={borrador}
                   ir={() => irACita(p)}
                   deOtraPagina={n !== pagina}

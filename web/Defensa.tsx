@@ -22,7 +22,7 @@ export function Modo({ defensa, cambiar }: { defensa: boolean; cambiar: (defensa
   );
 }
 
-// As GET /guion gives it: the elegidas in reading order, each with its apunte.
+// As GET /guion gives it: the preguntas in the guion in reading order, each with its apunte.
 type Hoja = { general: string; preguntas: (EntradaGuion & { apunte: string })[] };
 
 type Props = {
@@ -35,7 +35,7 @@ type Props = {
   setRepaso: (repaso: boolean) => void;
 };
 
-// «Guion vivo»: the elegidas with everything the docente prepared, a read-only hilo and an apunte each,
+// «Guion vivo»: the preguntas in the guion with everything the docente prepared, a read-only hilo and an apunte each,
 // beside the memoria. Only the apuntes are written here; the preguntas are changed in the reading,
 // so the sheet is loaded once on entering.
 export function Defensa({ id, nombre, activa, activar, irA, repaso, setRepaso }: Props) {
@@ -72,7 +72,7 @@ export function Defensa({ id, nombre, activa, activar, irA, repaso, setRepaso }:
           />
         )}
         {hoja?.preguntas.length === 0 && (
-          <p className="nota">Aún no has elegido ninguna pregunta. Elígelas en la lectura y aparecerán aquí.</p>
+          <p className="nota">Aún no hay preguntas en el guion. Las que crees en la lectura, y las propuestas que lleves al guion, aparecerán aquí.</p>
         )}
         {!!hoja?.preguntas.length && (
           <ol>

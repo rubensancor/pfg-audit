@@ -61,36 +61,44 @@ El tipo de comprobación que hace una pregunta. Es uno de estos seis:
 - **Límite**: qué pasa fuera del caso favorable.
 
 **Ámbito**:
-El trozo de la memoria al que se ancla una pregunta o un hilo: una página, un párrafo o una selección de texto. Al pedir preguntas en un hilo, también varias páginas seguidas («el capítulo 4»).
+El trozo de la memoria al que se ancla una pregunta o un hilo (una anotación, solo a una selección): una página, un párrafo o una selección de texto. Al pedir preguntas en un hilo, también varias páginas seguidas («el capítulo 4»).
 _Avoid_: referencia
 
 **Pregunta propuesta**:
-Pregunta que sugiere la herramienta cuando el docente se la pide sobre un ámbito.
+Pregunta que sugiere la herramienta cuando el docente se la pide sobre un ámbito. No entra en el guion hasta que el docente lo decide.
 
 **Pregunta propia**:
 Pregunta que crea el docente, a partir de un texto de la memoria o de una respuesta en un hilo.
 
 **Estado de la pregunta**:
-Pendiente (aún sin decidir), elegida (el docente la llevará a la defensa) o descartada.
+En el guion (el docente la llevará a la defensa), propuesta (la sugirió la herramienta y el docente aún no ha decidido) o descartada (una propuesta que el docente no quiere; la herramienta no la vuelve a proponer). La pregunta propia nace en el guion y, si el docente ya no la quiere, la borra.
+_Avoid_: pendiente, elegida
 
 **Repregunta**:
 Lo que el docente prepara para seguir a la respuesta del estudiante y comprobar si la sostiene. La herramienta no las propone.
 _Avoid_: follow-up, contrapregunta
 
+**Anotación**:
+Texto de la memoria que el docente selecciona al leer para fijarse en él, con un comentario suyo si quiere, sin que sea una pregunta. Siempre se ancla a una selección, nunca a un párrafo ni a una página. Solo la ve el docente: no va a la defensa, pero puede convertirla después en una pregunta propia.
+_Avoid_: nota, comentario, resaltado
+
 **Hilo**:
-Conversación del docente con el chat sobre un ámbito o, si no lo tiene, sobre la memoria entera. Puede no dar ninguna pregunta o dar varias; cada pregunta viene, como mucho, de un hilo.
+Conversación del docente con el agente sobre un ámbito o, si no lo tiene, sobre la memoria entera. Puede no dar ninguna pregunta o dar varias; cada pregunta viene, como mucho, de un hilo.
 _Avoid_: conversación, chat
+
+**Agente**:
+El LLM al que el docente le hace las preguntas en un hilo.
 
 ## En la defensa
 
 **Modo defensa**:
-La vista que acompaña al docente durante la defensa: la memoria, las preguntas elegidas en orden de lectura, sus hilos y sus apuntes.
+La vista que acompaña al docente durante la defensa: la memoria, las preguntas del guion en orden de lectura, sus hilos y sus apuntes.
 _Avoid_: modo tribunal
 
 **Guion**:
-La versión impresa del modo defensa, para el docente que prefiere llevar la defensa en papel.
+Las preguntas que el docente llevará a la defensa, en orden de lectura. El modo defensa lo muestra; el guion impreso es su versión en papel, para el docente que prefiere llevar así la defensa.
 _Avoid_: ficha, batería de preguntas, cuestionario
 
 **Apunte**:
-Lo que el docente escribe durante la defensa sobre lo que responde el estudiante: uno por pregunta elegida y uno general para el resto de la defensa.
-_Avoid_: anotación, nota
+Lo que el docente escribe durante la defensa sobre lo que responde el estudiante: uno por pregunta del guion y uno general para el resto de la defensa.
+_Avoid_: anotación, nota (una anotación se escribe al leer; un apunte, en la defensa)

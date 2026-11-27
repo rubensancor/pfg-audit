@@ -14,7 +14,8 @@ export type Motivo = keyof typeof MOTIVOS;
 // A pregunta as the model proposes it, before it is checked.
 export type PreguntaCandidata = { pagina: number; cita: string; motivo: Motivo; porque: string; formulacion: string };
 
-const ESTADOS = ['pendiente', 'elegida', 'descartada'] as const;
+// A pregunta propia is born in the guion; a propuesta waits for the docente to decide (ADR 0005).
+const ESTADOS = ['guion', 'propuesta', 'descartada'] as const;
 
 // contexto: what the docente tells the estudiante before the formulación; empty until they write one.
 // hilo: the hilo it comes from, if any; lost when that hilo is deleted.
@@ -96,7 +97,7 @@ export function crearPropio(datos: unknown, paginas: Pagina[]): Pregunta | strin
     formulacion: formulacion.trim(),
     contexto: '',
     origen: 'propio',
-    estado: 'pendiente',
+    estado: 'guion',
     repreguntas: [],
   };
 }
@@ -171,12 +172,12 @@ function estaEn(cita: string, texto: string): boolean {
 
 export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'porque' | 'contexto' | 'formulacion' | 'repreguntas' | 'hilo'> & { cita?: string };
 
-// The elegidas in reading order: by page and, within a page, by where the quote is.
+// The preguntas in the guion, in reading order: by page and, within a page, by where the quote is.
 // A pregunta de página entera has no quote and goes first on its page.
 export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] {
   const textoDe = new Map(paginas.map((p) => [p.numero, p.parrafos.join(' ')]));
   return preguntas
-    .filter((p) => p.estado === 'elegida')
+    .filter((p) => p.estado === 'guion')
     .map((p) => ({ p, inicio: posicion(p.cita, textoDe.get(p.pagina) ?? '') }))
     .sort((a, b) => a.p.pagina - b.p.pagina || a.inicio - b.inicio)
     .map(({ p: { id, pagina, cita, motivo, porque, contexto, formulacion, repreguntas, hilo } }) => ({
@@ -257,7 +258,7 @@ export function aceptarPropuestos(candidatos: PreguntaCandidata[], paginas: Pagi
       formulacion,
       contexto: '',
       origen: 'propuesto',
-      estado: 'pendiente',
+      estado: 'propuesta',
       repreguntas: [],
     });
   }
