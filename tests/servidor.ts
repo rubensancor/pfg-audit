@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
 import { arrancar } from '../server/app.ts';
 import type { PreguntaCandidata } from '../server/preguntas.ts';
-import type { Disponibilidad, EntradaChat, EntradaPreguntas, RespuestaChat } from '../server/modelo.ts';
+import type { Borrador, Disponibilidad, EntradaBorrador, EntradaChat, EntradaPreguntas, RespuestaChat } from '../server/modelo.ts';
 
 // Starts the real server on a random port for each test, with the model double.
 export function servidorDePrueba() {
@@ -15,6 +15,7 @@ export function servidorDePrueba() {
     // What the model double answers; each test sets its own.
     proponerPreguntas: async (_: EntradaPreguntas): Promise<PreguntaCandidata[]> => [],
     conversar: async (_: EntradaChat): Promise<RespuestaChat> => ({ respuesta: '', conversacion: 'c' }),
+    redactarBorrador: async (_: EntradaBorrador): Promise<Borrador> => ({ formulacion: '', contexto: '' }),
     disponibilidad: async (): Promise<Disponibilidad> => ({ estado: 'listo' }),
     cargar(pdf: Uint8Array, nombre = 'memoria.pdf') {
       return fetch(`${s.base}/api/memorias`, {
@@ -39,14 +40,6 @@ export function servidorDePrueba() {
         });
       return { res, hilo, ruta, enviar };
     },
-    // Until the initial generation of a memoria's preguntas ends.
-    async esperarLista(id: string) {
-      for (let i = 0; i < 100; i++) {
-        if ((await s.get(`/api/memorias/${id}/preguntas`)).generacion.estado === 'lista') return;
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      throw new Error('la generación no termina');
-    },
   };
   let cerrar = () => {};
 
@@ -54,10 +47,12 @@ export function servidorDePrueba() {
     s.carpetaDatos = await mkdtemp(join(tmpdir(), 'pfg-audit-'));
     s.proponerPreguntas = async () => [];
     s.conversar = async () => ({ respuesta: '', conversacion: 'c' });
+    s.redactarBorrador = async () => ({ formulacion: '', contexto: '' });
     s.disponibilidad = async () => ({ estado: 'listo' });
     const modelo = {
       proponerPreguntas: (e: EntradaPreguntas) => s.proponerPreguntas(e),
       conversar: (e: EntradaChat) => s.conversar(e),
+      redactarBorrador: (e: EntradaBorrador) => s.redactarBorrador(e),
       disponibilidad: () => s.disponibilidad(),
     };
     const servidor = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);

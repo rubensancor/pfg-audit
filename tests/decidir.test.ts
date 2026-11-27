@@ -1,20 +1,18 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
 const s = servidorDePrueba();
 
-// A memoria with one pregunta propuesta, once generated.
+// A memoria with one pregunta propuesta, asked for on its page.
 async function conUnaPregunta() {
   s.proponerPreguntas = async () => [
     { pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'Justificarlo.', formulacion: '¿Por qué?' },
   ];
   const { id } = await (await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']]]))).json();
-  const [pregunta] = await vi.waitFor(async () => {
-    const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
-    if (!preguntas.length) throw new Error('aún generando');
-    return preguntas;
-  });
+  const [pregunta] = await (
+    await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) })
+  ).json();
   const cambiar = (cambios: unknown) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/${pregunta.id}`, {
       method: 'PATCH',
@@ -55,10 +53,24 @@ test('se reescribe la formulación de una pregunta y se añaden, editan y quitan
   expect(await guardado()).toMatchObject({ formulacion: '¿Por qué PostgreSQL y no MongoDB?', repreguntas: [] });
 });
 
+test('una pregunta empieza sin contexto, y se le pone, se edita y se quita', async () => {
+  const { pregunta, cambiar, guardado } = await conUnaPregunta();
+  expect(pregunta.contexto).toBe('');
+
+  const res = await cambiar({ contexto: '  En el capítulo 3 eliges la base de datos.  ' });
+  expect(res.status).toBe(200);
+  expect((await res.json()).contexto).toBe('En el capítulo 3 eliges la base de datos.');
+  await cambiar({ contexto: 'En el capítulo 3 comparas dos bases de datos.' });
+  expect(await guardado()).toMatchObject({ contexto: 'En el capítulo 3 comparas dos bases de datos.', formulacion: '¿Por qué?' });
+
+  await cambiar({ contexto: '' });
+  expect((await guardado()).contexto).toBe('');
+});
+
 test('los cambios no válidos se rechazan y no tocan la pregunta', async () => {
   const { pregunta, cambiar, guardado } = await conUnaPregunta();
 
-  for (const cambios of [{ estado: 'archivado' }, { formulacion: '  ' }, { repreguntas: '¿Y?' }, { repreguntas: [3] }])
+  for (const cambios of [{ estado: 'archivado' }, { formulacion: '  ' }, { repreguntas: '¿Y?' }, { repreguntas: [3] }, { contexto: 3 }])
     expect((await cambiar(cambios)).status).toBe(400);
   // Only the docente's fields change: the rest of the pregunta is what the tool checked.
   await cambiar({ cita: 'Otra cita', origen: 'propio', estado: 'elegida' });

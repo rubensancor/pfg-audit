@@ -4,17 +4,18 @@ import type { Pagina } from './extraccion.ts';
 import { MAX_PREGUNTAS, MOTIVOS, type Pregunta, type PreguntaCandidata } from './preguntas.ts';
 
 // carpeta: the memoria's own folder, where agy runs (Antigravity keeps conversations per directory).
-// ambito: when the docente asks for preguntas on a part of the memoria, its pages (cut down to the
+// ambito: the part of the memoria the docente asks preguntas on, its pages (cut down to the
 // selection or paragraph, if any), with the preguntas that already exist (discarded included) so the
 // model repeats none.
 export type EntradaPreguntas = {
   paginas: Pagina[];
   carpeta: string;
-  ambito?: { paginas: Pagina[]; existentes: Pregunta[] };
+  ambito: { paginas: Pagina[]; existentes: Pregunta[] };
 };
 
 // conversacion: the Antigravity conversation to continue; without it a new one starts, with the memoria,
-// the hilo's ámbito, if any, and its historial: the messages so far, when the conversation was lost.
+// the hilo's ámbito and the pregunta it was opened on, if any, and its historial: the messages so far, when the
+// conversation was lost.
 export type EntradaChat = {
   paginas: Pagina[];
   carpeta: string;
@@ -23,9 +24,15 @@ export type EntradaChat = {
   seleccion?: string;
   conversacion?: string;
   ambito?: AmbitoHilo;
+  pregunta?: PreguntaCandidata;
   historial?: Mensaje[];
 };
 export type RespuestaChat = { respuesta: string; conversacion: string };
+
+// A borrador of a pregunta's formulación and contexto. hilo: the messages of its hilo, if it has one with any;
+// without them, the borrador comes from its cita, motivo and porqué.
+export type EntradaBorrador = { paginas: Pagina[]; carpeta: string; pregunta: PreguntaCandidata; hilo?: Mensaje[] };
+export type Borrador = { formulacion: string; contexto: string };
 
 // 'error': agy is there but its check failed for a reason other than the session (e.g. no network).
 export type Disponibilidad = { estado: 'listo' | 'no-instalado' | 'sin-sesion' | 'error'; detalle?: string };
@@ -34,6 +41,7 @@ export type Disponibilidad = { estado: 'listo' | 'no-instalado' | 'sin-sesion' |
 export type Modelo = {
   proponerPreguntas(entrada: EntradaPreguntas): Promise<PreguntaCandidata[]>;
   conversar(entrada: EntradaChat): Promise<RespuestaChat>;
+  redactarBorrador(entrada: EntradaBorrador): Promise<Borrador>;
   disponibilidad(): Promise<Disponibilidad>;
 };
 
@@ -55,24 +63,38 @@ export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: 
       const resultado = await ejecutarAgy({
         carpeta,
         modelo: opciones.modeloPreguntas,
-        mensaje: `${INSTRUCCIONES_PREGUNTAS}${ambito ? instruccionesAmbito(ambito) : ''}\n\n${textoPaginado(paginas)}`,
+        mensaje: `${INSTRUCCIONES_PREGUNTAS}${instruccionesAmbito(ambito)}\n\n${textoPaginado(paginas)}`,
         esquema: ESQUEMA_PREGUNTAS,
       });
       return (resultado.structured_output as { preguntas: PreguntaCandidata[] }).preguntas;
     },
 
     // The memoria and the ámbito go only in the first message: the conversation keeps them for the next ones.
-    async conversar({ paginas, carpeta, mensaje, pagina, seleccion, conversacion, ambito, historial }) {
+    async conversar({ paginas, carpeta, mensaje, pagina, seleccion, conversacion, ambito, pregunta, historial }) {
       const contexto = `[El docente está en la página ${pagina}.]${
         seleccion ? `\n[Ha seleccionado este texto de esa página:\n<<<\n${seleccion}\n>>>]` : ''
       }\n\nMensaje del docente:\n${mensaje}`;
       const resultado = await ejecutarAgy({
         carpeta,
         modelo: opciones.modeloChat,
-        mensaje: conversacion ? contexto : `${inicioDeConversacion(paginas, ambito, historial)}\n\n${contexto}`,
+        mensaje: conversacion ? contexto : `${inicioDeConversacion(paginas, ambito, historial, pregunta)}\n\n${contexto}`,
         conversacion,
       });
       return { respuesta: resultado.response as string, conversacion: resultado.conversation_id as string };
+    },
+
+    // A run of its own, not the hilo's conversation: a fixed schema and the preguntas model.
+    async redactarBorrador({ paginas, carpeta, pregunta, hilo }) {
+      const conversacion = hilo?.length
+        ? `\n\nEsto es lo que el docente ha hablado con el chat sobre esta pregunta:\n${transcripcion(hilo)}`
+        : '';
+      const resultado = await ejecutarAgy({
+        carpeta,
+        modelo: opciones.modeloPreguntas,
+        mensaje: `${INSTRUCCIONES_BORRADOR}\n\n${textoPaginado(paginas)}\n\n${sobreLaPregunta(pregunta, 'El docente te pide el borrador de')}${conversacion}`,
+        esquema: ESQUEMA_BORRADOR,
+      });
+      return resultado.structured_output as Borrador;
     },
   };
 }
@@ -101,17 +123,34 @@ export class ConversacionPerdida extends Error {
   }
 }
 
-// What starts a hilo's conversation: the instructions, the memoria and, if any, the hilo's ámbito and
-// the messages it had when its conversation was lost.
-export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, historial: Mensaje[] = []): string {
-  const sobre = ambito ? `\n\n${sobreElAmbito(ambito)}` : '';
-  const lineas = historial.map((m) =>
-    m.rol === 'docente'
-      ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
-      : `Tú: ${m.partes.map((p) => (typeof p === 'string' ? p : `[p. ${p.pagina}]`)).join('')}`,
-  );
-  const previa = lineas.length ? `\n\nEsta conversación ya había empezado. Esto es lo que se dijo:\n${lineas.join('\n\n')}` : '';
+// What starts a hilo's conversation: the instructions, the memoria and, if any, the hilo's ámbito, the
+// pregunta it was opened on and the messages it had when its conversation was lost.
+export function inicioDeConversacion(paginas: Pagina[], ambito?: AmbitoHilo, historial: Mensaje[] = [], pregunta?: PreguntaCandidata): string {
+  const sobre = `${ambito ? `\n\n${sobreElAmbito(ambito)}` : ''}${pregunta ? `\n\n${sobreLaPregunta(pregunta)}` : ''}`;
+  const previa = historial.length ? `\n\nEsta conversación ya había empezado. Esto es lo que se dijo:\n${transcripcion(historial)}` : '';
   return `${INSTRUCCIONES_CHAT}\n\n${textoPaginado(paginas)}${sobre}${previa}`;
+}
+
+// A hilo's messages as text, the chat's page marks back as [p. N].
+function transcripcion(mensajes: Mensaje[]): string {
+  return mensajes
+    .map((m) =>
+      m.rol === 'docente'
+        ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
+        : `Tú: ${m.partes.map((p) => (typeof p === 'string' ? p : `[p. ${p.pagina}]`)).join('')}`,
+    )
+    .join('\n\n');
+}
+
+// inicio: what the docente does with the pregunta, the sentence it starts with.
+function sobreLaPregunta(
+  { pagina, cita, motivo, porque, formulacion }: PreguntaCandidata,
+  inicio = 'El docente abre esta conversación sobre',
+): string {
+  const donde = cita ? `este texto de la página ${pagina}:\n<<<\n${cita}\n>>>` : `la página ${pagina}.`;
+  return `${inicio} una pregunta que prepara para la defensa, sobre ${donde}\nMotivo: ${MOTIVOS[motivo]}.${
+    porque ? `\nPorqué: ${porque}` : ''
+  }\nFormulación: ${formulacion}`;
 }
 
 function sobreElAmbito(ambito: AmbitoHilo): string {
@@ -136,11 +175,11 @@ export function textoPaginado(paginas: Pagina[]): string {
     .join('\n\n');
 }
 
-function instruccionesAmbito(ambito: NonNullable<EntradaPreguntas['ambito']>): string {
+function instruccionesAmbito(ambito: EntradaPreguntas['ambito']): string {
   const existentes = ambito.existentes.map((p) => `- [${p.estado}] «${p.cita}» — ${p.formulacion}`).join('\n');
   return `
 
-Esta vez el docente pide preguntas solo sobre este texto de la memoria. La cita de cada pregunta debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:
+El docente pide preguntas solo sobre este texto de la memoria. La cita de cada pregunta debe estar copiada literalmente dentro de él, y su página es la de la línea «=== Página N ===» que la precede:
 <<<
 ${textoPaginado(ambito.paginas)}
 >>>
@@ -183,11 +222,36 @@ Debajo tienes el texto de la memoria, página a página. Cada página empieza co
 Reglas:
 - Lo que digas de la memoria sácalo solo de su texto. Detrás de cada afirmación sobre la memoria escribe la página de la que sale, con el formato [p. N], donde N es el número de la línea «=== Página N ===». Una marca por página: [p. 3] [p. 5].
 - Si la memoria no dice algo, dilo así, sin rellenarlo con conocimiento general.
-- Si el docente te pide preguntas para la defensa (puntos de la memoria donde comprobar el dominio del estudiante) sobre una parte de la memoria, no las escribas tú: las propone la herramienta. Responde con una frase breve y la marca [preguntas p. A-B], donde A y B son la primera y la última página de esa parte; para una sola página, [preguntas p. A]. Si te pide preguntas sobre «esto», usa la página en la que está. Si no sabes qué páginas son, pregúntaselo en lugar de poner la marca.
+- Si el docente te pide preguntas para la defensa (puntos de la memoria donde comprobar el dominio del estudiante) sobre una parte de la memoria, no las escribas tú: las propone la herramienta. Responde con una frase breve y la marca [preguntas p. A-B], donde A y B son la primera y la última página de esa parte; para una sola página, [preguntas p. A]. Si te pide preguntas sobre «esto», usa la página en la que está. Si te las pide sobre la memoria entera, no pongas la marca: pregúntale sobre qué páginas las quiere. Si no sabes qué páginas son, pregúntaselo en lugar de poner la marca.
 - Responde en el idioma en que está escrito el mensaje del docente, aunque la memoria o estas instrucciones estén en otro.
 - Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
 - No califiques la memoria ni propongas notas.
 - No uses herramientas ni leas archivos: todo lo que necesitas está en la conversación.`;
+
+const INSTRUCCIONES_BORRADOR = `Eres un asistente que ayuda a un docente de un tribunal a preparar la defensa de un Proyecto Fin de Grado (PFG). La defensa comprueba el dominio del estudiante: que entiende, justifica y sabe defender lo que dice su memoria.
+
+Debajo tienes el texto de la memoria, página a página. Cada página empieza con una línea «=== Página N ===». Después viene una pregunta que el docente prepara para la defensa y, si la hay, la conversación que ha tenido con el chat sobre ella.
+
+Redacta un borrador de esa pregunta, que el docente editará:
+- formulacion: la pregunta tal como el docente la hará en la defensa, dirigida al estudiante.
+- contexto: lo que el docente dirá al estudiante antes de la formulación para situarle: de qué parte de la memoria habla, qué dice y por qué se lo pregunta. Dos o tres frases como mucho.
+
+Si hay conversación, apóyate en lo que el docente ha descubierto en ella; si no, en la cita, el motivo y el porqué de la pregunta.
+
+Reglas:
+- Escribe en el idioma de la memoria.
+- Lo que digas de la memoria sácalo solo de su texto. Detrás de cada afirmación sobre la memoria escribe la página de la que sale, con el formato [p. N], donde N es el número de la línea «=== Página N ===».
+- No añadas conocimiento general como si lo dijera la memoria.
+- Nunca afirmes, sugieras ni estimes que el estudiante ha usado inteligencia artificial o que no es el autor. La defensa comprueba el dominio, no la autoría.
+- No califiques la memoria ni propongas notas.
+- No uses herramientas ni leas archivos: todo lo que necesitas está en este mensaje.`;
+
+const ESQUEMA_BORRADOR = {
+  type: 'object',
+  properties: { formulacion: { type: 'string' }, contexto: { type: 'string' } },
+  required: ['formulacion', 'contexto'],
+  additionalProperties: false,
+};
 
 const ESQUEMA_PREGUNTAS = {
   type: 'object',

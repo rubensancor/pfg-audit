@@ -3,13 +3,17 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { join } from 'node:path';
 import { hilosDeV1, type ChatV1, type Hilo } from './chat.ts';
 import type { Extraccion } from './extraccion.ts';
-import type { Generacion, Pregunta } from './preguntas.ts';
+import type { Pregunta } from './preguntas.ts';
 
-export type Memoria = { id: string; nombre: string; cargada: string; generacion: Generacion } & Extraccion;
+export type Memoria = { id: string; nombre: string; cargada: string } & Extraccion;
+// What the docente writes during the defensa: one general apunte and one per pregunta, by its id.
+// Kept apart from the preguntas, so a pregunta's apunte outlives its estado.
+export type Apuntes = { general: string; preguntas: Record<string, string> };
+
 export type ResumenMemoria = Omit<Memoria, 'paginas'> & { numPaginas: number; elegidas: number };
 
 // A pregunta as the v1 saved it, when it was called hilo.
-type HiloV1 = Omit<Pregunta, 'formulacion' | 'estado' | 'repreguntas'> & {
+type HiloV1 = Omit<Pregunta, 'formulacion' | 'contexto' | 'estado' | 'repreguntas'> & {
   pregunta: string;
   estado: 'pendiente' | 'elegido' | 'descartado';
   repreguntas?: string[];
@@ -32,7 +36,7 @@ export function crearAlmacen(carpetaDatos: string) {
     }
   }
 
-  // Never creates the folder: a generation that ends after the memoria was deleted must not bring it back.
+  // Never creates the folder: a model answer that arrives after the memoria was deleted must not bring it back.
   // Written aside and renamed, so a request never reads a half-written file.
   async function escribir(id: string, nombre: string, datos: unknown) {
     const temporal = archivo(id, `${nombre}.${randomUUID()}.tmp`);
@@ -42,25 +46,24 @@ export function crearAlmacen(carpetaDatos: string) {
 
   async function obtener(id: string): Promise<Memoria | undefined> {
     if (!ID.test(id)) return undefined;
+    // The generacion.json of memorias loaded when preguntas were generated at loading is ignored.
     const memoria = await leer<Memoria>(id, 'memoria.json');
     if (!memoria) return undefined;
-    const generacion = (await leer<Generacion>(id, 'generacion.json')) ?? {
-      estado: 'fallida',
-      error: 'Esta memoria se cargó antes de que la herramienta propusiera preguntas.',
-    };
     // Memorias saved before paginasSinTexto existed have no such field.
-    return { ...memoria, paginasSinTexto: memoria.paginasSinTexto ?? [], generacion };
+    return { ...memoria, paginasSinTexto: memoria.paginasSinTexto ?? [] };
   }
 
   async function preguntas(id: string): Promise<Pregunta[]> {
-    const guardadas = await leer<Pregunta[]>(id, 'preguntas.json');
-    if (guardadas) return guardadas;
+    // Preguntas saved before the contexto existed have none.
+    const guardadas = await leer<(Omit<Pregunta, 'contexto'> & { contexto?: string })[]>(id, 'preguntas.json');
+    if (guardadas) return guardadas.map((p) => ({ ...p, contexto: p.contexto ?? '' }));
     // Until its first change, a memoria saved by the v1 keeps them in hilos.json, with masculine
     // estados, the formulación under «pregunta» and, the oldest ones, no repreguntas.
     const hilos = (await leer<HiloV1[]>(id, 'hilos.json')) ?? [];
     return hilos.map(({ pregunta, estado, repreguntas, ...h }) => ({
       ...h,
       formulacion: pregunta,
+      contexto: '',
       estado: ESTADOS_V1[estado],
       repreguntas: repreguntas ?? [],
     }));
@@ -71,21 +74,12 @@ export function crearAlmacen(carpetaDatos: string) {
     obtener,
 
     async guardar(nombre: string, pdf: Uint8Array, extraccion: Extraccion): Promise<Memoria> {
-      const { generacion, ...memoria } = {
-        id: randomUUID(),
-        nombre,
-        cargada: new Date().toISOString(),
-        ...extraccion,
-        generacion: { estado: 'generando' } as Generacion,
-      };
+      const memoria = { id: randomUUID(), nombre, cargada: new Date().toISOString(), ...extraccion };
       await mkdir(carpeta(memoria.id), { recursive: true });
       await writeFile(archivo(memoria.id, 'memoria.pdf'), pdf);
-      await escribir(memoria.id, 'generacion.json', generacion);
       await escribir(memoria.id, 'memoria.json', memoria);
-      return { ...memoria, generacion };
+      return memoria;
     },
-
-    guardarGeneracion: (id: string, generacion: Generacion) => escribir(id, 'generacion.json', generacion),
 
     preguntas,
 
@@ -99,6 +93,10 @@ export function crearAlmacen(carpetaDatos: string) {
     },
 
     guardarHilos: (id: string, hilos: Hilo[]) => escribir(id, 'chat.json', { hilos }),
+
+    apuntes: async (id: string): Promise<Apuntes> => (await leer<Apuntes>(id, 'apuntes.json')) ?? { general: '', preguntas: {} },
+
+    guardarApuntes: (id: string, apuntes: Apuntes) => escribir(id, 'apuntes.json', apuntes),
 
     async listar(): Promise<ResumenMemoria[]> {
       const ids = await readdir(carpetaDatos).catch(() => []);
@@ -114,7 +112,7 @@ export function crearAlmacen(carpetaDatos: string) {
     // Removes the whole subfolder: the PDF and everything generated from it.
     async borrar(id: string): Promise<boolean> {
       if (!(await obtener(id))) return false;
-      // Retries: a generation still running may write into the folder while it is being removed.
+      // Retries: a request for preguntas still running may write into the folder while it is being removed.
       await rm(carpeta(id), { recursive: true, force: true, maxRetries: 3 });
       return true;
     },

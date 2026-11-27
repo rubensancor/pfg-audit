@@ -33,14 +33,14 @@ test('una memoria guardada por la v1 se abre con todas sus preguntas intactas', 
   const id = await memoriaDeLaV1();
 
   const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
-  const base = { motivo: 'decision', porque: 'Justificarlo.' };
+  const base = { motivo: 'decision', porque: 'Justificarlo.', contexto: '' };
   expect(preguntas).toEqual([
     { ...base, id: 'a', pagina: 1, cita: 'Elegimos PostgreSQL', formulacion: '¿Por qué PostgreSQL?', origen: 'propuesto', estado: 'elegida', repreguntas: ['¿Y MongoDB?'] },
     { ...base, id: 'b', pagina: 1, cita: 'frente a MongoDB', formulacion: '¿Lo comparaste?', origen: 'propuesto', estado: 'descartada', repreguntas: [] },
     { ...base, id: 'c', pagina: 2, cita: '', formulacion: '¿Cómo lo mediste?', origen: 'propio', estado: 'pendiente', repreguntas: [] },
   ]);
   expect((await s.get('/api/memorias'))[0].elegidas).toBe(1);
-  expect((await s.get(`/api/memorias/${id}/guion`)).map((e: { id: string }) => e.id)).toEqual(['a']);
+  expect((await s.get(`/api/memorias/${id}/guion`)).preguntas.map((e: { id: string }) => e.id)).toEqual(['a']);
 });
 
 test('tras el primer cambio, las preguntas de la v1 se guardan con el formato nuevo y no se pierde ninguna', async () => {

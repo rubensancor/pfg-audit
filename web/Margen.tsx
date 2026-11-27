@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
 import { seccionDe, type Marcador } from './Indice.tsx';
-import { MOTIVOS, type CambiosPregunta, type Generacion, type Pregunta, type Motivo } from '../server/preguntas.ts';
+import type { Borrador } from '../server/modelo.ts';
+import { MOTIVOS, type CambiosPregunta, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
-export type Estado = { generacion: Generacion; preguntas: Pregunta[] };
+export type Estado = { preguntas: Pregunta[] };
 
 // Discarded preguntas stay out of the reading so they don't distract it.
 export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) =>
@@ -12,12 +13,12 @@ export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) 
 export type Crear = (cuerpo: unknown) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
+export type PedirBorrador = (pregunta: Pregunta) => Promise<Borrador>;
 
-// The memoria's preguntas, polled while they are being generated in the background.
+// The memoria's preguntas, retried until the server answers.
 // alCambiarEstado lets the list of memorias recount the elegidas.
 export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const [estado, setEstado] = useState<Estado>();
-  const [intento, setIntento] = useState(0);
 
   useEffect(() => {
     let activo = true;
@@ -25,21 +26,15 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     const consultar = async () => {
       const res = await fetch(`/api/memorias/${id}/preguntas`).catch(() => undefined);
       if (!activo) return;
-      const datos: Estado | undefined = res?.ok ? await res.json() : undefined;
-      if (datos) setEstado(datos);
-      if (!datos || datos.generacion.estado === 'generando') temporizador = setTimeout(consultar, 2000);
+      if (res?.ok) setEstado(await res.json());
+      else temporizador = setTimeout(consultar, 2000);
     };
     void consultar();
     return () => {
       activo = false;
       clearTimeout(temporizador);
     };
-  }, [id, intento]);
-
-  async function reintentar() {
-    await fetch(`/api/memorias/${id}/preguntas/generar`, { method: 'POST' });
-    setIntento((i) => i + 1);
-  }
+  }, [id]);
 
   const cambiar: Cambiar = async (pregunta, cambios) => {
     const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}`, {
@@ -76,10 +71,22 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     anadir(nuevos);
   };
 
+  // The model's borrador of a pregunta's formulación and contexto, not saved.
+  const borrador: PedirBorrador = async (pregunta) => {
+    const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}/borrador`, { method: 'POST' });
+    const cuerpo = await res.json();
+    if (!res.ok) throw new Error(cuerpo.error);
+    return cuerpo;
+  };
+
   // Preguntas created elsewhere, such as those asked for in the chat.
   const anadir = (nuevos: Pregunta[]) => setEstado((e) => e && { ...e, preguntas: [...e.preguntas, ...nuevos] });
 
-  return { estado, reintentar, cambiar, crear, pedir, anadir };
+  // A hilo opened on a pregunta is linked to it.
+  const ligar = (pregunta: string, hilo: string) =>
+    setEstado((e) => e && { ...e, preguntas: e.preguntas.map((p) => (p.id === pregunta ? { ...p, hilo } : p)) });
+
+  return { estado, cambiar, crear, pedir, borrador, anadir, ligar };
 }
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
@@ -92,16 +99,52 @@ const FILTROS = {
   descartada: { nombre: 'Descartadas', cumple: (p: Pregunta) => p.estado === 'descartada' },
 } as const;
 
-// The docente's form for the formulacion and the repreguntas.
-function Edicion({ pregunta, cambiar, cerrar }: { pregunta: Pregunta; cambiar: Cambiar; cerrar: () => void }) {
+// The docente's form for the formulacion, the contexto and the repreguntas. A borrador from the model fills
+// the formulacion and the contexto; discarded, they go back to what the docente had before asking, saved or not.
+function Edicion({
+  pregunta,
+  cambiar,
+  borrador,
+  cerrar,
+}: {
+  pregunta: Pregunta;
+  cambiar: Cambiar;
+  borrador: PedirBorrador;
+  cerrar: () => void;
+}) {
   const [formulacion, setFormulacion] = useState(pregunta.formulacion);
+  const [contexto, setContexto] = useState(pregunta.contexto);
   const [repreguntas, setRepreguntas] = useState(pregunta.repreguntas);
+  const [redactando, setRedactando] = useState(false);
+  // What the boxes had before the first borrador; set while a borrador is shown.
+  const [antes, setAntes] = useState<{ formulacion: string; contexto: string }>();
   const [error, setError] = useState<string>();
+
+  async function pedirBorrador() {
+    setRedactando(true);
+    setError(undefined);
+    const previo = antes ?? { formulacion, contexto };
+    try {
+      const b = await borrador(pregunta);
+      setFormulacion(b.formulacion);
+      setContexto(b.contexto);
+      setAntes(previo);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se ha podido redactar el borrador.');
+    }
+    setRedactando(false);
+  }
+
+  function descartarBorrador() {
+    setFormulacion(antes!.formulacion);
+    setContexto(antes!.contexto);
+    setAntes(undefined);
+  }
 
   async function guardar(e: FormEvent) {
     e.preventDefault();
     try {
-      await cambiar(pregunta, { formulacion, repreguntas });
+      await cambiar(pregunta, { formulacion, contexto, repreguntas });
       cerrar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se han podido guardar los cambios.');
@@ -110,6 +153,21 @@ function Edicion({ pregunta, cambiar, cerrar }: { pregunta: Pregunta; cambiar: C
 
   return (
     <form className="edicion" onSubmit={(e) => void guardar(e)}>
+      <div className="acciones">
+        <button type="button" disabled={redactando} onClick={() => void pedirBorrador()}>
+          Pedir un borrador
+        </button>
+        {antes && (
+          <button type="button" onClick={descartarBorrador}>
+            Descartar el borrador
+          </button>
+        )}
+      </div>
+      {redactando && <p role="status" className="nota">Redactando el borrador…</p>}
+      <label>
+        Contexto
+        <textarea value={contexto} onChange={(e) => setContexto(e.target.value)} />
+      </label>
       <label>
         Formulación
         <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required />
@@ -151,19 +209,21 @@ export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | 
 }
 
 // The docente's form for a pregunta propia on a selection, a paragraph or the whole page.
-// porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost.
+// porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost; hilo: its hilo.
 export function NuevaPregunta({
   pagina,
   parrafos,
   seleccion,
   crear,
   porque,
+  hilo,
 }: {
   pagina: number;
   parrafos: string[];
   seleccion: string;
   crear: Crear;
   porque?: string;
+  hilo?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [ambito, setAmbito] = useState('pagina');
@@ -184,7 +244,7 @@ export function NuevaPregunta({
     setError(undefined);
     const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
     try {
-      await crear({ ambito, pagina, cita, motivo, formulacion, porque });
+      await crear({ ambito, pagina, cita, motivo, formulacion, porque, hilo });
       setFormulacion('');
       setAbierto(false);
     } catch (e) {
@@ -304,7 +364,22 @@ function PedirPreguntas({ pagina, parrafos, seleccion, pedir }: { pagina: number
   );
 }
 
-function TarjetaPregunta({ pregunta, cambiar, ir, deOtraPagina }: { pregunta: Pregunta; cambiar: Cambiar; ir: () => void; deOtraPagina?: boolean }) {
+// hilo: what the card offers on the pregunta's hilo: open the one it has, or open one on it.
+function TarjetaPregunta({
+  pregunta,
+  cambiar,
+  borrador,
+  ir,
+  deOtraPagina,
+  hilo,
+}: {
+  pregunta: Pregunta;
+  cambiar: Cambiar;
+  borrador: PedirBorrador;
+  ir: () => void;
+  deOtraPagina?: boolean;
+  hilo: { tiene: boolean; abrir: () => Promise<void> };
+}) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string>();
   const decidir = (estado: Pregunta['estado']) =>
@@ -330,9 +405,10 @@ function TarjetaPregunta({ pregunta, cambiar, ir, deOtraPagina }: { pregunta: Pr
       <span className="origen">{ORIGENES[pregunta.origen]}</span>
       {pregunta.estado === 'elegida' && <span className="elegida">En el guion</span>}
       {editando ? (
-        <Edicion pregunta={pregunta} cambiar={cambiar} cerrar={() => setEditando(false)} />
+        <Edicion pregunta={pregunta} cambiar={cambiar} borrador={borrador} cerrar={() => setEditando(false)} />
       ) : (
         <>
+          {pregunta.contexto && <p className="contexto">{pregunta.contexto}</p>}
           <p className="formulacion">{pregunta.formulacion}</p>
           {pregunta.repreguntas.length > 0 && (
             <ul className="repreguntas" aria-label="Repreguntas">
@@ -353,6 +429,14 @@ function TarjetaPregunta({ pregunta, cambiar, ir, deOtraPagina }: { pregunta: Pr
           {pregunta.estado !== 'pendiente' && <button className="secundario" onClick={() => void decidir('pendiente')}>Dejar pendiente</button>}
           {pregunta.estado !== 'descartada' && <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>}
           <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
+          <button
+            className="secundario"
+            onClick={() =>
+              void hilo.abrir().catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido abrir el hilo.'))
+            }
+          >
+            {hilo.tiene ? 'Ver el hilo' : 'Abrir un hilo'}
+          </button>
         </div>
       )}
     </article>
@@ -365,25 +449,27 @@ export function Margen({
   estado,
   marcadores,
   pagina,
-  reintentar,
   cambiar,
   crear,
   pedir,
+  borrador,
   irACita,
   parrafos,
   seleccion,
   hilos,
   abrirHilo,
+  abrirHiloSobre,
 }: {
   hilos: ResumenHilo[];
   abrirHilo: (hilo: string) => void;
+  abrirHiloSobre: (pregunta: Pregunta) => Promise<void>;
   estado?: Estado;
   marcadores: Marcador[];
   pagina: number;
-  reintentar: () => Promise<void>;
   cambiar: Cambiar;
   crear: Crear;
   pedir: Pedir;
+  borrador: PedirBorrador;
   irACita: (pregunta: Pregunta) => void;
   parrafos: string[];
   seleccion: string;
@@ -421,10 +507,14 @@ export function Margen({
   }, []);
 
   if (!estado) return <aside className="margen" />;
-  const { generacion } = estado;
   const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
   const conAmbito = hilos.filter((h) => h.ambito);
+  // A link to a hilo deleted since the preguntas were loaded no longer counts.
+  const hiloDe = (p: Pregunta) => {
+    const tiene = !!p.hilo && hilos.some((h) => h.id === p.hilo);
+    return { tiene, abrir: async () => (tiene ? abrirHilo(p.hilo!) : abrirHiloSobre(p)) };
+  };
   // The pages with preguntas or hilos, and the current one even without, so «estás aquí» always has its place.
   const paginasConPreguntas = [...new Set([...visibles.map((p) => p.pagina), ...conAmbito.map((h) => h.ambito!.pagina), pagina])].sort(
     (a, b) => a - b,
@@ -453,12 +543,12 @@ export function Margen({
           </li>
         ))}
       </ul>
-      {generacion.estado === 'generando' && <p className="nota">Generando preguntas… Puedes ir leyendo.</p>}
-      {generacion.estado === 'fallida' && (
-        <div role="alert" className="nota">
-          <p>No se han podido generar las preguntas. {generacion.error}</p>
-          <button onClick={() => void reintentar()}>Reintentar</button>
-        </div>
+      {/* Preguntas come from the reading (ADR 0004): none until the docente creates or asks for them. */}
+      {!estado.preguntas.length && (
+        <p className="nota">
+          Aún no hay preguntas. Crea una con «Nueva pregunta» o pide hasta 3 con «Pedir preguntas», sobre un texto que
+          selecciones, un párrafo o la página que estás leyendo.
+        </p>
       )}
       <div className="lista" ref={lista}>
         {paginasConPreguntas.map((n) => {
@@ -481,7 +571,15 @@ export function Margen({
             {visibles
               .filter((p) => p.pagina === n)
               .map((p) => (
-                <TarjetaPregunta key={p.id} pregunta={p} cambiar={cambiar} ir={() => irACita(p)} deOtraPagina={n !== pagina} />
+                <TarjetaPregunta
+                  key={p.id}
+                  pregunta={p}
+                  cambiar={cambiar}
+                  borrador={borrador}
+                  ir={() => irACita(p)}
+                  deOtraPagina={n !== pagina}
+                  hilo={hiloDe(p)}
+                />
               ))}
           </section>
           );

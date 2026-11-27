@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -57,20 +57,19 @@ test('una pregunta propia de una memoria que no existe da 404', async () => {
   expect(res.status).toBe(404);
 });
 
-test('una pregunta propia creada mientras se generan las propuestas no se pierde', async () => {
+test('una pregunta propia creada mientras el modelo propone otras no se pierde', async () => {
   let terminar = () => {};
   s.proponerPreguntas = () =>
     new Promise((r) => {
       terminar = () => r([{ pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'x', formulacion: '¿Propuesto?' }]);
     });
   const { id, crear } = await conMemoria();
+  const pedida = fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) });
+  await new Promise((r) => setTimeout(r, 50)); // until the request reaches the model
   expect((await crear({ ...base, ambito: 'pagina' })).status).toBe(201);
 
   terminar();
-  await vi.waitFor(async () => {
-    const { generacion } = await s.get(`/api/memorias/${id}/preguntas`);
-    expect(generacion.estado).toBe('lista');
-  });
+  expect((await pedida).status).toBe(201);
 
   const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
   expect(preguntas.map((h: { formulacion: string }) => h.formulacion).sort()).toEqual(['¿Por qué?', '¿Propuesto?']);

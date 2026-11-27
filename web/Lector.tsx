@@ -5,9 +5,10 @@ import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../server/preguntas.ts';
 import { Chat, useHilos } from './Chat.tsx';
-import { Guion } from './Guion.tsx';
+import { Defensa, Modo } from './Defensa.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
 import { Margen, preguntasDeLaPagina, usePreguntas } from './Margen.tsx';
+import { guardar, leer } from './preferencias.ts';
 
 GlobalWorkerOptions.workerSrc = trabajador;
 const ANCHO_MARGEN = 336; // .margen (20rem) plus the gap beside the page
@@ -143,9 +144,15 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [ajuste, setAjuste] = useState<number>();
   const [tamanoElegido, setTamanoElegido] = useState<number>();
   const [error, setError] = useState(false);
-  const [verGuion, setVerGuion] = useState(false);
+  // Remembered, so a reload during the defensa stays in it.
+  const [defensa, setDefensa] = useState<boolean>(() => leer(`defensa:${id}`, false));
+  const [repaso, setRepaso] = useState(false);
+  // The pregunta being asked in the defensa, whose cita stands out.
+  const [activa, setActiva] = useState<string>();
+  // The page being read when the defensa started, to come back to it.
+  const paginaLectura = useRef<number>(undefined);
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
-  const { estado, reintentar, cambiar, crear, pedir, anadir } = usePreguntas(id, alCambiarEstado);
+  const { estado, cambiar, crear, pedir, borrador, anadir, ligar } = usePreguntas(id, alCambiarEstado);
   const hilos = useHilos(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
@@ -231,18 +238,18 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     };
   }, [escala, tamanos]);
 
+  // The cita is highlighted only once its page is drawn near the view, so wait for it a moment.
+  // shortcut: a cita that can't be located leaves the reader at the top of its page, silently; say so if docentes get lost.
+  const buscando = useRef<ReturnType<typeof setTimeout>>(undefined);
   const mostrar = (numero: number) => paginas.current?.children[numero - 1]?.scrollIntoView();
   const irA = (numero: number) => {
+    clearTimeout(buscando.current); // a pregunta clicked before must not pull the view back
     setPagina(numero);
     mostrar(numero);
   };
 
-  // The cita is highlighted only once its page is drawn near the view, so wait for it a moment.
-  // shortcut: a cita that can't be located leaves the reader at the top of its page, silently; say so if docentes get lost.
-  const buscando = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(buscando.current), []);
-  const irACita = (pregunta: Pregunta) => {
-    clearTimeout(buscando.current); // a pregunta clicked before must not pull the view back
+  const irACita = (pregunta: Pick<Pregunta, 'id' | 'pagina'>) => {
     irA(pregunta.pagina);
     let intentos = 30;
     const buscar = () => {
@@ -260,6 +267,40 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     mostrar(pagina);
   }, [tamanoElegido]);
 
+  function cambiarModo(enDefensa: boolean) {
+    if (enDefensa === defensa) return;
+    if (enDefensa) paginaLectura.current = pagina;
+    setDefensa(enDefensa);
+    setRepaso(false);
+    setActiva(undefined);
+    guardar(`defensa:${id}`, enDefensa);
+  }
+  // Back from the defensa, the reading is where it was.
+  useLayoutEffect(() => {
+    if (!defensa && paginaLectura.current) irA(paginaLectura.current);
+  }, [defensa]);
+
+  // The memoria comes back from the repaso on the pregunta being asked.
+  function cambiarRepaso(enRepaso: boolean) {
+    setRepaso(enRepaso);
+    const actual = estado?.preguntas.find((p) => p.id === activa);
+    if (!enRepaso && actual) setTimeout(() => irACita(actual));
+  }
+  function activar(pregunta: Pick<Pregunta, 'id' | 'pagina'>) {
+    if (pregunta.id === activa) return;
+    setActiva(pregunta.id);
+    irACita(pregunta);
+  }
+
+  // In the defensa, only the elegidas' citas, the one being asked standing out.
+  const marcasDe = (numero: number) =>
+    preguntasDeLaPagina(estado, numero)
+      .filter((p) => !defensa || p.estado === 'elegida')
+      .map((p) => ({
+        cita: p.cita,
+        clase: `m-${p.motivo} h-${p.id}${p.estado === 'elegida' ? ' elegida' : ''}${defensa && p.id === activa ? ' actual' : ''}`,
+      }));
+
   // Steps of 10 %, from whatever size the page has now.
   const cambiarTamano = (pasos: number, actual: number) =>
     setTamanoElegido(Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, Math.round(actual * 10 + pasos) / 10)));
@@ -268,25 +309,36 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   if (!pdf) return <p>Abriendo la memoria…</p>;
 
   return (
-    <section className="lector">
-      {verGuion && <Guion id={id} nombre={nombre} volver={() => setVerGuion(false)} />}
-      {/* Left under the guion, not unmounted or hidden, so the reading keeps its scroll for the way back. */}
-      <div className={verGuion ? 'no-imprimir' : undefined}>
+    <section className={`lector${repaso ? ' en-repaso' : ''}`}>
+      <div>
         <div className="con-chat">
-          <div className="izquierda no-imprimir">
-            <Indice marcadores={marcadores} estado={estado} pagina={pagina} irA={irA} />
-            <Chat
+          {defensa ? (
+            <Defensa
               id={id}
-              hilos={hilos}
-              pagina={pagina}
-              seleccion={seleccion}
-              parrafos={parrafos[pagina - 1] ?? []}
+              nombre={nombre}
+              activa={activa}
+              activar={activar}
               irA={irA}
-              crear={crear}
-              alRecibirPreguntas={anadir}
+              repaso={repaso}
+              setRepaso={cambiarRepaso}
             />
-          </div>
-          <div className="lectura">
+          ) : (
+            <div className="izquierda no-imprimir">
+              <Indice marcadores={marcadores} estado={estado} pagina={pagina} irA={irA} />
+              <Chat
+                id={id}
+                hilos={hilos}
+                pagina={pagina}
+                seleccion={seleccion}
+                parrafos={parrafos[pagina - 1] ?? []}
+                irA={irA}
+                crear={crear}
+                alRecibirPreguntas={anadir}
+              />
+            </div>
+          )}
+          {/* The printed guion is the sheet alone. */}
+          <div className={defensa ? 'lectura no-imprimir' : 'lectura'}>
             <nav ref={nav}>
               <form
                 onSubmit={(e) => {
@@ -320,9 +372,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                   </button>
                 </span>
               )}
-              <button className="principal" onClick={() => setVerGuion(true)}>
-                Ver el guion
-              </button>
+              <Modo defensa={defensa} cambiar={cambiarModo} />
             </nav>
             {paginasSinTexto.length > 0 && (
               <p role="status" className="aviso">
@@ -341,22 +391,23 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                       numero={i + 1}
                       tamano={tamano}
                       escala={escala}
-                      marcas={preguntasDeLaPagina(estado, i + 1).map((p) => ({
-                        cita: p.cita,
-                        clase: `m-${p.motivo} h-${p.id}${p.estado === 'elegida' ? ' elegida' : ''}`,
-                      }))}
+                      marcas={marcasDe(i + 1)}
                     />
                   ))}
               </div>
-              <Margen estado={estado} marcadores={marcadores} pagina={pagina} reintentar={reintentar} cambiar={cambiar}
-                crear={crear}
-                pedir={pedir}
-                irACita={irACita}
-                parrafos={parrafos[pagina - 1] ?? []}
-                seleccion={seleccion}
-                hilos={hilos.hilos}
-                abrirHilo={hilos.abrir}
-              />
+              {!defensa && (
+                <Margen estado={estado} marcadores={marcadores} pagina={pagina} cambiar={cambiar}
+                  crear={crear}
+                  pedir={pedir}
+                  borrador={borrador}
+                  irACita={irACita}
+                  parrafos={parrafos[pagina - 1] ?? []}
+                  seleccion={seleccion}
+                  hilos={hilos.hilos}
+                  abrirHilo={hilos.abrir}
+                  abrirHiloSobre={async (p) => ligar(p.id, (await hilos.nuevo({ pregunta: p.id })).id)}
+                />
+              )}
             </div>
           </div>
         </div>

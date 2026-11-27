@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { describirAmbito, tituloVisible, type Mensaje, type Parte, type ResumenHilo } from '../server/chat.ts';
 import type { Pregunta } from '../server/preguntas.ts';
 import { NuevaPregunta, citaDelAmbito, type Crear } from './Margen.tsx';
@@ -36,6 +36,7 @@ export function useHilos(id: string) {
     if (!res.ok) throw new Error(hilo.error);
     setHilos((h) => [...h, hilo]);
     abrir(hilo.id);
+    return hilo as ResumenHilo;
   }
 
   async function renombrar(hilo: string, titulo: string) {
@@ -73,6 +74,38 @@ type Props = {
 
 // An answer as plain text, kept as the porqué of a pregunta created from it.
 const comoTexto = (partes: Parte[]) => partes.map((p) => (typeof p === 'string' ? p : `p. ${p.pagina}`)).join('');
+
+// One message of a hilo; its page links move the memoria. children: what goes under an answer.
+export function MensajeDelHilo({ m, irA, children }: { m: Mensaje; irA: (pagina: number) => void; children?: ReactNode }) {
+  if (m.rol === 'docente')
+    return (
+      <li className="docente">
+        <small>
+          Página {m.pagina}
+          {m.seleccion && ` · «${m.seleccion}»`}
+        </small>
+        <p>{m.texto}</p>
+      </li>
+    );
+  const parte = (p: Parte, i: number) =>
+    typeof p === 'string' ? (
+      p
+    ) : p.existe ? (
+      <button key={i} className="cita-pagina" aria-label={`Ir a la página ${p.pagina}`} onClick={() => irA(p.pagina)}>
+        p. {p.pagina}
+      </button>
+    ) : (
+      <s key={i} title="La memoria no tiene esa página">
+        p. {p.pagina}
+      </s>
+    );
+  return (
+    <li className="respuesta">
+      <p>{m.partes.map(parte)}</p>
+      {children}
+    </li>
+  );
+}
 
 // The conversations with the memoria, beside the reader: the list of hilos or the one open.
 export function Chat(props: Props) {
@@ -250,34 +283,13 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
     await hilos.borrar(hilo.id).catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido borrar el hilo.'));
   }
 
-  const parte = (p: Parte, i: number) =>
-    typeof p === 'string' ? (
-      p
-    ) : p.existe ? (
-      <button key={i} className="cita-pagina" aria-label={`Ir a la página ${p.pagina}`} onClick={() => irA(p.pagina)}>
-        p. {p.pagina}
-      </button>
-    ) : (
-      <s key={i} title="La memoria no tiene esa página">
-        p. {p.pagina}
-      </s>
-    );
-
-  const mensaje = (m: Mensaje, i: number) =>
-    m.rol === 'docente' ? (
-      <li key={i} className="docente">
-        <small>
-          Página {m.pagina}
-          {m.seleccion && ` · «${m.seleccion}»`}
-        </small>
-        <p>{m.texto}</p>
-      </li>
-    ) : (
-      <li key={i} className="respuesta">
-        <p>{m.partes.map(parte)}</p>
-        <NuevaPregunta pagina={pagina} parrafos={parrafos} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} />
-      </li>
-    );
+  const mensaje = (m: Mensaje, i: number) => (
+    <MensajeDelHilo key={i} m={m} irA={irA}>
+      {m.rol === 'chat' && (
+        <NuevaPregunta pagina={pagina} parrafos={parrafos} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} hilo={hilo.id} />
+      )}
+    </MensajeDelHilo>
+  );
 
   return (
     <section className="hilo" aria-label={`Hilo: ${tituloVisible(hilo)}`}>

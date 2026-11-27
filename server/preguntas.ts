@@ -1,6 +1,5 @@
 // Domain rules for preguntas. No Node imports: the reader shares this module.
 import type { Pagina } from './extraccion.ts';
-import type { CausaFallo } from './modelo.ts';
 
 export const MOTIVOS = {
   decision: 'Decisión',
@@ -17,20 +16,24 @@ export type PreguntaCandidata = { pagina: number; cita: string; motivo: Motivo; 
 
 const ESTADOS = ['pendiente', 'elegida', 'descartada'] as const;
 
+// contexto: what the docente tells the estudiante before the formulación; empty until they write one.
+// hilo: the hilo it comes from, if any; lost when that hilo is deleted.
 export type Pregunta = PreguntaCandidata & {
   id: string;
+  contexto: string;
   origen: 'propuesto' | 'propio';
   estado: (typeof ESTADOS)[number];
   repreguntas: string[];
+  hilo?: string;
 };
 
 // What the docente can change of a pregunta. Only the docente writes repreguntas.
-export type CambiosPregunta = Partial<Pick<Pregunta, 'estado' | 'formulacion' | 'repreguntas'>>;
+export type CambiosPregunta = Partial<Pick<Pregunta, 'estado' | 'formulacion' | 'contexto' | 'repreguntas'>>;
 
 // The valid cambios sent to the API, only the docente's fields, or why they are not valid.
 export function leerCambios(datos: unknown): CambiosPregunta | string {
   if (typeof datos !== 'object' || datos === null) return 'Faltan los cambios de la pregunta.';
-  const { estado, formulacion, repreguntas } = datos as Record<string, unknown>;
+  const { estado, formulacion, contexto, repreguntas } = datos as Record<string, unknown>;
   const cambios: CambiosPregunta = {};
   if (estado !== undefined) {
     if (!ESTADOS.includes(estado as Pregunta['estado'])) return 'Ese estado no existe.';
@@ -39,6 +42,10 @@ export function leerCambios(datos: unknown): CambiosPregunta | string {
   if (formulacion !== undefined) {
     if (typeof formulacion !== 'string' || !formulacion.trim()) return 'La formulación no puede quedar vacía.';
     cambios.formulacion = formulacion.trim();
+  }
+  if (contexto !== undefined) {
+    if (typeof contexto !== 'string') return 'El contexto debe ser un texto.';
+    cambios.contexto = contexto.trim();
   }
   if (repreguntas !== undefined) {
     if (!Array.isArray(repreguntas) || !repreguntas.every((r) => typeof r === 'string'))
@@ -87,6 +94,7 @@ export function crearPropio(datos: unknown, paginas: Pagina[]): Pregunta | strin
     motivo: motivo as Motivo,
     porque: porque.trim(),
     formulacion: formulacion.trim(),
+    contexto: '',
     origen: 'propio',
     estado: 'pendiente',
     repreguntas: [],
@@ -100,13 +108,8 @@ export function ambitoPedido(datos: unknown, paginas: Pagina[]): Pagina | string
   return typeof donde === 'string' ? donde : { numero: donde.pagina.numero, parrafos: [donde.texto] };
 }
 
-// causa: only when a call to the model failed, not when the generation was cut short.
-export type Generacion =
-  | { estado: 'generando' }
-  | { estado: 'lista' }
-  | { estado: 'fallida'; error: string; causa?: CausaFallo };
-
-export const MAX_PREGUNTAS = 10;
+// Per request, so the docente chooses calmly instead of sifting a batch.
+export const MAX_PREGUNTAS = 3;
 
 // Ligatures (NFKC), soft hyphens, end-of-line hyphens and whitespace differ between how the PDF
 // stores the text and how the model quotes it. A hyphen at the end of a line can split a word
@@ -166,7 +169,7 @@ function estaEn(cita: string, texto: string): boolean {
   return posicion(cita, texto) >= 0;
 }
 
-export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'formulacion' | 'repreguntas'> & { cita?: string };
+export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'porque' | 'contexto' | 'formulacion' | 'repreguntas' | 'hilo'> & { cita?: string };
 
 // The elegidas in reading order: by page and, within a page, by where the quote is.
 // A pregunta de página entera has no quote and goes first on its page.
@@ -176,13 +179,16 @@ export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] 
     .filter((p) => p.estado === 'elegida')
     .map((p) => ({ p, inicio: posicion(p.cita, textoDe.get(p.pagina) ?? '') }))
     .sort((a, b) => a.p.pagina - b.p.pagina || a.inicio - b.inicio)
-    .map(({ p: { id, pagina, cita, motivo, formulacion, repreguntas } }) => ({
+    .map(({ p: { id, pagina, cita, motivo, porque, contexto, formulacion, repreguntas, hilo } }) => ({
       id,
       pagina,
       ...(cita && { cita }),
       motivo,
+      porque,
+      contexto,
       formulacion,
       repreguntas,
+      ...(hilo && { hilo }),
     }));
 }
 
@@ -221,7 +227,7 @@ export function localizarCita(cita: string, items: ItemTexto[]): Tramo[] {
   return [];
 }
 
-// Keeps, in the model's priority order, at most 10 candidates whose quote is really in the memoria.
+// Keeps, in the model's priority order, at most MAX_PREGUNTAS candidates whose quote is really in the memoria.
 // The model sometimes gives the page number printed in the footer, or the next page for a quote
 // at the end of one, so a pregunta goes on the page nearest to the model's where its quote really is.
 // A quote that is already the cita of an existing pregunta (discarded ones included) is left out.
@@ -249,6 +255,7 @@ export function aceptarPropuestos(candidatos: PreguntaCandidata[], paginas: Pagi
       motivo,
       porque,
       formulacion,
+      contexto: '',
       origen: 'propuesto',
       estado: 'pendiente',
       repreguntas: [],
