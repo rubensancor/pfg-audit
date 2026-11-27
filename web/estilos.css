@@ -1353,3 +1353,23 @@ article.anotacion,
     white-space: pre-wrap;
   }
 }
+
+/* Beside the text selected on the pages, over them. */
+.barra-seleccion {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 340px;
+  padding: 4px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.25);
+}
+
+.barra-seleccion p {
+  flex-basis: 100%;
+  margin: 0;
+}

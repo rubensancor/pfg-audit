@@ -5,6 +5,7 @@ import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../server/preguntas.ts';
 import { useAnotaciones } from './Anotaciones.tsx';
+import { BarraSeleccion } from './BarraSeleccion.tsx';
 import { Chat, useHilos } from './Chat.tsx';
 import { Defensa, Modo } from './Defensa.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
@@ -163,6 +164,8 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const anotaciones = useAnotaciones(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
+  // The selection the bar asked for a pregunta propia on, while its form is open in the margin.
+  const [sobreSeleccion, setSobreSeleccion] = useState<{ cita: string; pagina: number; vez: number }>();
   const cuerpo = useRef<HTMLDivElement>(null);
   const paginas = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -204,7 +207,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
       .catch(() => {});
   }, [id]);
 
-  // The text selected in the pages, kept for the form of a pregunta propia.
+  // The text selected in the pages, for the selection bar.
   useEffect(() => {
     const alSeleccionar = () => {
       const sel = document.getSelection();
@@ -414,6 +417,13 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                     />
                   ))}
               </div>
+              {!defensa && seleccion && (
+                <BarraSeleccion
+                  anotar={() => anotaciones.anotar(pagina, seleccion)}
+                  preguntar={async () => void (await hilos.nuevo({ ambito: 'seleccion', pagina, cita: seleccion }, seleccion))}
+                  crearPregunta={() => setSobreSeleccion({ cita: seleccion, pagina, vez: Date.now() })}
+                />
+              )}
               {!defensa && (
                 <Margen estado={estado} marcadores={marcadores} pagina={pagina} cambiar={cambiar}
                   borrar={borrar}
@@ -422,7 +432,8 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                   borrador={borrador}
                   irACita={irACita}
                   parrafos={parrafos[pagina - 1] ?? []}
-                  seleccion={seleccion}
+                  sobreSeleccion={sobreSeleccion}
+                  cerrarSobreSeleccion={() => setSobreSeleccion(undefined)}
                   hilos={hilos.hilos}
                   abrirHilo={hilos.abrir}
                   abrirHiloSobre={async (p) => ligar(p.id, (await hilos.nuevo({ pregunta: p.id })).id)}
