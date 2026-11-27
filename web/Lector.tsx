@@ -336,7 +336,14 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
             />
           ) : (
             <div className="izquierda no-imprimir">
-              <Indice marcadores={marcadores} estado={estado} pagina={pagina} irA={irA} />
+              <Indice
+                marcadores={marcadores}
+                estado={estado}
+                anotaciones={anotaciones.anotaciones}
+                hilos={hilos.hilos}
+                pagina={pagina}
+                irA={irA}
+              />
               <Chat
                 id={id}
                 hilos={hilos}
