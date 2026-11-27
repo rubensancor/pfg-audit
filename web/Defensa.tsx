@@ -46,11 +46,14 @@ export function Defensa({ id, nombre, preguntas, activa, activar, irA, repaso, s
   }, [id]);
 
   return (
-    <section className={`izquierda defensa${repaso ? ' en-repaso' : ''}`} aria-label="Guion">
+    <section className={`izquierda defensa${repaso ? ' en-repaso' : ''}`} aria-label="Modo defensa">
       <label className="repaso no-imprimir">
         <input type="checkbox" checked={repaso} onChange={(e) => setRepaso(e.target.checked)} /> Repaso: solo formulaciones,
         repreguntas y apuntes
       </label>
+      <button className="secundario imprimir no-imprimir" onClick={() => print()}>
+        Imprimir el guion
+      </button>
       <article className="hoja">
         <h2>{nombre}</h2>
         {/* Without the saved apuntes, no box: writing in an empty one would overwrite them. */}
@@ -145,7 +148,8 @@ function Apunte({ ruta, inicial, etiqueta, filas, ayuda }: PropsApunte) {
   // One save after another, so an older text never lands after a newer one.
   const cola = useRef<Promise<unknown>>(Promise.resolve());
 
-  const guardar = () => {
+  const guardar = useRef(() => {});
+  guardar.current = () => {
     clearTimeout(espera.current);
     const pendiente = porGuardar.current;
     if (pendiente === undefined) return;
@@ -159,11 +163,13 @@ function Apunte({ ruta, inicial, etiqueta, filas, ayuda }: PropsApunte) {
       );
   };
 
+  // Through the ref, the latest guardar (and its ruta) runs on leaving.
   useEffect(() => {
-    addEventListener('pagehide', guardar);
+    const alSalir = () => guardar.current();
+    addEventListener('pagehide', alSalir);
     return () => {
-      removeEventListener('pagehide', guardar);
-      guardar();
+      removeEventListener('pagehide', alSalir);
+      alSalir();
     };
   }, []);
 
@@ -181,7 +187,7 @@ function Apunte({ ruta, inicial, etiqueta, filas, ayuda }: PropsApunte) {
             setEstado('guardando');
             porGuardar.current = e.target.value;
             clearTimeout(espera.current);
-            espera.current = setTimeout(guardar, ESPERA_MS);
+            espera.current = setTimeout(() => guardar.current(), ESPERA_MS);
           }}
         />
       </label>
