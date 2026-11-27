@@ -165,7 +165,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
   // The selection the bar asked for a pregunta propia on, while its form is open in the margin.
-  const [sobreSeleccion, setSobreSeleccion] = useState<{ cita: string; pagina: number; vez: number }>();
+  const [sobreSeleccion, setSobreSeleccion] = useState<{ cita: string; pagina: number; pedidaEn: number }>();
   const cuerpo = useRef<HTMLDivElement>(null);
   const paginas = useRef<HTMLDivElement>(null);
   const nav = useRef<HTMLElement>(null);
@@ -421,7 +421,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                 <BarraSeleccion
                   anotar={() => anotaciones.anotar(pagina, seleccion)}
                   preguntar={async () => void (await hilos.nuevo({ ambito: 'seleccion', pagina, cita: seleccion }, seleccion))}
-                  crearPregunta={() => setSobreSeleccion({ cita: seleccion, pagina, vez: Date.now() })}
+                  crearPregunta={() => setSobreSeleccion({ cita: seleccion, pagina, pedidaEn: Date.now() })}
                 />
               )}
               {!defensa && (

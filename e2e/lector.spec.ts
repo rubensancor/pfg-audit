@@ -703,6 +703,26 @@ test('anotar la selección la pone en el margen, encima de las preguntas de su p
   await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
 });
 
+test('anotar con un filtro que no muestra anotaciones pasa a «Todas» y deja el comentario listo para escribir, solo esa vez', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL.'], ['Frente a MongoDB.'], ['Usamos una caché.'], ['Sin réplicas.']]]);
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+
+  for (const [nombre, texto] of [['En el guion', 'Elegimos'], ['Propuestas', 'Frente'], ['Hilos', 'Usamos'], ['Descartadas', 'Sin réplicas']]) {
+    await filtro(page, nombre).click();
+    await seleccionar(page, texto);
+    await barra(page).getByRole('button', { name: 'Anotar' }).click();
+    await expect(filtro(page, 'Todas')).toHaveAttribute('aria-pressed', 'true');
+    await expect(margen.getByRole('article', { name: `Anotación: ${texto}` }).getByLabel('Comentario')).toBeFocused();
+  }
+
+  // Shown again, the card doesn't take the focus back.
+  await margen.getByRole('heading', { name: 'Preguntas y anotaciones' }).click();
+  await filtro(page, 'En el guion').click();
+  await filtro(page, 'Anotaciones').click();
+  await expect(margen.getByRole('article', { name: 'Anotación: Sin réplicas' })).toBeVisible();
+  await expect(margen.getByRole('article', { name: 'Anotación: Sin réplicas' }).getByLabel('Comentario')).not.toBeFocused();
+});
+
 test('una anotación se convierte en pregunta propia con su cita y su comentario como porqué, y deja de estar', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });

@@ -11,24 +11,34 @@ export type Estado = { preguntas: Pregunta[] };
 export const preguntasDeLaPagina = (estado: Estado | undefined, pagina: number) =>
   estado?.preguntas.filter((p) => p.pagina === pagina && p.estado !== 'descartada') ?? [];
 
-export type Crear = (cuerpo: unknown) => Promise<void>;
+// A pregunta propia as the reader sends it. hilo: the hilo it comes from; anotacion: the one it takes the place of.
+export type DatosPregunta = {
+  ambito: string;
+  pagina: number;
+  cita?: string;
+  motivo: Motivo;
+  formulacion: string;
+  porque?: string;
+  hilo?: string;
+  anotacion?: string;
+};
+export type Crear = (datos: DatosPregunta) => Promise<void>;
 export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
 export type Borrar = (pregunta: Pregunta) => Promise<void>;
 export type PedirBorrador = (pregunta: Pregunta) => Promise<Borrador>;
 
-// The memoria's preguntas, retried until the server answers.
-// alCambiarEstado lets the list of memorias recount the preguntas in the guion.
-export function usePreguntas(id: string, alCambiarEstado: () => void) {
-  const [estado, setEstado] = useState<Estado>();
+// What the server answers at url, asked for again every 2 s until it does; leer takes what is kept from its body.
+export function useReintentado<T>(url: string, leer: (cuerpo: unknown) => T = (cuerpo) => cuerpo as T) {
+  const [valor, setValor] = useState<T>();
 
   useEffect(() => {
     let activo = true;
     let temporizador: ReturnType<typeof setTimeout>;
     const consultar = async () => {
-      const res = await fetch(`/api/memorias/${id}/preguntas`).catch(() => undefined);
+      const res = await fetch(url).catch(() => undefined);
       if (!activo) return;
-      if (res?.ok) setEstado(await res.json());
+      if (res?.ok) setValor(leer(await res.json()));
       else temporizador = setTimeout(consultar, 2000);
     };
     void consultar();
@@ -36,7 +46,15 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
       activo = false;
       clearTimeout(temporizador);
     };
-  }, [id]);
+  }, [url]);
+
+  return [valor, setValor] as const;
+}
+
+// The memoria's preguntas, retried until the server answers.
+// alCambiarEstado lets the list of memorias recount the preguntas in the guion.
+export function usePreguntas(id: string, alCambiarEstado: () => void) {
+  const [estado, setEstado] = useReintentado<Estado>(`/api/memorias/${id}/preguntas`);
 
   const cambiar: Cambiar = async (pregunta, cambios) => {
     const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}`, {
@@ -254,7 +272,7 @@ export function NuevaPregunta({
       pagina={pagina}
       parrafos={parrafos}
       fijada={fijada}
-      crear={(cuerpo) => crear({ ...(cuerpo as object), porque, hilo })}
+      crear={(datos) => crear({ ...datos, porque, hilo })}
       cerrar={() => setFijada(undefined)}
       nota={porque && `Se crea en la página que estás leyendo, la ${pagina}. Pulsa una página citada para llevarlo allí.`}
     />
@@ -530,8 +548,9 @@ export function Margen({
   borrador: PedirBorrador;
   irACita: (marca: { id: string; pagina: number }) => void;
   parrafos: string[];
-  // The selection the bar asked for a pregunta on, whose form is open; vez tells one request from the next.
-  sobreSeleccion?: { cita: string; pagina: number; vez: number };
+  // The selection the bar asked for a pregunta on, whose form is open; pedidaEn, when it was asked for, tells one
+  // request from the next.
+  sobreSeleccion?: { cita: string; pagina: number; pedidaEn: number };
   cerrarSobreSeleccion: () => void;
 }) {
   const lista = useRef<HTMLDivElement>(null);
@@ -546,6 +565,11 @@ export function Margen({
     el.scrollTop += grupo.getBoundingClientRect().top - el.getBoundingClientRect().top;
     esperado.current = el.scrollTop; // read back: the browser clamps it at the end of the list
   };
+  // An anotación just made is shown, whatever the filter, so its comentario can be written.
+  useEffect(() => {
+    if (anotaciones.recien && !FILTROS[filtro].anotaciones) setFiltro('todas');
+  }, [anotaciones.recien]);
+
   // On the count, not every change: choosing a pregunta of another page mustn't move the list away from it.
   useLayoutEffect(seguir, [pagina, estado?.preguntas.length, anotaciones.anotaciones?.length, filtro]);
 
@@ -594,7 +618,7 @@ export function Margen({
           <NuevaPregunta key={pagina} pagina={pagina} parrafos={parrafos} seleccion="" crear={crear} />
         ) : (
           <FormPregunta
-            key={sobreSeleccion.vez}
+            key={sobreSeleccion.pedidaEn}
             // On the selection's page, wherever the reading goes while it is open; so without another page's paragraphs.
             pagina={sobreSeleccion.pagina}
             parrafos={[]}

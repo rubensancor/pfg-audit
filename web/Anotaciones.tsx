@@ -1,28 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Anotacion } from '../server/anotaciones.ts';
-import { FormPregunta, type Crear } from './Margen.tsx';
+import { FormPregunta, useReintentado, type Crear } from './Margen.tsx';
 
 // The memoria's anotaciones, retried until the server answers. recien: the one just made, whose comentario
-// the docente writes next.
+// the docente writes next, until its card has taken the focus.
 export function useAnotaciones(id: string) {
-  const [anotaciones, setAnotaciones] = useState<Anotacion[]>();
+  const [anotaciones, setAnotaciones] = useReintentado(
+    `/api/memorias/${id}/anotaciones`,
+    (cuerpo) => (cuerpo as { anotaciones: Anotacion[] }).anotaciones,
+  );
   const [recien, setRecien] = useState<string>();
-
-  useEffect(() => {
-    let activo = true;
-    let temporizador: ReturnType<typeof setTimeout>;
-    const consultar = async () => {
-      const res = await fetch(`/api/memorias/${id}/anotaciones`).catch(() => undefined);
-      if (!activo) return;
-      if (res?.ok) setAnotaciones((await res.json()).anotaciones);
-      else temporizador = setTimeout(consultar, 2000);
-    };
-    void consultar();
-    return () => {
-      activo = false;
-      clearTimeout(temporizador);
-    };
-  }, [id]);
 
   async function pedir(ruta: string, metodo: string, cuerpo?: unknown) {
     const res = await fetch(`/api/memorias/${id}/anotaciones${ruta}`, {
@@ -55,6 +42,8 @@ export function useAnotaciones(id: string) {
     },
     // An anotación converted into a pregunta: the server deleted it when it created the pregunta.
     quitar,
+    // The card of the one just made has taken the focus: shown again, it doesn't take it back.
+    enfocada: () => setRecien(undefined),
   };
 }
 
@@ -84,6 +73,14 @@ export function TarjetaAnotacion({
   const [error, setError] = useState<string>();
   const espera = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pendiente = useRef<string>(undefined); // the text not saved yet
+  const caja = useRef<HTMLTextAreaElement>(null);
+
+  // Just made: the docente writes its comentario next.
+  useEffect(() => {
+    if (anotaciones.recien !== anotacion.id || !caja.current) return;
+    caja.current.focus();
+    anotaciones.enfocada();
+  }, [anotaciones.recien]);
 
   async function guardar() {
     clearTimeout(espera.current);
@@ -133,9 +130,9 @@ export function TarjetaAnotacion({
           parrafos={[]}
           fijada={anotacion.cita}
           porque={comentario}
-          crear={async (cuerpo) => {
+          crear={async (datos) => {
             await guardar(); // nothing of the comentario is lost if creating fails
-            await crear({ ...(cuerpo as object), anotacion: anotacion.id });
+            await crear({ ...datos, anotacion: anotacion.id });
             anotaciones.quitar(anotacion.id);
           }}
           cerrar={() => setConvirtiendo(false)}
@@ -147,7 +144,7 @@ export function TarjetaAnotacion({
             <textarea
               value={comentario}
               placeholder="Por qué te fijas en esto (opcional)"
-              autoFocus={anotaciones.recien === anotacion.id}
+              ref={caja}
               onChange={(e) => escribir(e.target.value)}
               onBlur={() => void guardar()}
             />
