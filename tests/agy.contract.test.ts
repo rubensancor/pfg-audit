@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { partes } from '../server/chat.ts';
+import { partes, type Mensaje } from '../server/chat.ts';
 import { leerConfig } from '../server/config.ts';
 import { extraer } from '../server/extraccion.ts';
 import { MOTIVOS, aceptarPropuestos } from '../server/preguntas.ts';
@@ -52,6 +52,37 @@ test.runIf(process.env.PFG_AUDIT_AGY)(
       });
       expect(segunda.conversacion).toBe(primera.conversacion);
       expect(segunda.respuesta).toMatch(/moderna/i);
+    } finally {
+      await rm(carpeta, { recursive: true, force: true });
+    }
+  },
+  10 * 60 * 1000,
+);
+
+test.runIf(process.env.PFG_AUDIT_AGY)(
+  'agy redacta el borrador de una pregunta con su esquema: una formulación y un contexto que cita sus páginas',
+  async () => {
+    const { paginas } = await extraer(await crearPdf(MEMORIA));
+    const carpeta = await mkdtemp(join(tmpdir(), 'pfg-audit-agy-'));
+    try {
+      const modelo = crearModeloAgy(await leerConfig('config.json'));
+      const pregunta = {
+        pagina: 1,
+        cita: 'porque es la opción más moderna.',
+        motivo: 'decision',
+        porque: 'La elección solo se justifica por ser moderna.',
+        formulacion: '¿Por qué MongoDB?',
+      } as const;
+      const hilo: Mensaje[] = [
+        { rol: 'docente', texto: '¿Qué base de datos usan al final?', pagina: 3 },
+        { rol: 'chat', partes: ['Dice que los datos se guardan en PostgreSQL ', { pagina: 3, existe: true }, '.'] },
+      ];
+
+      const borrador = await modelo.redactarBorrador({ paginas, carpeta, pregunta, hilo });
+
+      expect(Object.keys(borrador).sort()).toEqual(['contexto', 'formulacion']);
+      expect(borrador.formulacion.trim()).not.toBe('');
+      expect(partes(borrador.contexto, paginas).some((p) => typeof p !== 'string' && p.existe)).toBe(true);
     } finally {
       await rm(carpeta, { recursive: true, force: true });
     }

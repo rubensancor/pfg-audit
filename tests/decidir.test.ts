@@ -55,10 +55,24 @@ test('se reescribe la formulación de una pregunta y se añaden, editan y quitan
   expect(await guardado()).toMatchObject({ formulacion: '¿Por qué PostgreSQL y no MongoDB?', repreguntas: [] });
 });
 
+test('una pregunta empieza sin contexto, y se le pone, se edita y se quita', async () => {
+  const { pregunta, cambiar, guardado } = await conUnaPregunta();
+  expect(pregunta.contexto).toBe('');
+
+  const res = await cambiar({ contexto: '  En el capítulo 3 eliges la base de datos.  ' });
+  expect(res.status).toBe(200);
+  expect((await res.json()).contexto).toBe('En el capítulo 3 eliges la base de datos.');
+  await cambiar({ contexto: 'En el capítulo 3 comparas dos bases de datos.' });
+  expect(await guardado()).toMatchObject({ contexto: 'En el capítulo 3 comparas dos bases de datos.', formulacion: '¿Por qué?' });
+
+  await cambiar({ contexto: '' });
+  expect((await guardado()).contexto).toBe('');
+});
+
 test('los cambios no válidos se rechazan y no tocan la pregunta', async () => {
   const { pregunta, cambiar, guardado } = await conUnaPregunta();
 
-  for (const cambios of [{ estado: 'archivado' }, { formulacion: '  ' }, { repreguntas: '¿Y?' }, { repreguntas: [3] }])
+  for (const cambios of [{ estado: 'archivado' }, { formulacion: '  ' }, { repreguntas: '¿Y?' }, { repreguntas: [3] }, { contexto: 3 }])
     expect((await cambiar(cambios)).status).toBe(400);
   // Only the docente's fields change: the rest of the pregunta is what the tool checked.
   await cambiar({ cita: 'Otra cita', origen: 'propio', estado: 'elegida' });

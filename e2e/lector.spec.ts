@@ -299,6 +299,33 @@ test('el docente elige, descarta y edita una pregunta, y la lista cuenta las ele
   await expect(pregunta).toContainText('¿Qué significa esa frase?');
 });
 
+test('el docente pide un borrador de formulación y contexto, lo descarta, y otro lo edita y lo guarda', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  const pregunta = page.getByRole('complementary', { name: 'Preguntas de la memoria' }).getByRole('article');
+  await expect(pregunta).toContainText('¿Qué quiere decir la página 1?');
+
+  await pregunta.getByRole('button', { name: 'Editar' }).click();
+  await expect(pregunta.getByLabel('Contexto')).toHaveValue('');
+  await pregunta.getByRole('button', { name: 'Pedir un borrador' }).click();
+  await expect(pregunta.getByLabel('Formulación')).toHaveValue('Borrador: ¿qué quiere decir la página 1?');
+  await expect(pregunta.getByLabel('Contexto')).toHaveValue('Sin hilo: en la página 1 lo explicas [p. 1].');
+
+  // Discarded, the form goes back to what was saved.
+  await pregunta.getByRole('button', { name: 'Descartar el borrador' }).click();
+  await expect(pregunta.getByLabel('Formulación')).toHaveValue('¿Qué quiere decir la página 1?');
+  await expect(pregunta.getByLabel('Contexto')).toHaveValue('');
+
+  await pregunta.getByRole('button', { name: 'Pedir un borrador' }).click();
+  await expect(pregunta.getByRole('button', { name: 'Descartar el borrador' })).toBeVisible();
+  await pregunta.getByLabel('Contexto').fill('En la página 1 explicas el texto.');
+  await pregunta.getByRole('button', { name: 'Guardar' }).click();
+  await expect(pregunta.getByText('Borrador: ¿qué quiere decir la página 1?')).toBeVisible();
+  await expect(pregunta.getByText('En la página 1 explicas el texto.')).toBeVisible();
+
+  await page.reload();
+  await expect(pregunta.getByText('En la página 1 explicas el texto.')).toBeVisible();
+});
+
 test('los filtros cuentan las preguntas de cada estado y muestran solo las de ese estado', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']], [['Texto de la tercera página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });

@@ -51,6 +51,7 @@ test('cargar una memoria la devuelve al momento con las preguntas generándose, 
       motivo: 'decision',
       porque: 'Conviene ver si sabe justificarlo.',
       formulacion: '¿Por qué esa elección?',
+      contexto: '',
       origen: 'propuesto',
       estado: 'pendiente',
       repreguntas: [],
@@ -163,7 +164,7 @@ test('una generación que se cortó porque se cerró la herramienta aparece como
   const { id } = await (await s.cargar(await memoria())).json();
 
   // The tool is started again on the same data folder.
-  const modelo = { proponerPreguntas: async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')], conversar: s.conversar, disponibilidad: s.disponibilidad };
+  const modelo = { proponerPreguntas: async () => [candidato(1, 'Elegimos PostgreSQL frente a MongoDB')], conversar: s.conversar, redactarBorrador: s.redactarBorrador, disponibilidad: s.disponibilidad };
   const otro = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
   await new Promise((r) => otro.once('listening', r));
   const base = `http://127.0.0.1:${(otro.address() as AddressInfo).port}`;

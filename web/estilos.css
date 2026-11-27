@@ -708,6 +708,11 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+.contexto {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}
+
 .porque {
   color: var(--suave);
   font-size: 0.9rem;

@@ -209,6 +209,27 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return pregunta ? c.json(pregunta) : c.json({ error: 'No existe esa pregunta.' }, 404);
   });
 
+  // A borrador of the pregunta's formulación and contexto, from its hilo if it has one with messages.
+  // Never saved: the docente edits it and saves it like any other change.
+  app.post('/api/memorias/:id/preguntas/:pregunta/borrador', async (c) => {
+    const memoria = await obtener(c.req.param('id'));
+    if (!memoria) return c.json(noEncontrada, 404);
+    const pregunta = (await almacen.preguntas(memoria.id)).find((p) => p.id === c.req.param('pregunta'));
+    if (!pregunta) return c.json({ error: 'No existe esa pregunta.' }, 404);
+    const hilo = pregunta.hilo ? (await buscarHilo(memoria, pregunta.hilo))?.mensajes : undefined;
+    try {
+      const borrador = await modelo.redactarBorrador({
+        paginas: memoria.paginas,
+        carpeta: almacen.carpeta(memoria.id),
+        pregunta,
+        ...(hilo?.length && { hilo }),
+      });
+      return c.json(borrador);
+    } catch (e) {
+      return c.json(fallo(e), 502);
+    }
+  });
+
   const buscarHilo = async (memoria: Memoria, id: string) => (await almacen.hilos(memoria.id)).find((h) => h.id === id);
 
   // Changes a hilo as it is saved now, so no other change to chat.json is lost; undefined if it no longer exists.
