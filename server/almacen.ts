@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Anotacion } from './anotaciones.ts';
 import type { Hilo } from './chat.ts';
 import type { Extraccion } from './extraccion.ts';
 import type { Pregunta } from './preguntas.ts';
@@ -59,6 +60,10 @@ export function crearAlmacen(carpetaDatos: string) {
     preguntas,
 
     guardarPreguntas: (id: string, preguntas: Pregunta[]) => escribir(id, 'preguntas.json', preguntas),
+
+    anotaciones: async (id: string): Promise<Anotacion[]> => (await leer<Anotacion[]>(id, 'anotaciones.json')) ?? [],
+
+    guardarAnotaciones: (id: string, anotaciones: Anotacion[]) => escribir(id, 'anotaciones.json', anotaciones),
 
     hilos: async (id: string): Promise<Hilo[]> => (await leer<{ hilos: Hilo[] }>(id, 'chat.json'))?.hilos ?? [],
 

@@ -4,6 +4,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import type { TextItem } from 'pdfjs-dist/types/src/display/api.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../server/preguntas.ts';
+import { useAnotaciones } from './Anotaciones.tsx';
 import { Chat, useHilos } from './Chat.tsx';
 import { Defensa, Modo } from './Defensa.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
@@ -25,7 +26,8 @@ type TextoPintado = { items: ItemTexto[]; divs: HTMLElement[] };
 // A page's size at 100 %.
 type Tamano = { ancho: number; alto: number };
 
-// A cita to highlight and the classes that say its pregunta's motivo and whether it is in the guion.
+// A cita to highlight and the classes that say what it is: a pregunta's motivo and whether it is in the guion,
+// or an anotación.
 type Marca = { cita: string; clase: string };
 
 // Highlights the tramos as pdf.js's own viewer does, splitting each item's element so the
@@ -35,18 +37,22 @@ function resaltar({ items, divs }: TextoPintado, tramos: (Tramo & { clase: strin
   for (const item of new Set(tramos.map((t) => t.item))) {
     const deEste = tramos.filter((t) => t.item === item);
     const { str } = items[item];
+    // Overlapping citas (an anotación inside a pregunta's paragraph) split the text where any starts or ends;
+    // each piece carries the classes of every cita over it.
+    const cortes = [...new Set([0, str.length, ...deEste.flatMap((t) => [t.desde, t.hasta])])].sort((a, b) => a - b);
     const partes: (string | HTMLElement)[] = [];
-    let cursor = 0;
-    for (const { desde, hasta, clase } of deEste.sort((a, b) => a.desde - b.desde)) {
-      if (hasta <= cursor) continue; // overlapping citas
-      partes.push(str.slice(cursor, Math.max(cursor, desde)));
+    for (let k = 0; k < cortes.length - 1; k++) {
+      const [desde, hasta] = [cortes[k], cortes[k + 1]];
+      const clases = deEste.filter((t) => t.desde <= desde && t.hasta >= hasta).map((t) => t.clase);
+      if (!clases.length) {
+        partes.push(str.slice(desde, hasta));
+        continue;
+      }
       const marca = document.createElement('span');
-      marca.className = `highlight appended ${clase}`;
-      marca.textContent = str.slice(Math.max(cursor, desde), hasta);
+      marca.className = `highlight appended ${clases.join(' ')}`;
+      marca.textContent = str.slice(desde, hasta);
       partes.push(marca);
-      cursor = hasta;
     }
-    partes.push(str.slice(cursor));
     divs[item].replaceChildren(...partes);
   }
 }
@@ -154,6 +160,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
   const { estado, cambiar, crear, borrar, pedir, borrador, anadir, ligar } = usePreguntas(id, alCambiarEstado);
   const hilos = useHilos(id);
+  const anotaciones = useAnotaciones(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
   const cuerpo = useRef<HTMLDivElement>(null);
@@ -249,6 +256,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   };
 
   useEffect(() => () => clearTimeout(buscando.current), []);
+  // A pregunta's or an anotación's: both mark their cita with their id.
   const irACita = (pregunta: Pick<Pregunta, 'id' | 'pagina'>) => {
     irA(pregunta.pagina);
     let intentos = 30;
@@ -292,14 +300,18 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     irACita(pregunta);
   }
 
-  // In the defensa, only the citas of the guion, the one being asked standing out.
-  const marcasDe = (numero: number) =>
-    preguntasDeLaPagina(estado, numero)
+  // In the defensa, only the citas of the guion, the one being asked standing out; the anotaciones stay out of it.
+  const marcasDe = (numero: number): Marca[] => [
+    ...(defensa ? [] : (anotaciones.anotaciones ?? []))
+      .filter((a) => a.pagina === numero)
+      .map((a) => ({ cita: a.cita, clase: `anotacion h-${a.id}` })),
+    ...preguntasDeLaPagina(estado, numero)
       .filter((p) => !defensa || p.estado === 'guion')
       .map((p) => ({
         cita: p.cita,
         clase: `m-${p.motivo} h-${p.id}${p.estado === 'guion' ? ' en-guion' : ''}${defensa && p.id === activa ? ' actual' : ''}`,
-      }));
+      })),
+  ];
 
   // Steps of 10 %, from whatever size the page has now.
   const cambiarTamano = (pasos: number, actual: number) =>
@@ -407,6 +419,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                   hilos={hilos.hilos}
                   abrirHilo={hilos.abrir}
                   abrirHiloSobre={async (p) => ligar(p.id, (await hilos.nuevo({ pregunta: p.id })).id)}
+                  anotaciones={anotaciones}
                 />
               )}
             </div>

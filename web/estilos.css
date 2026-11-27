@@ -551,7 +551,8 @@ main {
   }
 }
 
-.pregunta {
+.pregunta,
+article.anotacion {
   background: var(--panel);
   border: 1px solid var(--borde);
   border-radius: 8px;
@@ -559,8 +560,51 @@ main {
 }
 
 .pregunta p,
-.pregunta blockquote {
+.pregunta blockquote,
+article.anotacion p,
+article.anotacion blockquote {
   margin: 0.5rem 0 0;
+}
+
+/* The anotación's card: dashed in its ochre, like its mark on the page. */
+article.anotacion {
+  border: 1px dashed var(--m);
+  cursor: pointer;
+}
+
+article.anotacion.lejos {
+  opacity: 0.55;
+}
+
+article.anotacion.lejos:hover,
+article.anotacion.lejos:focus-within {
+  opacity: 1;
+}
+
+.tipo-anotacion {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--suave);
+}
+
+article.anotacion label {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--suave);
+}
+
+article.anotacion label textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: var(--texto);
+}
+
+/* Kept in the page while empty, so screen readers hear it when it says «Guardado». */
+article.anotacion .nota:empty {
+  margin: 0;
 }
 
 .motivo {
@@ -594,6 +638,23 @@ main {
 /* The cita of a pregunta in the guion is underlined too, so it doesn't rely on the tint alone. */
 .textLayer .highlight.en-guion {
   box-shadow: inset 0 -2.5px var(--m);
+}
+
+/* An anotación is no motivo: a neutral ochre, apart from the six, and dashed around so it doesn't rely on the tint. */
+/* Its own variable: a piece of the page under an anotación and a pregunta keeps the pregunta's --m. */
+:root {
+  --ocre: #8a6a2c;
+}
+
+article.anotacion,
+.tipo-anotacion {
+  --m: var(--ocre);
+}
+
+.textLayer .highlight.anotacion {
+  --highlight-bg-color: color-mix(in srgb, var(--ocre) 22%, transparent);
+  outline: 1.5px dashed var(--ocre);
+  outline-offset: -1px;
 }
 
 .punto {
