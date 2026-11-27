@@ -481,6 +481,28 @@ test('se abre un hilo sobre una selección y otro sobre toda la memoria, y la ma
   await expect(chat.getByText('Lo explica en la última página')).toBeVisible();
 });
 
+test('«Ver el hilo» desde una pregunta abre su conversación, y sobre una pregunta sin hilo se abre uno', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  const chat = await abrirHilo(page);
+  const margen = page.getByRole('complementary', { name: 'Preguntas de la memoria' });
+  await expect(margen.getByRole('article')).toHaveCount(2); // the initial generation has ended
+  await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await expect(chat.getByText('He propuesto 1 pregunta nueva sobre')).toBeVisible();
+  await chat.getByRole('button', { name: 'Hilos', exact: true }).click();
+
+  const delHilo = grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué dice «Texto de l»?' });
+  await delHilo.getByRole('button', { name: 'Ver el hilo' }).click();
+  const conversacion = chat.getByRole('region', { name: 'Hilo: Dame preguntas sobre esta página' });
+  await expect(conversacion).toBeVisible();
+  await expect(conversacion.getByRole('log')).toContainText('He propuesto 1 pregunta nueva');
+
+  const suelta = grupo(page, 2).getByRole('article').filter({ hasText: '¿Qué quiere decir la página 2?' });
+  await suelta.getByRole('button', { name: 'Abrir un hilo' }).click();
+  await expect(chat.getByText('Página 2 · «Texto de la segunda página.»')).toBeVisible();
+  await expect(suelta.getByRole('button', { name: 'Ver el hilo' })).toBeVisible();
+});
+
 test('con una respuesta en curso, cambiar de memoria y volver muestra el mensaje y «Pensando…»', async ({ page }) => {
   const primera = await cargarEnLector(page, [[['Texto de la primera memoria.']]]);
   const chat = await abrirHilo(page);

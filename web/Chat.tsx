@@ -36,6 +36,7 @@ export function useHilos(id: string) {
     if (!res.ok) throw new Error(hilo.error);
     setHilos((h) => [...h, hilo]);
     abrir(hilo.id);
+    return hilo as ResumenHilo;
   }
 
   async function renombrar(hilo: string, titulo: string) {
@@ -275,7 +276,7 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
     ) : (
       <li key={i} className="respuesta">
         <p>{m.partes.map(parte)}</p>
-        <NuevaPregunta pagina={pagina} parrafos={parrafos} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} />
+        <NuevaPregunta pagina={pagina} parrafos={parrafos} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} hilo={hilo.id} />
       </li>
     );
 

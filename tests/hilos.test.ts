@@ -215,6 +215,93 @@ test('el primer mensaje de un hilo lleva la memoria, su ámbito y, si se perdió
   expect(inicioDeConversacion(paginas, { tipo: 'pagina', pagina: 2, cita: '' })).toContain('habla de la página 2.');
 });
 
+const crearPregunta = (id: string, cuerpo: unknown) =>
+  fetch(`${s.base}/api/memorias/${id}/preguntas`, { method: 'POST', body: JSON.stringify(cuerpo) });
+
+test('las preguntas que llegan por la marca de un hilo y las propias creadas desde él quedan ligadas a ese hilo', async () => {
+  const { id } = await memoria();
+  await s.esperarLista(id);
+  const hilo = await s.abrirHilo(id);
+  s.conversar = async () => ({ respuesta: '[preguntas p. 2]', conversacion: 'c' });
+  s.proponerPreguntas = async () => [
+    { pagina: 2, cita: 'responde en 20 ms', motivo: 'resultado', porque: 'Cifra.', formulacion: '¿Cómo lo midieron?' },
+  ];
+
+  const {
+    preguntas: [propuesta],
+  } = await (await hilo.enviar({ mensaje: 'Pregúntame', pagina: 2 })).json();
+  const propia = await (
+    await crearPregunta(id, { ambito: 'pagina', pagina: 1, motivo: 'decision', formulacion: '¿Por qué?', hilo: hilo.hilo.id })
+  ).json();
+  const suelta = await (await crearPregunta(id, { ambito: 'pagina', pagina: 2, motivo: 'decision', formulacion: '¿Y esto?' })).json();
+
+  expect([propuesta.hilo, propia.hilo, suelta.hilo]).toEqual([hilo.hilo.id, hilo.hilo.id, undefined]);
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas.map((p: { hilo?: string }) => p.hilo)).toEqual([hilo.hilo.id, hilo.hilo.id, undefined]);
+  const aHiloInexistente = { ambito: 'pagina', pagina: 1, motivo: 'decision', formulacion: '¿Y?', hilo: 'no-existe' };
+  expect((await crearPregunta(id, aHiloInexistente)).status).toBe(400);
+});
+
+test('un hilo abierto sobre una pregunta sin hilo queda ligado a ella, con su cita como ámbito, y su primer mensaje lleva la pregunta', async () => {
+  const { id } = await memoria();
+  const conCita = await (
+    await crearPregunta(id, { ambito: 'seleccion', pagina: 1, cita: 'PostgreSQL', motivo: 'decision', formulacion: '¿Por qué PostgreSQL?' })
+  ).json();
+  const dePagina = await (await crearPregunta(id, { ambito: 'pagina', pagina: 2, motivo: 'resultado', formulacion: '¿Cómo?' })).json();
+  const recibidas: EntradaChat[] = [];
+  s.conversar = async (e) => {
+    recibidas.push(e);
+    return { respuesta: 'Bien.', conversacion: 'c' };
+  };
+
+  const sobreCita = await s.abrirHilo(id, { pregunta: conCita.id });
+  const sobrePagina = await s.abrirHilo(id, { pregunta: dePagina.id });
+
+  expect(sobreCita.res.status).toBe(201);
+  expect(sobreCita.hilo.ambito).toEqual({ tipo: 'seleccion', pagina: 1, cita: 'PostgreSQL' });
+  expect(sobrePagina.hilo.ambito).toEqual({ tipo: 'pagina', pagina: 2, cita: '' });
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas.map((p: { hilo?: string }) => p.hilo)).toEqual([sobreCita.hilo.id, sobrePagina.hilo.id]);
+
+  await sobreCita.enviar({ mensaje: '¿Qué le pregunto?', pagina: 1 });
+  expect(recibidas[0].pregunta).toMatchObject({ cita: 'PostgreSQL', motivo: 'decision', porque: '', formulacion: '¿Por qué PostgreSQL?' });
+
+  expect((await s.abrirHilo(id, { pregunta: conCita.id })).res.status).toBe(409);
+  expect((await s.abrirHilo(id, { pregunta: 'no-existe' })).res.status).toBe(404);
+  expect((await hilos(id)).hilos).toHaveLength(2);
+});
+
+test('el primer mensaje de un hilo sobre una pregunta la lleva: cita, motivo, porqué y formulación', async () => {
+  const { paginas } = await memoria();
+  const inicio = inicioDeConversacion(paginas, { tipo: 'seleccion', pagina: 1, cita: 'PostgreSQL' }, [], {
+    pagina: 1,
+    cita: 'PostgreSQL',
+    motivo: 'decision',
+    porque: 'No compara alternativas.',
+    formulacion: '¿Por qué PostgreSQL?',
+  });
+  expect(inicio).toContain('una pregunta que prepara para la defensa, sobre este texto de la página 1:\n<<<\nPostgreSQL\n>>>');
+  expect(inicio).toContain('Motivo: Decisión.\nPorqué: No compara alternativas.\nFormulación: ¿Por qué PostgreSQL?');
+});
+
+test('al borrar un hilo, sus preguntas pierden el enlace pero siguen existiendo', async () => {
+  const { id } = await memoria();
+  const pregunta = await (await crearPregunta(id, { ambito: 'pagina', pagina: 1, motivo: 'decision', formulacion: '¿Por qué?' })).json();
+  const hilo = await s.abrirHilo(id, { pregunta: pregunta.id });
+  const otro = await s.abrirHilo(id);
+  await crearPregunta(id, { ambito: 'pagina', pagina: 2, motivo: 'resultado', formulacion: '¿Cómo?', hilo: otro.hilo.id });
+
+  await fetch(`${s.base}${hilo.ruta}`, { method: 'DELETE' });
+
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas.map((p: { formulacion: string; hilo?: string }) => [p.formulacion, p.hilo])).toEqual([
+    ['¿Por qué?', undefined],
+    ['¿Cómo?', otro.hilo.id],
+  ]);
+  // Without its hilo, a new one can be opened on it.
+  expect((await s.abrirHilo(id, { pregunta: pregunta.id })).res.status).toBe(201);
+});
+
 test('el título corta el primer mensaje en una palabra', () => {
   expect(tituloDe('  Hola,\n  ¿qué tal?  ')).toBe('Hola, ¿qué tal?');
   expect(tituloDe('a'.repeat(80))).toBe(`${'a'.repeat(60)}…`);

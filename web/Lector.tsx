@@ -145,7 +145,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   const [verGuion, setVerGuion] = useState(false);
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
-  const { estado, reintentar, cambiar, crear, pedir, anadir } = usePreguntas(id, alCambiarEstado);
+  const { estado, reintentar, cambiar, crear, pedir, anadir, ligar } = usePreguntas(id, alCambiarEstado);
   const hilos = useHilos(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
   const [seleccion, setSeleccion] = useState('');
@@ -356,6 +356,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                 seleccion={seleccion}
                 hilos={hilos.hilos}
                 abrirHilo={hilos.abrir}
+                abrirHiloSobre={async (p) => ligar(p.id, (await hilos.nuevo({ pregunta: p.id })).id)}
               />
             </div>
           </div>

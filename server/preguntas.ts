@@ -17,11 +17,13 @@ export type PreguntaCandidata = { pagina: number; cita: string; motivo: Motivo; 
 
 const ESTADOS = ['pendiente', 'elegida', 'descartada'] as const;
 
+// hilo: the hilo it comes from, if any; lost when that hilo is deleted.
 export type Pregunta = PreguntaCandidata & {
   id: string;
   origen: 'propuesto' | 'propio';
   estado: (typeof ESTADOS)[number];
   repreguntas: string[];
+  hilo?: string;
 };
 
 // What the docente can change of a pregunta. Only the docente writes repreguntas.
