@@ -36,28 +36,23 @@ _Avoid_: autoría, originalidad
 
 ## Preparación
 
-**Hilo**:
-Punto concreto de la memoria, con su página, donde conviene comprobar el dominio del estudiante, junto con el motivo para tirar de él.
-_Avoid_: sugerencia, pista, punto débil
+**Pregunta**:
+Punto concreto de la memoria, con su página y su cita, donde el docente comprobará en la defensa el dominio del estudiante. Lleva su motivo, su porqué, su formulación, su contexto y sus repreguntas.
+_Avoid_: hilo, sugerencia, pista, punto débil, cuestión, ítem
 
-**Ámbito**:
-El trozo de la memoria al que se ancla un hilo: una página, un párrafo o una selección de texto. Al pedir hilos en el chat, también varias páginas seguidas («el capítulo 4»).
+**Formulación**:
+El texto de la pregunta tal como el docente la hará en la defensa. La herramienta puede proponer un borrador; la versión final es del docente.
+_Avoid_: enunciado
 
-**Hilo propuesto**:
-Hilo que sugiere la herramienta.
+**Contexto**:
+Lo que el docente dice al estudiante antes de la formulación para situarle: de qué parte de la memoria habla, qué dice y por qué se lo pregunta.
+_Avoid_: planteamiento, introducción
 
-**Hilo propio**:
-Hilo que crea el docente, a partir de un texto de la memoria o de una respuesta del chat.
-
-**Estado del hilo**:
-Pendiente (aún sin decidir), elegido (entra en el guion) o descartado.
-
-**Guion**:
-Los hilos elegidos, con sus preguntas en la versión del docente: lo que el docente lleva a la defensa.
-_Avoid_: ficha, batería de preguntas, cuestionario
+**Porqué**:
+La frase que explica al docente por qué conviene hacer una pregunta. No se dice al estudiante.
 
 **Motivo**:
-Por qué conviene tirar de un hilo. Es uno de estos seis:
+El tipo de comprobación que hace una pregunta. Es uno de estos seis:
 - **Decisión**: la memoria elige algo frente a otras opciones.
 - **Afirmación sin respaldo**: la memoria afirma algo sin evidencia, cita ni prueba.
 - **Contradicción**: dos partes de la memoria no casan.
@@ -65,10 +60,37 @@ Por qué conviene tirar de un hilo. Es uno de estos seis:
 - **Explicación**: algo concreto que el estudiante debería poder contar con sus palabras.
 - **Límite**: qué pasa fuera del caso favorable.
 
-**Pregunta**:
-Lo que el docente formula en la defensa a partir de un hilo; un hilo propuesto sugiere una pregunta de apertura y el docente decide la versión final.
-_Avoid_: cuestión, ítem
+**Ámbito**:
+El trozo de la memoria al que se ancla una pregunta o un hilo: una página, un párrafo o una selección de texto. Al pedir preguntas en un hilo, también varias páginas seguidas («el capítulo 4»).
+_Avoid_: referencia
+
+**Pregunta propuesta**:
+Pregunta que sugiere la herramienta cuando el docente se la pide sobre un ámbito.
+
+**Pregunta propia**:
+Pregunta que crea el docente, a partir de un texto de la memoria o de una respuesta en un hilo.
+
+**Estado de la pregunta**:
+Pendiente (aún sin decidir), elegida (el docente la llevará a la defensa) o descartada.
 
 **Repregunta**:
-Pregunta que el docente prepara para seguir a la respuesta del estudiante y comprobar si la sostiene. La herramienta no las propone.
+Lo que el docente prepara para seguir a la respuesta del estudiante y comprobar si la sostiene. La herramienta no las propone.
 _Avoid_: follow-up, contrapregunta
+
+**Hilo**:
+Conversación del docente con el chat sobre un ámbito o, si no lo tiene, sobre la memoria entera. Puede no dar ninguna pregunta o dar varias; cada pregunta viene, como mucho, de un hilo.
+_Avoid_: conversación, chat
+
+## En la defensa
+
+**Modo defensa**:
+La vista que acompaña al docente durante la defensa: la memoria, las preguntas elegidas en orden de lectura, sus hilos y sus apuntes.
+_Avoid_: modo tribunal
+
+**Guion**:
+La versión impresa del modo defensa, para el docente que prefiere llevar la defensa en papel.
+_Avoid_: ficha, batería de preguntas, cuestionario
+
+**Apunte**:
+Lo que el docente escribe durante la defensa sobre lo que responde el estudiante: uno por pregunta elegida y uno general para el resto de la defensa.
+_Avoid_: anotación, nota
