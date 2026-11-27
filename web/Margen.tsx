@@ -100,7 +100,7 @@ const FILTROS = {
 } as const;
 
 // The docente's form for the formulacion, the contexto and the repreguntas. A borrador from the model fills
-// the formulacion and the contexto; discarded, they go back to what is saved.
+// the formulacion and the contexto; discarded, they go back to what the docente had before asking, saved or not.
 function Edicion({
   pregunta,
   cambiar,
@@ -116,17 +116,19 @@ function Edicion({
   const [contexto, setContexto] = useState(pregunta.contexto);
   const [repreguntas, setRepreguntas] = useState(pregunta.repreguntas);
   const [redactando, setRedactando] = useState(false);
-  const [conBorrador, setConBorrador] = useState(false);
+  // What the boxes had before the first borrador; set while a borrador is shown.
+  const [antes, setAntes] = useState<{ formulacion: string; contexto: string }>();
   const [error, setError] = useState<string>();
 
   async function pedirBorrador() {
     setRedactando(true);
     setError(undefined);
+    const previo = antes ?? { formulacion, contexto };
     try {
       const b = await borrador(pregunta);
       setFormulacion(b.formulacion);
       setContexto(b.contexto);
-      setConBorrador(true);
+      setAntes(previo);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido redactar el borrador.');
     }
@@ -134,9 +136,9 @@ function Edicion({
   }
 
   function descartarBorrador() {
-    setFormulacion(pregunta.formulacion);
-    setContexto(pregunta.contexto);
-    setConBorrador(false);
+    setFormulacion(antes!.formulacion);
+    setContexto(antes!.contexto);
+    setAntes(undefined);
   }
 
   async function guardar(e: FormEvent) {
@@ -155,7 +157,7 @@ function Edicion({
         <button type="button" disabled={redactando} onClick={() => void pedirBorrador()}>
           Pedir un borrador
         </button>
-        {conBorrador && (
+        {antes && (
           <button type="button" onClick={descartarBorrador}>
             Descartar el borrador
           </button>

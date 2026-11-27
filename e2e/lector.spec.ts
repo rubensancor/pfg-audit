@@ -341,13 +341,14 @@ test('el docente pide un borrador de formulación y contexto, lo descarta, y otr
 
   await pregunta.getByRole('button', { name: 'Editar' }).click();
   await expect(pregunta.getByLabel('Contexto')).toHaveValue('');
+  await pregunta.getByLabel('Formulación').fill('¿Qué explica la página 1?');
   await pregunta.getByRole('button', { name: 'Pedir un borrador' }).click();
   await expect(pregunta.getByLabel('Formulación')).toHaveValue('Borrador: ¿qué quiere decir la página 1?');
   await expect(pregunta.getByLabel('Contexto')).toHaveValue('Sin hilo: en la página 1 lo explicas [p. 1].');
 
-  // Discarded, the form goes back to what was saved.
+  // Discarded, the form goes back to what the docente had written, though unsaved.
   await pregunta.getByRole('button', { name: 'Descartar el borrador' }).click();
-  await expect(pregunta.getByLabel('Formulación')).toHaveValue('¿Qué quiere decir la página 1?');
+  await expect(pregunta.getByLabel('Formulación')).toHaveValue('¿Qué explica la página 1?');
   await expect(pregunta.getByLabel('Contexto')).toHaveValue('');
 
   await pregunta.getByRole('button', { name: 'Pedir un borrador' }).click();
@@ -450,15 +451,22 @@ test('en el modo defensa, elegir una pregunta lleva la memoria a su cita resalta
   await expect(hilo.getByRole('button', { name: 'Ir a la página 3' })).toBeVisible();
 });
 
-test('en el modo defensa, los apuntes se guardan solos y siguen ahí al recargar', async ({ page }) => {
+test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y volver y al recargar', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
   await elegirTodas(page, nombre);
   await modo(page, 'Modo defensa').click();
 
   await hoja(page).getByRole('textbox', { name: 'Apunte general' }).fill('Expone con soltura.');
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
+  // Left before the save's wait is over: it is saved on leaving, and coming back waits for that save, however slow.
+  await page.route('**/apunte', async (ruta) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await ruta.fallback();
+  });
   await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).fill('Lo explica con sus palabras.');
-  await expect(hoja(page).getByText('Guardado')).toHaveCount(2);
+  await modo(page, 'Lectura').click();
+  await modo(page, 'Modo defensa').click();
+  await expect(hoja(page).getByRole('textbox', { name: 'Apunte', exact: true })).toHaveValue('Lo explica con sus palabras.');
   await page.reload();
 
   await expect(hoja(page).getByRole('textbox', { name: 'Apunte general' })).toHaveValue('Expone con soltura.');
