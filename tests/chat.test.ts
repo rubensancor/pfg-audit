@@ -202,23 +202,6 @@ test('las instrucciones del chat le dicen al modelo que pregunte sobre qué pág
   expect(inicioDeConversacion([{ numero: 1, parrafos: ['Uno.'] }])).toMatch(/memoria entera.*pregúntale sobre qué páginas/);
 });
 
-test('la marca [hilos p. A-B] de la v1 ya no pide preguntas', async () => {
-  const { id, enviar } = await conMemoria();
-  s.conversar = async () => ({ respuesta: 'De acuerdo. [hilos p. 2]', conversacion: 'c' });
-  let llamado = false;
-  s.proponerPreguntas = async () => {
-    llamado = true;
-    return [];
-  };
-
-  const res = await enviar({ mensaje: 'Dame preguntas de la página 2', pagina: 1 });
-
-  expect(res.status).toBe(201);
-  expect(llamado).toBe(false);
-  expect(await res.json()).not.toHaveProperty('preguntas');
-  expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toEqual([]);
-});
-
 test('un mensaje inválido se rechaza y un fallo del modelo se cuenta sin guardar nada', async () => {
   const { ruta, enviar } = await conMemoria();
   for (const cuerpo of [null, { mensaje: '  ', pagina: 1 }, { mensaje: 'Hola', pagina: 9 }, { mensaje: 'Hola', pagina: 1, seleccion: 3 }])

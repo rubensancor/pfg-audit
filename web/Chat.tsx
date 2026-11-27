@@ -13,7 +13,7 @@ export function useHilos(id: string) {
   const [abierto, setAbierto] = useState<string | undefined>(() => leer(`hilo-abierto:${id}`, undefined));
   const [error, setError] = useState<string>();
   // What a hilo just opened from the selection bar starts with in its message box, not sent.
-  const [cajon, setCajon] = useState<{ hilo: string; texto: string }>();
+  const [borradorInicial, setBorradorInicial] = useState<{ hilo: string; texto: string }>();
 
   const recargar = useCallback(
     () =>
@@ -38,7 +38,7 @@ export function useHilos(id: string) {
     const hilo = await res.json();
     if (!res.ok) throw new Error(hilo.error);
     setHilos((h) => [...h, hilo]);
-    setCajon(texto ? { hilo: hilo.id, texto } : undefined);
+    setBorradorInicial(texto ? { hilo: hilo.id, texto } : undefined);
     abrir(hilo.id);
     return hilo as ResumenHilo;
   }
@@ -59,7 +59,7 @@ export function useHilos(id: string) {
 
   // A remembered hilo that no longer exists opens nothing.
   const actual = hilos.find((h) => h.id === abierto);
-  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error, cajon };
+  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error, borradorInicial };
 }
 
 export type Hilos = ReturnType<typeof useHilos>;
@@ -201,7 +201,7 @@ function NuevoHilo({ hilos, pagina, parrafos }: Props) {
 function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear, alRecibirPreguntas }: Props & { hilo: ResumenHilo }) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [pendiente, setPendiente] = useState<Mensaje>();
-  const [texto, setTexto] = useState(() => (hilos.cajon?.hilo === hilo.id ? hilos.cajon.texto : ''));
+  const [texto, setTexto] = useState(() => (hilos.borradorInicial?.hilo === hilo.id ? hilos.borradorInicial.texto : ''));
   // Kept when the selection collapses as the docente clicks into the message box; dropped on another page.
   const [adjunta, setAdjunta] = useState('');
   const [renombrando, setRenombrando] = useState<string>();
@@ -347,7 +347,7 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
             required
-            autoFocus={hilos.cajon?.hilo === hilo.id}
+            autoFocus={hilos.borradorInicial?.hilo === hilo.id}
             // The cursor after the text, where the docente goes on writing.
             onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
           />

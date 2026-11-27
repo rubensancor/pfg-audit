@@ -72,6 +72,30 @@ test('borrar una pregunta que no existe, o de una memoria que no existe, da 404'
   expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toHaveLength(1);
 });
 
+test('solo se borra una pregunta propia: una propuesta, en el guion o no, y una descartada se quedan (ADR 0005)', async () => {
+  const { id, pregunta: propia } = await conUnaEnElGuion();
+  s.proponerPreguntas = async () => [
+    { pagina: 1, cita: 'a MongoDB', motivo: 'decision', porque: 'Por ver.', formulacion: '¿Y MongoDB?' },
+    { pagina: 1, cita: 'frente a MongoDB', motivo: 'decision', porque: 'Por ver.', formulacion: '¿Comparaste?' },
+    { pagina: 1, cita: 'PostgreSQL frente', motivo: 'decision', porque: 'Por ver.', formulacion: '¿Otra?' },
+  ];
+  const [propuesta, alGuion, descartada]: Pregunta[] = await (
+    await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) })
+  ).json();
+  const decidir = (p: Pregunta, estado: string) =>
+    fetch(`${s.base}/api/memorias/${id}/preguntas/${p.id}`, { method: 'PATCH', body: JSON.stringify({ estado }) });
+  await decidir(alGuion, 'guion');
+  await decidir(descartada, 'descartada');
+  await decidir(propia, 'descartada');
+
+  for (const p of [propuesta, alGuion, descartada, propia]) {
+    const res = await fetch(`${s.base}/api/memorias/${id}/preguntas/${p.id}`, { method: 'DELETE' });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/propia/);
+  }
+  expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toHaveLength(4);
+});
+
 test('borrar la memoria borra sus apuntes', async () => {
   const { id, pregunta, apuntar } = await conUnaEnElGuion();
   await apuntar('/apuntes/general', 'Datos de la defensa.');
