@@ -1216,27 +1216,8 @@ article.anotacion,
   flex: none;
 }
 
-.repaso {
-  font-size: 0.9rem;
-}
-
 .izquierda.defensa > .imprimir {
   align-self: flex-start;
-}
-
-/* The repaso hides the memoria: only the sheet, without the citas, contextos and hilos.
-   Screen only: the printed guion is always the full one. */
-@media screen {
-  .lector.en-repaso .lectura > :not(nav),
-  .lector.en-repaso .lectura > nav > :not(.modo),
-  .en-repaso .hoja > ol > li > :is(.contexto, blockquote, .porque, .hilo-leido) {
-    display: none;
-  }
-}
-
-.lector.en-repaso .izquierda.defensa {
-  flex: 0 1 52rem;
-  margin: 0 auto;
 }
 
 .hilo-leido {

@@ -31,14 +31,12 @@ type Props = {
   activa?: string;
   activar: (pregunta: EntradaGuion) => void;
   irA: (pagina: number) => void;
-  repaso: boolean;
-  setRepaso: (repaso: boolean) => void;
 };
 
 // «Guion vivo»: the preguntas in the guion with everything the docente prepared, a read-only hilo and an apunte each,
 // beside the memoria. Only the apuntes are written here; the preguntas are changed in the reading,
 // so the sheet is loaded once on entering.
-export function Defensa({ id, nombre, activa, activar, irA, repaso, setRepaso }: Props) {
+export function Defensa({ id, nombre, activa, activar, irA }: Props) {
   const [hoja, setHoja] = useState<Hoja>();
   const [error, setError] = useState(false);
 
@@ -50,11 +48,7 @@ export function Defensa({ id, nombre, activa, activar, irA, repaso, setRepaso }:
   }, [id]);
 
   return (
-    <section className={`izquierda defensa${repaso ? ' en-repaso' : ''}`} aria-label="Modo defensa">
-      <label className="repaso no-imprimir">
-        <input type="checkbox" checked={repaso} onChange={(e) => setRepaso(e.target.checked)} /> Repaso: solo formulaciones,
-        repreguntas y apuntes
-      </label>
+    <section className="izquierda defensa" aria-label="Modo defensa">
       <button className="secundario imprimir no-imprimir" onClick={() => print()}>
         Imprimir el guion
       </button>
