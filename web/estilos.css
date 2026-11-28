@@ -124,7 +124,19 @@ body {
   align-self: center;
   display: flex;
   margin: 0 14px 0 4px;
+}
+
+/* The icon goes back to the inicio, leaving the tabs open. */
+.logo button {
+  display: flex;
+  padding: 2px;
+  border: 0;
+  background: none;
   color: var(--texto);
+}
+
+.logo button:hover {
+  color: var(--acento);
 }
 
 .pestanas {

@@ -134,19 +134,33 @@ test('cerrar una pestaña no borra la memoria y se reabre desde «＋»', async 
   await expect(enLaPagina(page).getByText('Datos del estudiante.')).toBeVisible();
 });
 
-test('las pestañas abiertas reaparecen al recargar', async ({ page }) => {
+// The tab of the memoria with nombre in the top bar.
+const pestana = (page: Page, nombre: string) =>
+  page.getByRole('list', { name: 'Memorias abiertas' }).getByRole('listitem').filter({ hasText: nombre });
+// The inicio view: all the memorias and the drop zone, headed «Memorias».
+const inicio = (page: Page) => page.getByRole('heading', { name: 'Memorias', level: 2 });
+const irAlInicio = (page: Page) => page.getByRole('button', { name: 'Inicio' }).click();
+// The tab's own button, not its ×.
+const irALaPestana = (page: Page, nombre: string) =>
+  pestana(page, nombre).getByRole('button', { name: nombre }).filter({ hasNotText: '×' }).click();
+
+// Loads two memorias, «Uno.» and then «Dos.», leaving both as tabs and the second one in view.
+async function dosPestanas(page: Page) {
   const primera = await cargarEnLector(page, [[['Uno.']]]);
   await expect(enLaPagina(page).getByText('Uno.')).toBeVisible();
-  const buffer = Buffer.from(await crearPdf([[['Dos.']]]));
-  const segunda = `memoria-${Date.now()}-b.pdf`;
-  await page.locator('input[type=file]').setInputFiles({ name: segunda, mimeType: 'application/pdf', buffer });
+  const segunda = `memoria-${Date.now()}-${Math.random()}-b.pdf`;
+  await page.locator('input[type=file]').setInputFiles({ name: segunda, mimeType: 'application/pdf', buffer: Buffer.from(await crearPdf([[['Dos.']]])) });
   await expect(enLaPagina(page).getByText('Dos.')).toBeVisible();
+  return [primera, segunda];
+}
+
+test('las pestañas abiertas reaparecen al recargar', async ({ page }) => {
+  const [primera, segunda] = await dosPestanas(page);
 
   await page.reload();
 
-  const pestanas = page.getByRole('list', { name: 'Memorias abiertas' });
-  await expect(pestanas.getByRole('listitem').filter({ hasText: primera })).toBeVisible();
-  await expect(pestanas.getByRole('listitem').filter({ hasText: segunda })).toBeVisible();
+  await expect(pestana(page, primera)).toBeVisible();
+  await expect(pestana(page, segunda)).toBeVisible();
   await expect(enLaPagina(page).getByText('Dos.')).toBeVisible();
 });
 
@@ -154,9 +168,71 @@ test('sin memoria abierta se ven todas las memorias y la zona para soltar', asyn
   const nombre = await cargarEnLector(page, [[['Uno.']]]);
   await page.getByRole('button', { name: `Cerrar ${nombre}` }).click();
 
-  await expect(page.getByRole('heading', { name: 'Memorias', level: 2 })).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
   await expect(page.getByText('Suelta aquí el PDF de una memoria')).toBeVisible();
   await expect(page.getByRole('main').getByRole('listitem').filter({ hasText: nombre })).toContainText('0 en el guion');
+});
+
+test('el icono «Inicio» muestra el inicio sin cerrar las pestañas, y ninguna queda como actual', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Uno.']]]);
+  await expect(enLaPagina(page).getByText('Uno.')).toBeVisible();
+
+  await irAlInicio(page);
+
+  await expect(inicio(page)).toBeVisible();
+  await expect(enLaPagina(page)).toHaveCount(0);
+  await expect(pestana(page, nombre)).toBeVisible();
+  await expect(pestana(page, nombre)).toHaveAttribute('aria-current', 'false');
+});
+
+test('desde el inicio, pulsar una pestaña vuelve a esa memoria como estaba', async ({ page }) => {
+  const nombre = await cargarEnLector(page, [[['Uno.']]]);
+  await modo(page, 'Modo defensa').click();
+  await expect(hoja(page)).toBeVisible();
+  await irAlInicio(page);
+  await expect(inicio(page)).toBeVisible();
+
+  await irALaPestana(page, nombre);
+
+  await expect(pestana(page, nombre)).toHaveAttribute('aria-current', 'true');
+  await expect(modo(page, 'Modo defensa')).toHaveAttribute('aria-pressed', 'true');
+  await expect(inicio(page)).toHaveCount(0);
+});
+
+test('quien recarga estando en el inicio sigue en el inicio, con sus pestañas', async ({ page }) => {
+  const [primera, segunda] = await dosPestanas(page);
+  await irAlInicio(page);
+  await expect(inicio(page)).toBeVisible();
+
+  await page.reload();
+
+  await expect(pestana(page, primera)).toBeVisible();
+  await expect(pestana(page, segunda)).toBeVisible();
+  await expect(inicio(page)).toBeVisible();
+  await expect(enLaPagina(page)).toHaveCount(0);
+});
+
+test('cerrar una pestaña estando en el inicio deja el inicio', async ({ page }) => {
+  const [primera, segunda] = await dosPestanas(page);
+  await irAlInicio(page);
+
+  await page.getByRole('button', { name: `Cerrar ${segunda}` }).click();
+
+  await expect(pestana(page, segunda)).toHaveCount(0);
+  await expect(pestana(page, primera)).toHaveAttribute('aria-current', 'false');
+  await expect(inicio(page)).toBeVisible();
+});
+
+test('cerrar la pestaña que se está leyendo lleva a la última abierta', async ({ page }) => {
+  const [primera, segunda] = await dosPestanas(page);
+  await irAlInicio(page);
+  await irALaPestana(page, primera);
+  await expect(enLaPagina(page).getByText('Uno.')).toBeVisible();
+
+  await page.getByRole('button', { name: `Cerrar ${primera}` }).click();
+
+  await expect(pestana(page, segunda)).toHaveAttribute('aria-current', 'true');
+  await expect(enLaPagina(page).getByText('Dos.')).toBeVisible();
 });
 
 test('soltar un PDF en cualquier parte de la ventana lo carga', async ({ page }) => {
