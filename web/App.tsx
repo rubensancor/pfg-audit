@@ -15,6 +15,9 @@ type Tema = 'claro' | 'oscuro';
 
 const enGuion = (m: ResumenMemoria) => `${m.enGuion} en el guion`;
 
+// Never a memoria's id (those are UUIDs).
+const INICIO = 'inicio';
+
 export function App() {
   // undefined until the server answers, so a reload doesn't flash the screen without memoria.
   const [memorias, setMemorias] = useState<ResumenMemoria[]>();
@@ -22,6 +25,7 @@ export function App() {
     const guardadas = leer<unknown>('pestanas', []);
     return Array.isArray(guardadas) ? guardadas : [];
   });
+  // The id of the current tab, or INICIO when the docente went back to the inicio with tabs still open.
   const [abierta, setAbierta] = useState<string | undefined>(() => leer('pestana-actual', undefined));
   const [error, setError] = useState<string>();
   const [cargando, setCargando] = useState(false);
@@ -100,7 +104,7 @@ export function App() {
 
   const lista = memorias ?? [];
   const pestanas = abiertas.flatMap((id) => lista.filter((m) => m.id === id));
-  const memoriaAbierta = pestanas.find((m) => m.id === abierta) ?? pestanas.at(-1);
+  const memoriaAbierta = abierta === INICIO ? undefined : (pestanas.find((m) => m.id === abierta) ?? pestanas.at(-1));
 
   // Only files: text dragged inside the page (into the chat, say) keeps its normal drop.
   const conArchivos = (e: DragEvent) => e.dataTransfer.types.includes('Files');
@@ -158,12 +162,14 @@ export function App() {
       />
       <header className="barra no-imprimir">
         <h1 className="logo">
-          <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true">
-            <path d="M15 3 2 9l13 6 13-6z" fill="currentColor" />
-            <path d="M7 12v6c0 2 3.6 4 8 4s8-2 8-4v-6l-8 3.7z" fill="currentColor" />
-            <path d="M26 10v7" stroke="var(--acento)" strokeWidth="1.6" />
-            <circle cx="26" cy="18.5" r="1.8" fill="var(--acento)" />
-          </svg>
+          <button aria-label="Inicio" title="Inicio" onClick={() => setAbierta(INICIO)}>
+            <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true">
+              <path d="M15 3 2 9l13 6 13-6z" fill="currentColor" />
+              <path d="M7 12v6c0 2 3.6 4 8 4s8-2 8-4v-6l-8 3.7z" fill="currentColor" />
+              <path d="M26 10v7" stroke="var(--acento)" strokeWidth="1.6" />
+              <circle cx="26" cy="18.5" r="1.8" fill="var(--acento)" />
+            </svg>
+          </button>
           <span className="solo-lectores">Memorias</span>
         </h1>
         <ul className="pestanas" aria-label="Memorias abiertas">
