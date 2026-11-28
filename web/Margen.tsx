@@ -603,7 +603,7 @@ export function Margen({
     const tiene = !!p.hilo && hilos.some((h) => h.id === p.hilo);
     return { tiene, abrir: async () => (tiene ? abrirHilo(p.hilo!) : abrirHiloSobre(p)) };
   };
-  // The pages with preguntas, anotaciones or hilos, and the current one even without, so «estás aquí» always has its place.
+  // The pages with preguntas, anotaciones or hilos, and the current one even without, so it always has its group.
   const paginasConPreguntas = [
     ...new Set([...visibles.map((p) => p.pagina), ...anotadas.map((a) => a.pagina), ...marcados.map((h) => h.ambito!.pagina), pagina]),
   ].sort((a, b) => a - b);
@@ -648,11 +648,15 @@ export function Margen({
         {paginasConPreguntas.map((n) => {
           const seccion = seccionDe(marcadores, n);
           return (
-          <section key={n} aria-label={`Página ${n}`} className={n === pagina ? 'grupo-actual' : undefined}>
+          <section
+            key={n}
+            aria-label={`Página ${n}`}
+            aria-current={n === pagina ? 'location' : undefined}
+            className={n === pagina ? 'grupo-actual' : undefined}
+          >
             <h3 className="grupo">
               Página {n}
               {seccion && ` · ${seccion.titulo}`}
-              {n === pagina && <span>estás aquí</span>}
             </h3>
             {/* In each page: the hilos' marks, the anotaciones, the preguntas. */}
             {marcados

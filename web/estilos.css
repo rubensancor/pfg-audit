@@ -524,10 +524,6 @@ main {
   border-color: var(--acento);
 }
 
-.grupo span {
-  font-weight: 400;
-}
-
 .pregunta[tabindex] {
   cursor: pointer;
 }

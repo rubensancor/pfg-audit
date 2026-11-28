@@ -77,6 +77,8 @@ test('una memoria recién cargada no tiene preguntas y el margen explica cómo c
   await expect(margen).toContainText('«Nueva pregunta»');
   await expect(margen).toContainText('«Pedir preguntas»');
   await expect(margen.getByRole('article')).toHaveCount(0);
+  // The current page keeps its group, highlighted, even without preguntas.
+  await expect(grupo(page, 1)).toHaveAttribute('aria-current', 'location');
   await expect(margen.getByText(/Generando|No se han podido generar/)).toHaveCount(0);
   await expect(margen.getByRole('button', { name: 'Reintentar' })).toHaveCount(0);
 
@@ -274,20 +276,22 @@ test('el interruptor fija el tema y se recuerda al recargar', async ({ page }) =
   expect(await fondo()).toBe(oscuro);
 });
 
-test('cada pregunta aparece en el grupo de su página, con su motivo, y «estás aquí» sigue a la página', async ({ page }) => {
+test('cada pregunta aparece en el grupo de su página, con su motivo, y el grupo actual sigue a la página', async ({ page }) => {
   await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await expect(grupo(page, 1).getByRole('article')).toHaveText([/¿Qué quiere decir la página 1\?/]);
   await expect(grupo(page, 1).getByRole('article').getByText('Explicación')).toBeVisible();
   await expect(grupo(page, 2).getByRole('article')).toHaveText([/¿Qué quiere decir la página 2\?/]);
-  await expect(grupo(page, 1)).toContainText('estás aquí');
-  await expect(margen.getByText('estás aquí')).toHaveCount(1);
+  await expect(grupo(page, 1)).toHaveAttribute('aria-current', 'location');
+  await expect(margen.locator('[aria-current]')).toHaveCount(1);
+  await expect(page.getByText('estás aquí')).toHaveCount(0);
 
   await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
-  await expect(grupo(page, 2)).toContainText('estás aquí');
+  await expect(grupo(page, 2)).toHaveAttribute('aria-current', 'location');
   await expect(grupo(page, 2)).toBeInViewport();
-  await expect(margen.getByText('estás aquí')).toHaveCount(1);
+  await expect(grupo(page, 1)).not.toHaveAttribute('aria-current');
+  await expect(margen.locator('[aria-current]')).toHaveCount(1);
 });
 
 test('mover la lista de preguntas a mano la deja quieta hasta el siguiente scroll de la página', async ({ page }) => {
@@ -311,13 +315,13 @@ test('mover la lista de preguntas a mano la deja quieta hasta el siguiente scrol
     document.getSelection()!.removeAllRanges();
     document.getSelection()!.addRange(rango);
   });
-  await expect(grupo(page, 6)).toContainText('estás aquí');
+  await expect(grupo(page, 6)).toHaveAttribute('aria-current', 'location');
   await page.waitForTimeout(300);
   expect(await lista.evaluate((el) => el.scrollTop)).toBe(movida);
 
   await page.evaluate(() => document.getSelection()!.removeAllRanges());
   await irALaPagina(page, 8);
-  await expect(grupo(page, 8)).toContainText('estás aquí');
+  await expect(grupo(page, 8)).toHaveAttribute('aria-current', 'location');
   await expect(grupo(page, 8).getByRole('heading')).toBeInViewport();
 });
 
