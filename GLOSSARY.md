@@ -34,6 +34,12 @@ _Avoid_: exposición, presentación
 Lo que la defensa comprueba: que el estudiante entiende, justifica y sabe defender lo que dice su memoria. No es una estimación de quién la escribió.
 _Avoid_: autoría, originalidad
 
+## En la herramienta
+
+**Inicio**:
+La vista con todas las memorias cargadas, desde la que el docente abre una o carga otra. Se llega con el icono de la barra; las memorias abiertas siguen en sus pestañas.
+_Avoid_: portada, home, lista de memorias
+
 ## Preparación
 
 **Pregunta**:
