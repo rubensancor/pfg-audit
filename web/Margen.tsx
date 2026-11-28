@@ -591,7 +591,6 @@ export function Margen({
   }, []);
 
   if (!estado || !anotaciones.anotaciones) return <aside className="margen" />;
-  const vivos = estado.preguntas.filter(FILTROS.todas.cumple);
   const visibles = estado.preguntas.filter(FILTROS[filtro].cumple);
   const anotadas = FILTROS[filtro].anotaciones ? anotaciones.anotaciones : [];
   // Only a hilo with an ámbito has a mark in the margin.
@@ -637,15 +636,6 @@ export function Margen({
           </button>
         ))}
       </div>
-      {/* Only a key to the colours: it doesn't filter. */}
-      <ul className="leyenda" aria-label="Motivos">
-        {Object.entries(MOTIVOS).map(([clave, nombre]) => (
-          <li key={clave} className={`m-${clave}`}>
-            <i className="punto" />
-            {nombre} <small>{vivos.filter((p) => p.motivo === clave).length}</small>
-          </li>
-        ))}
-      </ul>
       {/* Preguntas come from the reading (ADR 0004): none until the docente creates or asks for them. */}
       {!estado.preguntas.length && (
         <p className="nota">

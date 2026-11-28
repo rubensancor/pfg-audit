@@ -678,27 +678,6 @@ article.anotacion,
   background: var(--m);
 }
 
-.leyenda {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.8rem;
-  color: var(--suave);
-}
-
-.leyenda li {
-  display: flex;
-  align-items: center;
-}
-
-.leyenda small {
-  margin-left: 3px;
-  font-variant-numeric: tabular-nums;
-}
-
 .formulacion {
   font: 500 15px/1.35 var(--serif);
 }

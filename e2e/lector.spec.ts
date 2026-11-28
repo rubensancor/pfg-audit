@@ -371,22 +371,13 @@ test('el resaltado de una cita lleva el motivo de su pregunta y distingue la pre
   await expect(resaltado).toHaveClass(/\ben-guion\b/);
 });
 
-test('la leyenda cuenta las preguntas de cada motivo y pulsarla no filtra nada', async ({ page }) => {
+test('el margen no lleva leyenda de motivos: cada pregunta ya nombra el suyo', async ({ page }) => {
   await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
-  const leyenda = margen.getByRole('list', { name: 'Motivos' });
   await expect(margen.getByRole('article')).toHaveCount(2);
-  await expect(leyenda.getByRole('listitem')).toHaveText([
-    'Decisión 0',
-    'Afirmación sin respaldo 0',
-    'Contradicción 0',
-    'Resultado 0',
-    'Explicación 2',
-    'Límite 0',
-  ]);
-
-  await leyenda.getByText('Decisión').click();
-  await expect(margen.getByRole('article')).toHaveCount(2);
+  await expect(margen.getByRole('list', { name: 'Motivos' })).toHaveCount(0);
+  await expect(margen.locator('article .motivo.m-explicacion .punto')).toHaveCount(2);
+  await expect(margen.getByRole('article').locator('.motivo')).toHaveText(['Explicación', 'Explicación']);
 });
 
 test('una propuesta va al guion o se descarta, una descartada vuelve al guion, y la portada cuenta las del guion', async ({ page }) => {
