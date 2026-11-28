@@ -506,28 +506,12 @@ test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y 
   await expect(hoja(page).getByRole('textbox', { name: 'Apunte', exact: true })).toHaveValue('Lo explica con sus palabras.');
 });
 
-test('el repaso oculta la memoria y deja las formulaciones, las repreguntas y los apuntes', async ({ page }) => {
-  const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
-  await recargarConHilo(page, nombre);
-  await modo(page, 'Modo defensa').click();
-  await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).fill('Duda al principio.');
-
-  await hoja(page).getByRole('checkbox', { name: /Repaso/ }).check();
-
-  await expect(enLaPagina(page).first()).toBeHidden();
-  await expect(hoja(page).getByText('¿Qué quiere decir la página 1?')).toBeVisible();
-  await expect(hoja(page).getByText('Texto de la primera página.')).toBeHidden();
-  await expect(hoja(page).getByRole('textbox', { name: 'Apunte', exact: true })).toHaveValue('Duda al principio.');
-});
-
 test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los controles, y un hueco donde no hay apunte', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   await recargarConHilo(page, nombre, 2);
   await modo(page, 'Modo defensa').click();
   await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).first().fill('Lo explica con sus palabras.');
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
-  // The full guion is printed also from the repaso.
-  await hoja(page).getByRole('checkbox', { name: /Repaso/ }).check();
   // It is printed with the browser's own printing.
   await page.evaluate(() => (window.print = () => document.body.setAttribute('data-impreso', '')));
   await hoja(page).getByRole('button', { name: 'Imprimir el guion' }).click();
@@ -538,7 +522,6 @@ test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los contr
   await expect(enLaPagina(page).first()).toBeHidden();
   await expect(page.getByRole('group', { name: 'Modo' })).toBeHidden();
   await expect(campoPagina(page)).toBeHidden();
-  await expect(hoja(page).getByRole('checkbox', { name: /Repaso/ })).toBeHidden();
   await expect(hoja(page).getByRole('button', { name: 'Imprimir el guion' })).toBeHidden();
   await expect(hoja(page).getByText(/Hilo · \d+ mensajes/)).toBeHidden();
   // Hidden textboxes leave the accessibility tree, so they are found by their tag.

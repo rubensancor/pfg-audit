@@ -153,7 +153,6 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   // Remembered, so a reload during the defensa stays in it.
   const [defensa, setDefensa] = useState<boolean>(() => leer(`defensa:${id}`, false));
-  const [repaso, setRepaso] = useState(false);
   // The pregunta being asked in the defensa, whose cita stands out.
   const [activa, setActiva] = useState<string>();
   // The page being read when the defensa started, to come back to it.
@@ -282,7 +281,6 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     if (enDefensa === defensa) return;
     if (enDefensa) paginaLectura.current = pagina;
     setDefensa(enDefensa);
-    setRepaso(false);
     setActiva(undefined);
     guardar(`defensa:${id}`, enDefensa);
   }
@@ -291,12 +289,6 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     if (!defensa && paginaLectura.current) irA(paginaLectura.current);
   }, [defensa]);
 
-  // The memoria comes back from the repaso on the pregunta being asked.
-  function cambiarRepaso(enRepaso: boolean) {
-    setRepaso(enRepaso);
-    const actual = estado?.preguntas.find((p) => p.id === activa);
-    if (!enRepaso && actual) setTimeout(() => irACita(actual));
-  }
   function activar(pregunta: Pick<Pregunta, 'id' | 'pagina'>) {
     if (pregunta.id === activa) return;
     setActiva(pregunta.id);
@@ -324,7 +316,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   if (!pdf) return <p>Abriendo la memoria…</p>;
 
   return (
-    <section className={`lector${repaso ? ' en-repaso' : ''}`}>
+    <section className="lector">
       <div>
         <div className="con-chat">
           {defensa ? (
@@ -334,8 +326,6 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               activa={activa}
               activar={activar}
               irA={irA}
-              repaso={repaso}
-              setRepaso={cambiarRepaso}
             />
           ) : (
             <div className="izquierda no-imprimir">
