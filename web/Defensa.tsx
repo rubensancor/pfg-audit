@@ -8,20 +8,6 @@ const ESPERA_MS = 500;
 // Every apunte save not yet answered: the sheet waits for them, so it never shows an older apunte than the docente wrote.
 let guardando: Promise<unknown> = Promise.resolve();
 
-// The switch between the reading and the modo defensa, in the same place in both.
-export function Modo({ defensa, cambiar }: { defensa: boolean; cambiar: (defensa: boolean) => void }) {
-  return (
-    <div className="modo" role="group" aria-label="Modo">
-      <button aria-pressed={!defensa} onClick={() => cambiar(false)}>
-        Lectura
-      </button>
-      <button aria-pressed={defensa} onClick={() => cambiar(true)}>
-        Modo defensa
-      </button>
-    </div>
-  );
-}
-
 // As GET /guion gives it: the preguntas in the guion in reading order, each with its apunte.
 type Hoja = { general: string; preguntas: (EntradaGuion & { apunte: string })[] };
 

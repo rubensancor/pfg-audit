@@ -10,7 +10,7 @@ test('cargar un PDF muestra su primera página en el lector', async ({ page }) =
 
   await expect(page.getByRole('listitem').filter({ hasText: nombre })).toBeVisible();
   await expect(campoPagina(page)).toHaveValue('1');
-  await expect(page.getByText('de 2')).toBeVisible();
+  await expect(page.getByText('/ 2')).toBeVisible();
   await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
 
   await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
@@ -26,6 +26,11 @@ const grupo = (page: Page, numero: number) =>
 const filtro = (page: Page, nombre: string) =>
   page.getByRole('group', { name: 'Filtrar el margen' }).getByRole('button', { name: new RegExp(`^${nombre} \\d+$`) });
 const campoPagina = (page: Page) => page.getByRole('textbox', { name: 'Página', exact: true });
+// The size's menu, in the pill over the pages.
+async function ajustar(page: Page, opcion: 'Ajustar al ancho' | 'Ajustar al alto') {
+  await page.getByRole('button', { name: /^\d+ %$/ }).click();
+  await page.getByRole('menuitemradio', { name: opcion }).click();
+}
 
 async function irALaPagina(page: Page, numero: number) {
   await campoPagina(page).fill(String(numero));
@@ -189,7 +194,7 @@ test('el icono «Inicio» muestra el inicio sin cerrar las pestañas, y ninguna 
 
 test('desde el inicio, pulsar una pestaña vuelve a esa memoria como estaba', async ({ page }) => {
   const nombre = await cargarEnLector(page, [[['Uno.']]]);
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
   await expect(hoja(page)).toBeVisible();
   await irAlInicio(page);
   await expect(inicio(page)).toBeVisible();
@@ -197,7 +202,7 @@ test('desde el inicio, pulsar una pestaña vuelve a esa memoria como estaba', as
   await irALaPestana(page, nombre);
 
   await expect(pestana(page, nombre)).toHaveAttribute('aria-current', 'true');
-  await expect(modo(page, 'Modo defensa')).toHaveAttribute('aria-pressed', 'true');
+  await expect(defensa(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(inicio(page)).toHaveCount(0);
 });
 
@@ -507,18 +512,19 @@ async function recargarConHilo(page: Page, nombre: string, conHilo?: number) {
 }
 
 const hoja = (page: Page) => page.getByRole('region', { name: 'Modo defensa' });
-const modo = (page: Page, nombre: 'Lectura' | 'Modo defensa') => page.getByRole('group', { name: 'Modo' }).getByRole('button', { name: nombre });
+// The switch into and out of the modo defensa, in the pill over the pages.
+const defensa = (page: Page) => page.getByRole('button', { name: 'Modo defensa', exact: true });
 
 test('«Ver el guion» y su diálogo ya no existen: el interruptor lleva al modo defensa, con las del guion en orden de lectura', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   await recargarConHilo(page, nombre);
 
   await expect(page.getByRole('button', { name: 'Ver el guion' })).toHaveCount(0);
-  await expect(modo(page, 'Lectura')).toHaveAttribute('aria-pressed', 'true');
-  await modo(page, 'Modo defensa').click();
+  await expect(defensa(page)).toHaveAttribute('aria-pressed', 'false');
+  await defensa(page).click();
 
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(modo(page, 'Modo defensa')).toHaveAttribute('aria-pressed', 'true');
+  await expect(defensa(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(hoja(page).getByRole('heading', { name: nombre })).toBeVisible();
   const preguntas = hoja(page).getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3 }) });
   await expect(preguntas).toHaveCount(2);
@@ -536,7 +542,7 @@ test('«Ver el guion» y su diálogo ya no existen: el interruptor lleva al modo
 test('en el modo defensa, elegir una pregunta lleva la memoria a su cita resaltada, y su hilo se lee sin poder escribir', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Dos.']], [['Texto de la tercera página.']]]);
   await recargarConHilo(page, nombre, 3);
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
   await expect(campoPagina(page)).toHaveValue('1');
 
   const tercera = hoja(page).getByRole('listitem').filter({ hasText: '¿Qué quiere decir la página 3?' });
@@ -558,7 +564,7 @@ test('en el modo defensa, elegir una pregunta lleva la memoria a su cita resalta
 test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y volver y al recargar', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
   await recargarConHilo(page, nombre);
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
 
   await hoja(page).getByRole('textbox', { name: 'Apunte general' }).fill('Expone con soltura.');
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
@@ -568,8 +574,8 @@ test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y 
     await ruta.fallback();
   });
   await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).fill('Lo explica con sus palabras.');
-  await modo(page, 'Lectura').click();
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
+  await defensa(page).click();
   await expect(hoja(page).getByRole('textbox', { name: 'Apunte', exact: true })).toHaveValue('Lo explica con sus palabras.');
   await page.reload();
 
@@ -580,7 +586,7 @@ test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y 
 test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los controles, y un hueco donde no hay apunte', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   await recargarConHilo(page, nombre, 2);
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
   await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).first().fill('Lo explica con sus palabras.');
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
   // It is printed with the browser's own printing.
@@ -591,7 +597,7 @@ test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los contr
   await page.emulateMedia({ media: 'print' });
 
   await expect(enLaPagina(page).first()).toBeHidden();
-  await expect(page.getByRole('group', { name: 'Modo' })).toBeHidden();
+  await expect(defensa(page)).toBeHidden();
   await expect(campoPagina(page)).toBeHidden();
   await expect(hoja(page).getByRole('button', { name: 'Imprimir el guion' })).toBeHidden();
   await expect(hoja(page).getByText(/Hilo · \d+ mensajes/)).toBeHidden();
@@ -658,7 +664,7 @@ test('al seleccionar texto aparece la barra junto a él, se alcanza con el tecla
 test('la barra no sale en el modo defensa', async ({ page }) => {
   const nombre = await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
   await conUnaPreguntaPorPagina(page, nombre);
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
   await expect(hoja(page)).toBeVisible();
 
   await seleccionar(page, 'PostgreSQL');
@@ -768,12 +774,12 @@ test('anotar la selección la pone en el margen, encima de las preguntas de su p
   await expect(margen.getByRole('article', { name: 'Anotación: MongoDB' }).getByLabel('Comentario')).toHaveValue('Ya lo contó en el cap. 2.');
 
   // Only the docente's: not in the defensa.
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
   await expect(hoja(page)).toBeVisible();
   await expect(hoja(page)).toContainText('¿Qué quiere decir la página 1?');
   await expect(hoja(page)).not.toContainText('Ya lo contó');
   await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
-  await modo(page, 'Lectura').click();
+  await defensa(page).click();
 
   await margen.getByRole('article', { name: 'Anotación: MongoDB' }).getByRole('button', { name: 'Borrar' }).click();
   await expect(margen.getByRole('article', { name: 'Anotación: MongoDB' })).toHaveCount(0);
@@ -829,7 +835,7 @@ test('una anotación se convierte en pregunta propia con su cita y su comentario
   await expect(pregunta.locator('blockquote')).toHaveText('PostgreSQL');
   await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
 
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
   await expect(hoja(page)).toContainText('¿Por qué PostgreSQL?');
 });
 
@@ -1024,7 +1030,7 @@ test('escribir un número en el campo de página lleva a esa página, sin pintar
   const paginas = Array.from({ length: 60 }, (_, i) => [[`Texto de la página ${i + 1}.`]]);
   await cargarEnLector(page, paginas);
   await expect(enLaPagina(page).getByText('Texto de la página 1.')).toBeVisible();
-  await expect(page.getByText('de 60')).toBeVisible();
+  await expect(page.getByText('/ 60')).toBeVisible();
   await expect(enLaPagina(page)).toHaveCount(60);
   expect(await page.locator('.pagina canvas').count()).toBeLessThan(10);
 
@@ -1045,11 +1051,11 @@ test('al volver del modo defensa, la lectura sigue en la misma página', async (
   await irALaPagina(page, 3);
   await expect(enLaPagina(page).getByText('Tres.')).toBeInViewport();
 
-  await modo(page, 'Modo defensa').click();
+  await defensa(page).click();
   await hoja(page).getByText('¿Qué quiere decir la página 1?').click();
   await expect(campoPagina(page)).toHaveValue('1');
 
-  await modo(page, 'Lectura').click();
+  await defensa(page).click();
   await expect(campoPagina(page)).toHaveValue('3');
   await expect(enLaPagina(page).getByText('Tres.')).toBeInViewport();
 });
@@ -1066,7 +1072,7 @@ test('el campo de página sigue al scroll', async ({ page }) => {
 test('− / + cambian el tamaño de la página y el porcentaje', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']]]);
   await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
-  const tamano = page.getByText(/^\d+ %$/);
+  const tamano = page.getByRole('toolbar', { name: 'Página y tamaño' }).getByText(/^\d+ %$/);
   const porcentaje = async () => Number((await tamano.textContent())!.split(' ')[0]);
   const antes = await porcentaje();
   const ancho = async () => (await enLaPagina(page).boundingBox())!.width;
@@ -1083,9 +1089,28 @@ test('− / + cambian el tamaño de la página y el porcentaje', async ({ page }
   expect(await ancho()).toBeLessThan(anchoAntes);
 
   await page.getByRole('button', { name: 'Ampliar' }).click();
-  await page.getByRole('button', { name: 'Ancho' }).click();
+  await ajustar(page, 'Ajustar al ancho');
   await expect(tamano).toHaveText(`${antes} %`);
   expect(await ancho()).toBe(anchoAntes);
+});
+
+test('«Ajustar al alto» deja la página entera a la vista, y «Ajustar al ancho» vuelve al ancho', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
+  const paginas = page.locator('.paginas');
+  const alto = async () => (await enLaPagina(page).first().boundingBox())!.height;
+  const columna = async () => (await paginas.boundingBox())!.height;
+  // Fitted to the width, the page is taller than its column.
+  expect(await alto()).toBeGreaterThan(await columna());
+
+  await ajustar(page, 'Ajustar al alto');
+
+  await expect.poll(alto).toBeLessThanOrEqual(await columna());
+  expect(await alto()).toBeGreaterThan((await columna()) - 40);
+  await expect(page.getByRole('menuitemradio', { name: 'Ajustar al alto', includeHidden: true })).toHaveAttribute('aria-checked', 'true');
+
+  await ajustar(page, 'Ajustar al ancho');
+  await expect.poll(alto).toBeGreaterThan(await columna());
 });
 
 test('el margen queda fijo a la derecha con el mismo ancho, y solo las páginas hacen scroll, con cualquier tamaño', async ({ page }) => {
@@ -1097,7 +1122,7 @@ test('el margen queda fijo a la derecha con el mismo ancho, y solo las páginas 
   const ventana = page.viewportSize()!;
   const desborda = (el: Element) => ({ x: el.scrollWidth > el.clientWidth, y: el.scrollHeight > el.clientHeight });
 
-  // «Ancho» fits the page beside the margin: nothing to scroll sideways.
+  // Fitted to the width, the page sits beside the margin: nothing to scroll sideways.
   expect((await paginas.evaluate(desborda)).x).toBe(false);
   const alAncho = await caja();
   expect(ventana.width - (alAncho.x + alAncho.width)).toBeLessThan(24);

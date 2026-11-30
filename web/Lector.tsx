@@ -7,9 +7,10 @@ import { localizarCita, type Pregunta, type Tramo, type ItemTexto } from '../ser
 import { useAnotaciones } from './Anotaciones.tsx';
 import { BarraSeleccion } from './BarraSeleccion.tsx';
 import { Chat, useHilos } from './Chat.tsx';
-import { Defensa, Modo } from './Defensa.tsx';
+import { Defensa } from './Defensa.tsx';
 import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
 import { Margen, preguntasDeLaPagina, usePreguntas } from './Margen.tsx';
+import { Pildora, type Ajuste } from './Pildora.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 GlobalWorkerOptions.workerSrc = trabajador;
@@ -146,8 +147,8 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [tamanos, setTamanos] = useState<Tamano[]>();
   // The page that fills most of the view; the margin and the chat work on it.
   const [pagina, setPagina] = useState(1);
-  const [campo, setCampo] = useState<string>();
   const [ajuste, setAjuste] = useState<number>();
+  const [ajustarA, setAjustarA] = useState<Ajuste>('ancho');
   const [tamanoElegido, setTamanoElegido] = useState<number>();
   const [error, setError] = useState(false);
   // Remembered, so a reload during the defensa stays in it.
@@ -187,13 +188,17 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
       .catch(() => setError(true));
   }, [pdf]);
 
-  // Fit the widest page in its column, beside the margin.
+  // Fit the widest page in its column, beside the margin; or the tallest whole in its height, with some air under it
+  // so the end of the page shows as such (never wider than the column).
   // shortcut: not recomputed when the window is resized; add a ResizeObserver if docentes ask.
   useLayoutEffect(() => {
     if (!tamanos) return;
-    const ancho = paginas.current!.clientWidth / Math.max(...tamanos.map((t) => t.ancho));
-    setAjuste(Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, ancho)));
-  }, [tamanos]);
+    const columna = paginas.current!;
+    const ancho = columna.clientWidth / Math.max(...tamanos.map((t) => t.ancho));
+    const alto = (columna.clientHeight - 16) / Math.max(...tamanos.map((t) => t.alto));
+    const elegida = ajustarA === 'alto' ? Math.min(alto, ancho) : ancho;
+    setAjuste(Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, elegida)));
+  }, [tamanos, ajustarA]);
 
   useEffect(() => {
     void fetch(`/api/memorias/${id}`)
@@ -270,10 +275,10 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
 
   // Changing the size keeps the docente on the page they were reading.
   // shortcut: lands on the top of the page, not on the line being read; keep the offset within the page if docentes ask.
-  // Also on «Ancho»; on mount there are no pages yet, so it does nothing.
+  // Also on fitting to the width or the height; on mount there are no pages yet, so it does nothing.
   useLayoutEffect(() => {
     mostrar(pagina);
-  }, [tamanoElegido]);
+  }, [escala]);
 
   function cambiarModo(enDefensa: boolean) {
     if (enDefensa === defensa) return;
@@ -349,41 +354,6 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
           )}
           {/* The printed guion is the sheet alone. */}
           <div className={defensa ? 'lectura no-imprimir' : 'lectura'}>
-            <nav>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const n = Math.round(Number(campo));
-                  if (campo?.trim() && Number.isFinite(n)) irA(Math.min(pdf.numPages, Math.max(1, n)));
-                  setCampo(undefined);
-                }}
-              >
-                Página{' '}
-                <input
-                  aria-label="Página"
-                  inputMode="numeric"
-                  size={3}
-                  value={campo ?? pagina}
-                  onChange={(e) => setCampo(e.target.value)}
-                  onFocus={(e) => e.target.select()}
-                  onBlur={() => setCampo(undefined)}
-                />{' '}
-                de {pdf.numPages}
-              </form>
-              {escala && (
-                <span className="tamano">
-                  <button aria-label="Reducir" onClick={() => cambiarTamano(-1, escala)}>
-                    −
-                  </button>
-                  <button onClick={() => setTamanoElegido(undefined)}>Ancho</button>
-                  <span>{Math.round(escala * 100)} %</span>
-                  <button aria-label="Ampliar" onClick={() => cambiarTamano(1, escala)}>
-                    +
-                  </button>
-                </span>
-              )}
-              <Modo defensa={defensa} cambiar={cambiarModo} />
-            </nav>
             {paginasSinTexto.length > 0 && (
               <p role="status" className="aviso">
                 Páginas sin texto: {paginasSinTexto.join(', ')}. Suelen ser figuras o tablas a página completa. La
@@ -391,19 +361,39 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
               </p>
             )}
             <div className="cuerpo">
-              <div className="paginas" ref={paginas}>
-                {tamanos &&
-                  escala &&
-                  tamanos.map((tamano, i) => (
-                    <Pagina
-                      key={i}
-                      pdf={pdf}
-                      numero={i + 1}
-                      tamano={tamano}
-                      escala={escala}
-                      marcas={marcasDe(i + 1)}
-                    />
-                  ))}
+              <div className="columna">
+                {/* Before the pages: Tab from a selection reaches the selection bar, after them. */}
+                {escala && (
+                  <Pildora
+                    pagina={pagina}
+                    total={pdf.numPages}
+                    irA={irA}
+                    escala={escala}
+                    ajuste={tamanoElegido === undefined ? ajustarA : undefined}
+                    ajustar={(a) => {
+                      setAjustarA(a);
+                      setTamanoElegido(undefined);
+                    }}
+                    elegir={setTamanoElegido}
+                    pasar={(n) => cambiarTamano(n, escala)}
+                    defensa={defensa}
+                    cambiarModo={cambiarModo}
+                  />
+                )}
+                <div className="paginas" ref={paginas}>
+                  {tamanos &&
+                    escala &&
+                    tamanos.map((tamano, i) => (
+                      <Pagina
+                        key={i}
+                        pdf={pdf}
+                        numero={i + 1}
+                        tamano={tamano}
+                        escala={escala}
+                        marcas={marcasDe(i + 1)}
+                      />
+                    ))}
+                </div>
               </div>
               {!defensa && seleccion && (
                 <BarraSeleccion
