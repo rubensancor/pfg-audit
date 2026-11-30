@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
 import { TarjetaAnotacion, type Anotaciones } from './Anotaciones.tsx';
 import { seccionDe, type Marcador } from './Indice.tsx';
@@ -279,8 +280,67 @@ export function NuevaPregunta({
   );
 }
 
+// A choice shown as a pill naming what is chosen; pressing it opens the options in a menu (a native popover).
+function Eleccion<T extends string>({
+  nombre,
+  opciones,
+  valor,
+  elegir,
+  marca,
+}: {
+  nombre: string;
+  opciones: [T, string][];
+  valor: T;
+  elegir: (valor: T) => void;
+  // The class that gives an option its colour, if options have one.
+  marca?: (valor: T) => string;
+}) {
+  const id = useId();
+  const elegida = opciones.find(([clave]) => clave === valor)?.[1];
+  return (
+    <>
+      <button type="button" className={`pastilla ${marca?.(valor) ?? ''}`} popoverTarget={id} aria-label={`${nombre}: ${elegida}`}>
+        {marca && <i className="punto" />}
+        {elegida} <span aria-hidden="true">▾</span>
+      </button>
+      <div id={id} className="pop menu eleccion" popover="auto" role="menu" aria-label={nombre}>
+        {opciones.map(([clave, texto]) => (
+          <button
+            key={clave}
+            type="button"
+            role="menuitemradio"
+            aria-checked={clave === valor}
+            className={marca?.(clave)}
+            popoverTarget={id}
+            popoverTargetAction="hide"
+            onClick={() => elegir(clave)}
+          >
+            {marca && <i className="punto" />}
+            {texto}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// Where a floating form goes: under the last line of the text it is on that is in view, kept inside the window.
+function bajo(rango: Range, form: HTMLElement | null) {
+  const caja = rango.getBoundingClientRect();
+  const vistas = [...rango.getClientRects()].filter((l) => l.width && l.bottom > 0 && l.top < window.innerHeight);
+  const r = { left: caja.left, bottom: vistas.at(-1)?.bottom ?? caja.bottom };
+  const alto = form?.offsetHeight ?? 120;
+  const ancho = form?.offsetWidth ?? 384;
+  return {
+    top: Math.max(8, Math.min(r.bottom + 8, window.innerHeight - alto - 8)),
+    left: Math.max(8, Math.min(r.left, window.innerWidth - ancho - 8)),
+  };
+}
+
 // The form of a pregunta propia. fijada: the selection it is on, if any, chosen as its ámbito.
 // porque: shown to edit only when given, as an anotación's comentario is.
+// junto: opened on the text selected on the pages, it floats under it and follows it as they scroll;
+// otherwise, or once that text is gone, it stays where it is rendered.
 export function FormPregunta({
   pagina,
   parrafos,
@@ -290,6 +350,7 @@ export function FormPregunta({
   porque: inicial,
   nota,
   enfocar,
+  junto,
 }: {
   pagina: number;
   parrafos: string[];
@@ -300,6 +361,7 @@ export function FormPregunta({
   nota?: string;
   // Focus on the formulación, the one thing left to write.
   enfocar?: boolean;
+  junto?: boolean;
 }) {
   const [ambito, setAmbito] = useState(fijada ? 'seleccion' : 'pagina');
   const [parrafo, setParrafo] = useState(0);
@@ -307,11 +369,30 @@ export function FormPregunta({
   const [formulacion, setFormulacion] = useState('');
   const [porque, setPorque] = useState(inicial);
   const [error, setError] = useState<string>();
+  // The selected text, kept: writing in the form takes the selection away from it.
+  const [rango] = useState(() => {
+    const sel = junto ? document.getSelection() : null;
+    return sel?.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0).cloneRange() : undefined;
+  });
+  const [donde, setDonde] = useState(() => rango && bajo(rango, null));
+  const form = useRef<HTMLFormElement>(null);
+  const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
+
+  useLayoutEffect(() => {
+    if (!rango) return;
+    const mover = () => setDonde(bajo(rango, form.current));
+    mover();
+    document.addEventListener('scroll', mover, { capture: true, passive: true });
+    window.addEventListener('resize', mover);
+    return () => {
+      document.removeEventListener('scroll', mover, { capture: true });
+      window.removeEventListener('resize', mover);
+    };
+  }, [rango]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
     setError(undefined);
-    const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
     try {
       await crear({ ambito, pagina, cita, motivo, formulacion, ...(porque !== undefined && { porque }) });
       cerrar();
@@ -320,59 +401,65 @@ export function FormPregunta({
     }
   }
 
-  return (
-    <form className="edicion" aria-label="Nueva pregunta" onSubmit={(e) => void enviar(e)}>
+  const ambitos: [string, string][] = [
+    ...(fijada ? [['seleccion', 'Selección'] as [string, string]] : []),
+    ...(parrafos.length ? [['parrafo', 'Párrafo'] as [string, string]] : []),
+    ['pagina', `Página ${pagina}`],
+  ];
+  const flota = !!rango && !!donde;
+  const formulario = (
+    <form
+      ref={form}
+      className={`pregunta-nueva m-${motivo}${flota ? ' flota' : ''}`}
+      style={flota ? donde : undefined}
+      aria-label="Nueva pregunta"
+      onSubmit={(e) => void enviar(e)}
+      onKeyDown={(e) => e.key === 'Escape' && cerrar()}
+    >
       {nota && <p className="nota">{nota}</p>}
-      <label>
-        Ámbito
-        <select value={ambito} onChange={(e) => setAmbito(e.target.value)}>
-          {fijada && <option value="seleccion">Selección</option>}
-          {parrafos.length > 0 && <option value="parrafo">Párrafo</option>}
-          <option value="pagina">Página entera</option>
-        </select>
-      </label>
-      {ambito === 'seleccion' && <blockquote>{fijada}</blockquote>}
-      {ambito === 'parrafo' && (
-        <label>
-          Párrafo
-          <select value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
-            {parrafos.map((p, i) => (
-              <option key={i} value={i}>
-                {p.slice(0, 60)}
-              </option>
-            ))}
-          </select>
-        </label>
+      {cita && <blockquote title={cita}>{cita}</blockquote>}
+      {porque !== undefined && (
+        <textarea className="porque" aria-label="Porqué" placeholder="Porqué" value={porque} onChange={(e) => setPorque(e.target.value)} />
       )}
-      <label>
-        Motivo
-        <select value={motivo} onChange={(e) => setMotivo(e.target.value as Motivo)}>
-          {Object.entries(MOTIVOS).map(([clave, nombre]) => (
-            <option key={clave} value={clave}>
-              {nombre}
+      <textarea
+        aria-label="Formulación"
+        placeholder="¿Qué le preguntarías?"
+        value={formulacion}
+        onChange={(e) => setFormulacion(e.target.value)}
+        // Intro creates it; Mayús+Intro starts a new line.
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            form.current?.requestSubmit();
+          }
+        }}
+        required
+        autoFocus={enfocar || flota}
+      />
+      {ambito === 'parrafo' && (
+        <select aria-label="Párrafo" value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
+          {parrafos.map((p, i) => (
+            <option key={i} value={i}>
+              {p.slice(0, 60)}
             </option>
           ))}
         </select>
-      </label>
-      {porque !== undefined && (
-        <label>
-          Porqué
-          <textarea value={porque} onChange={(e) => setPorque(e.target.value)} />
-        </label>
       )}
-      <label>
-        Formulación
-        <textarea value={formulacion} onChange={(e) => setFormulacion(e.target.value)} required autoFocus={enfocar} />
-      </label>
       {error && <p role="alert">{error}</p>}
-      <div className="acciones">
-        <button type="submit">Crear pregunta</button>
-        <button type="button" onClick={cerrar}>
+      <div className="pie">
+        <Eleccion nombre="Motivo" opciones={Object.entries(MOTIVOS) as [Motivo, string][]} valor={motivo} elegir={setMotivo} marca={(m) => `m-${m}`} />
+        {ambitos.length > 1 && <Eleccion nombre="Ámbito" opciones={ambitos} valor={ambito} elegir={setAmbito} />}
+        <span className="hueco" />
+        <button type="button" className="secundario" onClick={cerrar}>
           Cancelar
+        </button>
+        <button type="submit" className="principal" disabled={!formulacion.trim()}>
+          Crear pregunta
         </button>
       </div>
     </form>
   );
+  return flota ? createPortal(formulario, document.body) : formulario;
 }
 
 // Asks the model for preguntas on a paragraph or the page being read; on the selection, it is asked in a hilo.
@@ -625,6 +712,7 @@ export function Margen({
             crear={crear}
             cerrar={cerrarSobreSeleccion}
             enfocar
+            junto
           />
         )}
         <PedirPreguntas key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} pedir={pedir} />
