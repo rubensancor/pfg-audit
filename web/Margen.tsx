@@ -243,18 +243,16 @@ export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | 
   return undefined;
 }
 
-// The docente's button for a pregunta propia on a selection, a paragraph or the whole page, and its form.
+// The docente's button for a pregunta propia on the selection, or the whole page if none, and its form.
 // porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost; hilo: its hilo.
 export function NuevaPregunta({
   pagina,
-  parrafos,
   seleccion,
   crear,
   porque,
   hilo,
 }: {
   pagina: number;
-  parrafos: string[];
   seleccion: string;
   crear: Crear;
   porque?: string;
@@ -271,7 +269,6 @@ export function NuevaPregunta({
   return (
     <FormPregunta
       pagina={pagina}
-      parrafos={parrafos}
       fijada={fijada}
       crear={(datos) => crear({ ...datos, porque, hilo })}
       cerrar={() => setFijada(undefined)}
@@ -337,13 +334,12 @@ function bajo(rango: Range, form: HTMLElement | null) {
   };
 }
 
-// The form of a pregunta propia. fijada: the selection it is on, if any, chosen as its ámbito.
+// The form of a pregunta propia. fijada: the selection it is on, its ámbito; without one, it is on the page.
 // porque: shown to edit only when given, as an anotación's comentario is.
 // junto: opened on the text selected on the pages, it floats under it and follows it as they scroll;
 // otherwise, or once that text is gone, it stays where it is rendered.
 export function FormPregunta({
   pagina,
-  parrafos,
   fijada,
   crear,
   cerrar,
@@ -353,7 +349,6 @@ export function FormPregunta({
   junto,
 }: {
   pagina: number;
-  parrafos: string[];
   fijada: string;
   crear: Crear;
   cerrar: () => void;
@@ -363,8 +358,7 @@ export function FormPregunta({
   enfocar?: boolean;
   junto?: boolean;
 }) {
-  const [ambito, setAmbito] = useState(fijada ? 'seleccion' : 'pagina');
-  const [parrafo, setParrafo] = useState(0);
+  const ambito = fijada ? 'seleccion' : 'pagina';
   const [motivo, setMotivo] = useState<Motivo>('explicacion');
   const [formulacion, setFormulacion] = useState('');
   const [porque, setPorque] = useState(inicial);
@@ -376,7 +370,7 @@ export function FormPregunta({
   });
   const [donde, setDonde] = useState(() => rango && bajo(rango, null));
   const form = useRef<HTMLFormElement>(null);
-  const cita = citaDelAmbito(ambito, fijada, parrafos[parrafo]);
+  const cita = fijada || undefined;
 
   useLayoutEffect(() => {
     if (!rango) return;
@@ -401,11 +395,6 @@ export function FormPregunta({
     }
   }
 
-  const ambitos: [string, string][] = [
-    ...(fijada ? [['seleccion', 'Selección'] as [string, string]] : []),
-    ...(parrafos.length ? [['parrafo', 'Párrafo'] as [string, string]] : []),
-    ['pagina', `Página ${pagina}`],
-  ];
   const flota = !!rango && !!donde;
   const formulario = (
     <form
@@ -436,19 +425,9 @@ export function FormPregunta({
         required
         autoFocus={enfocar || flota}
       />
-      {ambito === 'parrafo' && (
-        <select aria-label="Párrafo" value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
-          {parrafos.map((p, i) => (
-            <option key={i} value={i}>
-              {p.slice(0, 60)}
-            </option>
-          ))}
-        </select>
-      )}
       {error && <p role="alert">{error}</p>}
       <div className="pie">
         <Eleccion nombre="Motivo" opciones={Object.entries(MOTIVOS) as [Motivo, string][]} valor={motivo} elegir={setMotivo} marca={(m) => `m-${m}`} />
-        {ambitos.length > 1 && <Eleccion nombre="Ámbito" opciones={ambitos} valor={ambito} elegir={setAmbito} />}
         <span className="hueco" />
         <button type="button" className="secundario" onClick={cerrar}>
           Cancelar
@@ -701,13 +680,12 @@ export function Margen({
         <h2>Preguntas y anotaciones</h2>
         {/* A pregunta on the selection is asked for from the selection bar. */}
         {sobreSeleccion === undefined ? (
-          <NuevaPregunta key={pagina} pagina={pagina} parrafos={parrafos} seleccion="" crear={crear} />
+          <NuevaPregunta key={pagina} pagina={pagina} seleccion="" crear={crear} />
         ) : (
           <FormPregunta
             key={sobreSeleccion.pedidaEn}
             // On the selection's page, wherever the reading goes while it is open; so without another page's paragraphs.
             pagina={sobreSeleccion.pagina}
-            parrafos={[]}
             fijada={sobreSeleccion.cita}
             crear={crear}
             cerrar={cerrarSobreSeleccion}

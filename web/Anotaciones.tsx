@@ -127,7 +127,6 @@ export function TarjetaAnotacion({
       {convirtiendo ? (
         <FormPregunta
           pagina={anotacion.pagina}
-          parrafos={[]}
           fijada={anotacion.cita}
           porque={comentario}
           crear={async (datos) => {
