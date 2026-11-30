@@ -426,7 +426,6 @@ main {
 /* The page field and the size, above the pages and their margin. */
 .lectura > nav {
   padding: 0.5rem 0;
-  background: var(--fondo);
 }
 
 .lectura > nav input {
@@ -786,7 +785,7 @@ article.anotacion,
 .lectura {
   flex: 1;
   min-width: 0;
-  height: calc(100vh - 2rem - var(--barra));
+  height: calc(100vh - 2rem - var(--barra)); /* main's padding, as .izquierda */
   display: flex;
   flex-direction: column;
 }
