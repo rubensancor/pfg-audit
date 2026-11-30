@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
 import { TarjetaAnotacion, type Anotaciones } from './Anotaciones.tsx';
 import { seccionDe, type Marcador } from './Indice.tsx';
+import { Texto } from './Texto.tsx';
 import type { Borrador } from '../server/modelo.ts';
 import { MOTIVOS, type CambiosPregunta, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
@@ -541,8 +542,8 @@ function TarjetaPregunta({
         <Edicion pregunta={pregunta} cambiar={cambiar} borrador={borrador} cerrar={() => setEditando(false)} />
       ) : (
         <>
-          {pregunta.contexto && <p className="contexto">{pregunta.contexto}</p>}
-          <p className="formulacion">{pregunta.formulacion}</p>
+          {pregunta.contexto && <Texto className="contexto" texto={pregunta.contexto} />}
+          <Texto className="formulacion" texto={pregunta.formulacion} />
           {pregunta.repreguntas.length > 0 && (
             <ul className="repreguntas" aria-label="Repreguntas">
               {pregunta.repreguntas.map((r, i) => (
@@ -552,7 +553,7 @@ function TarjetaPregunta({
           )}
         </>
       )}
-      {pregunta.porque && <p className="porque">{pregunta.porque}</p>}
+      {pregunta.porque && <Texto className="porque" texto={pregunta.porque} />}
       {pregunta.cita ? <blockquote>{pregunta.cita}</blockquote> : <p className="porque">Página entera</p>}
       {error && <p role="alert">{error}</p>}
       {/* Hidden while editing: a decision moves the card and would drop the unsaved draft. */}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Mensaje } from '../server/chat.ts';
 import { MOTIVOS, type EntradaGuion } from '../server/preguntas.ts';
 import { MensajeDelHilo } from './Chat.tsx';
+import { Texto } from './Texto.tsx';
 
 // How long the docente stops writing before an apunte is saved.
 const ESPERA_MS = 500;
@@ -64,12 +65,12 @@ export function Defensa({ id, nombre, activa, activar, irA }: Props) {
                   {MOTIVOS[p.motivo]} · p. {p.pagina}
                 </h3>
                 {p.contexto && (
-                  <p className="contexto">
+                  <div className="contexto">
                     <span>Contexto</span>
-                    {p.contexto}
-                  </p>
+                    <Texto texto={p.contexto} />
+                  </div>
                 )}
-                <p className="formulacion">{p.formulacion}</p>
+                <Texto className="formulacion" texto={p.formulacion} />
                 {p.repreguntas.length > 0 && (
                   <ul className="repreguntas" aria-label="Repreguntas">
                     {p.repreguntas.map((r, j) => (
@@ -78,7 +79,7 @@ export function Defensa({ id, nombre, activa, activar, irA }: Props) {
                   </ul>
                 )}
                 {p.cita ? <blockquote>{p.cita}</blockquote> : <p className="porque">Página entera</p>}
-                {p.porque && <p className="porque">{p.porque}</p>}
+                {p.porque && <Texto className="porque" texto={p.porque} />}
                 {p.hilo && <HiloLeido ruta={`/api/memorias/${id}/hilos/${p.hilo}`} irA={irA} />}
                 <Apunte
                   ruta={`/api/memorias/${id}/preguntas/${p.id}/apunte`}

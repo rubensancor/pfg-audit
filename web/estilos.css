@@ -559,6 +559,7 @@ article.anotacion {
 }
 
 .pregunta p,
+.pregunta .markdown,
 .pregunta blockquote,
 article.anotacion p,
 article.anotacion blockquote {
@@ -1188,9 +1189,13 @@ input.titulo-hilo {
   white-space: pre-wrap;
 }
 
-/* An answer, written in markdown. */
-.markdown > :first-child {
+/* Text written in markdown: a chat answer, a pregunta's contexto, formulación or porqué. */
+.mensajes .markdown {
   margin-top: 0.25rem;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
 }
 
 .markdown p,
