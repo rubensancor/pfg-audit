@@ -423,27 +423,6 @@ main {
   margin-bottom: 1rem;
 }
 
-/* The page field and the size, above the pages and their margin. */
-.lectura > nav {
-  padding: 0.5rem 0;
-}
-
-.lectura > nav input {
-  font: inherit;
-  text-align: center;
-  color: var(--texto);
-  background: var(--panel);
-  border: 1px solid var(--borde);
-  border-radius: 6px;
-}
-
-.tamano {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-variant-numeric: tabular-nums;
-}
-
 .paginas {
   display: flex;
   flex-direction: column;
@@ -458,11 +437,19 @@ main {
   gap: 1rem;
 }
 
-.cuerpo > .paginas {
+/* The pages' column, which the pill floats over. */
+.columna {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+
+.columna > .paginas {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  /* stable: «Ancho» measures the column without the scrollbar the pages will need. */
+  /* stable: fitting to the width measures the column without the scrollbar the pages will need. */
   scrollbar-gutter: stable;
   /* safe: an enlarged page overflows to the right, where it can be scrolled to. */
   align-items: safe center;
@@ -1379,29 +1366,8 @@ article.anotacion,
   outline: 2px solid var(--m);
 }
 
-.modo {
-  display: inline-flex;
-  padding: 2px;
-  border: 1px solid var(--borde);
-  border-radius: 999px;
-  background: var(--panel);
-}
-
-.modo button {
-  padding: 3px 14px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  color: var(--suave);
-}
-
-.modo button[aria-pressed='true'] {
-  background: var(--texto);
-  color: var(--panel);
-}
-
 @media print {
-  /* !important: rules like .lector nav would otherwise keep the controls shown. */
+  /* !important: rules like .pildora's display would otherwise keep the controls shown. */
   .no-imprimir {
     display: none !important;
   }
@@ -1418,7 +1384,7 @@ article.anotacion,
   }
 
   main,
-  .cuerpo > .paginas {
+  .columna > .paginas {
     overflow: visible;
   }
 
@@ -1461,4 +1427,153 @@ article.anotacion,
 .barra-seleccion p {
   flex-basis: 100%;
   margin: 0;
+}
+
+/* The page, the size and the modo, over the bottom of the pages. Dark and translucent, it reads the same over the
+   white paper, a figure or the background, in both themes. */
+.pildora {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 40px;
+  padding: 0 5px 0 12px;
+  border-radius: 999px;
+  background: rgb(24 27 31 / 0.84);
+  backdrop-filter: blur(8px);
+  color: #f4f6f8;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.28);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: opacity 0.25s, translate 0.25s;
+}
+
+/* Still clickable: the pointer reaching it wakes it first. */
+.pildora.dormida {
+  opacity: 0;
+  translate: -50% 8px;
+}
+
+.pildora form {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding-right: 6px;
+}
+
+.pildora input {
+  font: inherit;
+  font-weight: 600;
+  text-align: right;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.3);
+  padding: 2px 0;
+}
+
+.pildora input:focus {
+  outline: none;
+  border-bottom-color: #fff;
+}
+
+.pildora .total {
+  color: rgb(244 246 248 / 0.65);
+}
+
+.pildora .sep {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: rgb(255 255 255 / 0.2);
+}
+
+.pildora button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.pildora .escala {
+  font-size: 0.9rem;
+  anchor-name: --escala;
+}
+
+.pildora button:hover,
+.pildora button:focus-visible {
+  background: rgb(255 255 255 / 0.14);
+  outline: none;
+}
+
+.pildora .modo[aria-pressed='true'] {
+  background: #f4f6f8;
+  color: #181b1f;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+/* Above the size it opens from. */
+.menu-tamano {
+  position-anchor: --escala;
+  position-area: top;
+  inset: auto;
+  margin: 0 0 10px;
+  min-width: 12rem;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(24 27 31 / 0.94);
+  backdrop-filter: blur(8px);
+  color: #f4f6f8;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+}
+
+.menu-tamano button {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-tamano button:hover,
+.menu-tamano button:focus-visible {
+  background: rgb(255 255 255 / 0.12);
+  outline: none;
+}
+
+.menu-tamano button[aria-checked='true'] {
+  font-weight: 600;
+}
+
+.menu-tamano button[aria-checked='true']::after {
+  content: '✓';
+}
+
+.menu-tamano hr {
+  border: 0;
+  border-top: 1px solid rgb(255 255 255 / 0.15);
+  margin: 4px 6px;
 }
