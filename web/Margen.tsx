@@ -243,35 +243,33 @@ export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | 
   return undefined;
 }
 
-// The docente's button for a pregunta propia on the selection, or the whole page if none, and its form.
+// The docente's button for a pregunta propia on the whole page, and its form; any text selected is not its cita.
 // porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost; hilo: its hilo.
 export function NuevaPregunta({
   pagina,
-  seleccion,
   crear,
   porque,
   hilo,
 }: {
   pagina: number;
-  seleccion: string;
   crear: Crear;
   porque?: string;
   hilo?: string;
 }) {
-  const [fijada, setFijada] = useState<string>(); // the selection when the form opened; set while it is open
+  const [abierta, setAbierta] = useState(false);
 
-  if (fijada === undefined)
+  if (!abierta)
     return (
-      <button onClick={() => setFijada(seleccion)}>
+      <button onClick={() => setAbierta(true)}>
         {porque ? 'Crear pregunta con esta respuesta' : 'Nueva pregunta'}
       </button>
     );
   return (
     <FormPregunta
       pagina={pagina}
-      fijada={fijada}
+      fijada=""
       crear={(datos) => crear({ ...datos, porque, hilo })}
-      cerrar={() => setFijada(undefined)}
+      cerrar={() => setAbierta(false)}
       nota={porque && `Se crea en la página que estás leyendo, la ${pagina}. Pulsa una página citada para llevarlo allí.`}
     />
   );
@@ -680,7 +678,7 @@ export function Margen({
         <h2>Preguntas y anotaciones</h2>
         {/* A pregunta on the selection is asked for from the selection bar. */}
         {sobreSeleccion === undefined ? (
-          <NuevaPregunta key={pagina} pagina={pagina} seleccion="" crear={crear} />
+          <NuevaPregunta key={pagina} pagina={pagina} crear={crear} />
         ) : (
           <FormPregunta
             key={sobreSeleccion.pedidaEn}

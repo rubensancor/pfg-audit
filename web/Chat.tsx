@@ -325,7 +325,7 @@ function Conversacion({
   const mensaje = (m: Mensaje, i: number) => (
     <MensajeDelHilo key={i} m={m} irA={irA}>
       {m.rol === 'chat' && (
-        <NuevaPregunta pagina={pagina} seleccion={adjunta} crear={crear} porque={comoTexto(m.partes)} hilo={hilo.id} />
+        <NuevaPregunta pagina={pagina} crear={crear} porque={comoTexto(m.partes)} hilo={hilo.id} />
       )}
     </MensajeDelHilo>
   );
