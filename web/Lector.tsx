@@ -12,6 +12,7 @@ import { Indice, leerMarcadores, type Marcador } from './Indice.tsx';
 import { Margen, preguntasDeLaPagina, usePreguntas } from './Margen.tsx';
 import { Pildora, type Ajuste } from './Pildora.tsx';
 import { guardar, leer } from './preferencias.ts';
+import { unirPorLinea, useSeleccionSobreElTexto, type Linea } from './seleccion.ts';
 
 GlobalWorkerOptions.workerSrc = trabajador;
 const [ESCALA_MIN, ESCALA_MAX] = [0.3, 4];
@@ -31,31 +32,19 @@ type Tamano = { ancho: number; alto: number };
 // or an anotación.
 type Marca = { cita: string; clase: string };
 
-// Highlights the tramos as pdf.js's own viewer does, splitting each item's element so the
-// highlight sits on the same coordinates pdf.js uses for the text.
-function resaltar({ items, divs }: TextoPintado, tramos: (Tramo & { clase: string })[]) {
-  divs.forEach((div, i) => (div.textContent = items[i].str));
-  for (const item of new Set(tramos.map((t) => t.item))) {
-    const deEste = tramos.filter((t) => t.item === item);
-    const { str } = items[item];
-    // Overlapping citas (an anotación inside a pregunta's paragraph) split the text where any starts or ends;
-    // each piece carries the classes of every cita over it.
-    const cortes = [...new Set([0, str.length, ...deEste.flatMap((t) => [t.desde, t.hasta])])].sort((a, b) => a - b);
-    const partes: (string | HTMLElement)[] = [];
-    for (let k = 0; k < cortes.length - 1; k++) {
-      const [desde, hasta] = [cortes[k], cortes[k + 1]];
-      const clases = deEste.filter((t) => t.desde <= desde && t.hasta >= hasta).map((t) => t.clase);
-      if (!clases.length) {
-        partes.push(str.slice(desde, hasta));
-        continue;
-      }
-      const marca = document.createElement('span');
-      marca.className = `highlight appended ${clases.join(' ')}`;
-      marca.textContent = str.slice(desde, hasta);
-      partes.push(marca);
-    }
-    divs[item].replaceChildren(...partes);
-  }
+type Banda = { clase: string; lineas: Linea[] };
+
+// The tramos' characters on the page, a band per line.
+function lineas(divs: HTMLElement[], tramos: Tramo[], origen: DOMRect) {
+  const rango = document.createRange();
+  const cajas = tramos.flatMap(({ item, desde, hasta }) => {
+    const texto = divs[item].firstChild;
+    if (!texto) return [];
+    rango.setStart(texto, desde);
+    rango.setEnd(texto, hasta);
+    return Array.from(rango.getClientRects());
+  });
+  return unirPorLinea(cajas, origen);
 }
 
 type PropsPagina = { pdf: PDFDocumentProxy; numero: number; tamano: Tamano; escala: number; marcas: Marca[] };
@@ -67,6 +56,7 @@ function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
   const capaTexto = useRef<HTMLDivElement>(null);
   const [cerca, setCerca] = useState(false);
   const [pintado, setPintado] = useState<TextoPintado>();
+  const [bandas, setBandas] = useState<Banda[]>([]);
 
   useEffect(() => {
     // A screen above and below, so the next page is usually drawn before it shows.
@@ -119,12 +109,15 @@ function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
     };
   }, [pdf, numero, escala, cerca]);
 
-  // Keyed on the marcas, not on every poll, so re-highlighting doesn't clear the docente's selection.
+  // Keyed on the marcas, not on every poll, so the citas aren't measured again for nothing.
   const claveMarcas = JSON.stringify(marcas);
   useEffect(() => {
+    const capa = capaTexto.current;
     // shortcut: pdf.js caps the text elements on huge pages and then nothing is highlighted; map items to divs if real memorias hit it.
-    if (!pintado || pintado.divs.length < pintado.items.length) return;
-    resaltar(pintado, marcas.flatMap(({ cita, clase }) => localizarCita(cita, pintado.items).map((t) => ({ ...t, clase }))));
+    if (!pintado || !capa || pintado.divs.length < pintado.items.length) return setBandas([]);
+    const origen = capa.getBoundingClientRect();
+    const todas = marcas.map(({ cita, clase }) => ({ clase, lineas: lineas(pintado.divs, localizarCita(cita, pintado.items), origen) }));
+    setBandas(todas.filter((b) => b.lineas.length));
   }, [pintado, claveMarcas]);
 
   const estilo = { width: tamano.ancho * escala, height: tamano.alto * escala, '--scale-factor': escala } as CSSProperties;
@@ -133,6 +126,19 @@ function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
       {cerca && (
         <>
           <canvas ref={lienzo} />
+          {/* Between the canvas and the text: each cita, a band per line and its underline (shown in the guion). */}
+          <svg className="marcas" aria-hidden>
+            {bandas.map(({ clase, lineas }, i) => (
+              <g key={i} className={`marca ${clase}`}>
+                {lineas.map((l, j) => (
+                  <g key={j}>
+                    <rect x={l.x - 1} y={l.y} width={l.w + 2} height={l.h} />
+                    <line x1={l.x} x2={l.x + l.w} y1={l.y + l.h} y2={l.y + l.h} />
+                  </g>
+                ))}
+              </g>
+            ))}
+          </svg>
           <div ref={capaTexto} className="textLayer" />
         </>
       )}
@@ -167,6 +173,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [sobreSeleccion, setSobreSeleccion] = useState<{ cita: string; pagina: number; pedidaEn: number }>();
   const paginas = useRef<HTMLDivElement>(null);
   const escala = tamanoElegido ?? ajuste;
+  useSeleccionSobreElTexto();
 
   useEffect(() => {
     const tarea = getDocument({ url: `/api/memorias/${id}/pdf` });
