@@ -41,8 +41,19 @@ export function leerAmbitoHilo(datos: Record<string, unknown>, paginas: Pagina[]
 // A hilo opened on a pregunta is about its cita or, without one, its page.
 export const ambitoDePregunta = ({ pagina, cita }: Pregunta): AmbitoHilo => ({ tipo: cita ? 'seleccion' : 'pagina', pagina, cita });
 
-// A hilo opened and left without messages has no title yet.
-export const tituloVisible = (hilo: ResumenHilo) => hilo.titulo || 'Hilo nuevo';
+// A hilo opened and left without messages has no title yet: numbered by its place among all hilos, so two don't look alike.
+// shortcut (PROTOTIPO): the number shifts when an earlier hilo is deleted; a stored número would keep it.
+export function tituloVisible(hilo: ResumenHilo, todos: ResumenHilo[] = []): string {
+  if (hilo.titulo) return hilo.titulo;
+  const n = todos.findIndex((h) => h.id === hilo.id) + 1;
+  return n ? `Hilo nuevo #${n}` : 'Hilo nuevo';
+}
+
+// The model names the hilo in its first answer with [título: …]; the mark never reaches the docente.
+export function extraerTitulo(respuesta: string): { texto: string; titulo?: string } {
+  const m = /\[t[ií]tulo:\s*([^\]]+)\]/i.exec(respuesta);
+  return m ? { texto: respuesta.replace(m[0], '').trim(), titulo: m[1].trim() } : { texto: respuesta };
+}
 
 // What a hilo is about, in a few words.
 export function describirAmbito(ambito?: AmbitoHilo): string {

@@ -730,7 +730,7 @@ export function Margen({
               .map((h) => (
                 <button key={h.id} className="marca-hilo" title={describirAmbito(h.ambito)} onClick={() => abrirHilo(h.id)}>
                   <span aria-hidden="true">💬 </span>
-                  {`Abrir el hilo «${tituloVisible(h)}»`}
+                  {`Abrir el hilo «${tituloVisible(h, hilos)}»`}
                 </button>
               ))}
             {anotadas

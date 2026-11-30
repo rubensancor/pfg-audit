@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { tituloDe } from '../server/chat.ts';
+import { extraerTitulo, tituloDe, tituloVisible } from '../server/chat.ts';
 import { ConversacionPerdida, inicioDeConversacion, type EntradaChat, type RespuestaChat } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
@@ -298,4 +298,30 @@ test('al borrar un hilo, sus preguntas pierden el enlace pero siguen existiendo'
 test('el título corta el primer mensaje en una palabra', () => {
   expect(tituloDe('  Hola,\n  ¿qué tal?  ')).toBe('Hola, ¿qué tal?');
   expect(tituloDe('a'.repeat(80))).toBe(`${'a'.repeat(60)}…`);
+});
+
+test('el nombre que propone el chat en su primera respuesta es el título, y la marca no llega al docente', async () => {
+  const { id } = await memoria();
+  const hilo = await s.abrirHilo(id);
+  s.conversar = async () => ({ respuesta: 'Habla de PostgreSQL [p. 1].\n[título: Elección de la base de datos]', conversacion: 'c' });
+
+  await hilo.enviar({ mensaje: '¿Qué base de datos usa?', pagina: 1 });
+  s.conversar = async () => ({ respuesta: 'Sí. [título: Otro nombre]', conversacion: 'c' });
+  await hilo.enviar({ mensaje: '¿Lo justifica?', pagina: 1 });
+
+  expect((await hilos(id)).hilos.map((h: { titulo: string }) => h.titulo)).toEqual(['Elección de la base de datos']);
+  const respuestas = (await s.get(hilo.ruta)).mensajes.filter((m: { rol: string }) => m.rol === 'chat');
+  expect(respuestas.map((m: { partes: unknown[] }) => m.partes)).toEqual([['Habla de PostgreSQL ', { pagina: 1, existe: true }, '.'], ['Sí.']]);
+});
+
+test('la marca de título se quita de la respuesta, con tilde o sin ella', () => {
+  expect(extraerTitulo('Hola.\n[título:  Sobre el despliegue ]')).toEqual({ texto: 'Hola.', titulo: 'Sobre el despliegue' });
+  expect(extraerTitulo('[Titulo: Uno] Hola')).toEqual({ texto: 'Hola', titulo: 'Uno' });
+  expect(extraerTitulo('Sin marca [p. 2]')).toEqual({ texto: 'Sin marca [p. 2]' });
+});
+
+test('un hilo sin título se numera por su sitio entre todos', () => {
+  const todos = [{ id: 'a', titulo: '' }, { id: 'b', titulo: 'Con nombre' }, { id: 'c', titulo: '' }];
+  expect(todos.map((h) => tituloVisible(h, todos))).toEqual(['Hilo nuevo #1', 'Con nombre', 'Hilo nuevo #3']);
+  expect(tituloVisible({ id: 'x', titulo: '' })).toBe('Hilo nuevo');
 });
