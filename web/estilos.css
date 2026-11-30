@@ -625,36 +625,81 @@ article.anotacion .nota:empty {
 .m-explicacion { --m: #ffbf00; }
 .m-limite { --m: #e0218a; }
 
-/* pdf.js paints .highlight with this variable; a soft tint keeps the text readable. */
-.textLayer .highlight[class*=' m-'] {
-  --highlight-bg-color: color-mix(in srgb, var(--m) 20%, transparent);
+/* The citas on the page, a band per line between the canvas and the text. Multiplied over the page, the words
+   stay black under the tint. */
+.pagina > .marcas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+/* A soft tint keeps the text readable. */
+.marca rect {
+  fill: var(--m);
+  fill-opacity: 0.2;
+  rx: 2px;
 }
 
 /* Amber is light: it needs more tint to show on white. */
-.textLayer .highlight.m-explicacion {
-  --highlight-bg-color: color-mix(in srgb, var(--m) 35%, transparent);
+.marca.m-explicacion rect {
+  fill-opacity: 0.35;
+}
+
+.marca line {
+  stroke: var(--m);
+  stroke-width: 0;
 }
 
 /* The cita of a pregunta in the guion is underlined too, so it doesn't rely on the tint alone. */
-.textLayer .highlight.en-guion {
-  box-shadow: inset 0 -2.5px var(--m);
+.marca.en-guion line {
+  stroke-width: 2px;
 }
 
 /* An anotación is no motivo: a neutral ochre, apart from the six, and dashed around so it doesn't rely on the tint. */
-/* Its own variable: a piece of the page under an anotación and a pregunta keeps the pregunta's --m. */
 :root {
   --ocre: #8a6a2c;
 }
 
 article.anotacion,
-.tipo-anotacion {
+.tipo-anotacion,
+.marca.anotacion {
   --m: var(--ocre);
 }
 
-.textLayer .highlight.anotacion {
-  --highlight-bg-color: color-mix(in srgb, var(--ocre) 22%, transparent);
-  outline: 1.5px dashed var(--ocre);
-  outline-offset: -1px;
+.marca.anotacion rect {
+  fill-opacity: 0.22;
+  stroke: var(--ocre);
+  stroke-width: 1px;
+  stroke-dasharray: 3 2;
+}
+
+/* The selection on the pages is drawn by seleccion.ts, a band per line; multiplied, the words stay black under it.
+   With forced colours, the browser's own, in the system's colours. */
+@media not (forced-colors: active) {
+  .textLayer ::selection {
+    background: transparent;
+  }
+}
+
+.pagina > .seleccion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: #b9d3ff;
+  mix-blend-mode: multiply;
+}
+
+@media (forced-colors: active) {
+  .pagina > .seleccion {
+    display: none;
+  }
 }
 
 .punto {
@@ -1585,9 +1630,8 @@ button.enviar {
 }
 
 /* The cita of the pregunta being asked stands out from the rest of the guion. */
-.textLayer .highlight.actual {
-  --highlight-bg-color: color-mix(in srgb, var(--m) 45%, transparent);
-  outline: 2px solid var(--m);
+.marca.actual rect {
+  fill-opacity: 0.4;
 }
 
 @media print {

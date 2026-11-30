@@ -337,7 +337,7 @@ test('pulsar una pregunta lleva a su cita en la página', async ({ page }) => {
   await grupo(page, 2).getByText('¿Qué quiere decir la página 2?').click();
 
   await expect(campoPagina(page)).toHaveValue('2');
-  await expect(enLaPagina(page).nth(1).locator('.highlight')).toBeInViewport();
+  await expect(enLaPagina(page).nth(1).locator('.marca')).toBeInViewport();
 });
 
 test('«Pedir preguntas ▾» pide preguntas sobre la página y sobre un párrafo', async ({ page }) => {
@@ -360,9 +360,41 @@ test('la cita de una pregunta se resalta en su página, aunque cruce un guion de
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   await expect(margen.getByText('¿Qué quiere decir la página 1?')).toBeVisible();
 
-  const resaltado = enLaPagina(page).locator('.highlight');
-  await expect(resaltado).toHaveText(['Los resultados con el algo-', 'ritmo propuesto mejoran.']);
-  await expect(resaltado.first()).toBeVisible();
+  // A band per line, each over its line's words.
+  const bandas = enLaPagina(page).locator('.marca rect');
+  await expect(bandas).toHaveCount(2);
+  for (const [i, linea] of ['Los resultados con el algo-', 'ritmo propuesto mejoran.'].entries()) {
+    const banda = (await bandas.nth(i).boundingBox())!;
+    const palabras = (await enLaPagina(page).getByText(linea).boundingBox())!;
+    for (const lado of ['x', 'y', 'width', 'height'] as const) expect(Math.abs(banda[lado] - palabras[lado])).toBeLessThan(4);
+  }
+});
+
+test('arrastrar la selección fuera de las palabras la deja en la letra más cercana, no al final de la página', async ({ page }) => {
+  const [primera, segunda] = ['Primera línea del primer párrafo, larga de verdad.', 'Segunda línea del primer párrafo, larga también.'];
+  await cargarEnLector(page, [[[primera, segunda, 'Tercera línea del primer párrafo.'], ['Segundo párrafo.'], ['Tercer párrafo.']]]);
+  const caja = async (texto: string) => (await enLaPagina(page).getByText(texto).boundingBox())!;
+  const [uno, dos, tres, siguiente] = [await caja(primera), await caja(segunda), await caja('Tercera línea'), await caja('Segundo párrafo.')];
+  const pagina = (await enLaPagina(page).boundingBox())!;
+  const seleccion = () => page.evaluate(() => document.getSelection()!.toString());
+  async function arrastrar(x: number, y: number) {
+    // Pressing on a selection would drag its text instead.
+    await page.evaluate(() => document.getSelection()!.removeAllRanges());
+    await page.mouse.move(uno.x + 1, uno.y + uno.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 10 });
+    await page.mouse.up();
+  }
+
+  // To the right margin, beside the second line: up to the end of that line.
+  await arrastrar(pagina.x + pagina.width - 8, dos.y + dos.height / 2);
+  await expect.poll(seleccion).toMatch(/también\.$/);
+  expect(await seleccion()).not.toContain('Tercera');
+
+  // Into the blank under the paragraph, nearer its last line: up to that line, not into the next paragraph.
+  await arrastrar(tres.x + 40, tres.y + tres.height + (siguiente.y - tres.y - tres.height) / 4);
+  await expect.poll(seleccion).toContain('Tercera');
+  expect(await seleccion()).not.toContain('Segundo párrafo');
 });
 
 // The class, not the colour: the colour is the stylesheet's, the motivo is what the docente reads.
@@ -371,7 +403,7 @@ test('el resaltado de una cita lleva el motivo de su pregunta y distingue la pre
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
   await margen.getByRole('button', { name: 'Pedir preguntas', exact: true }).click();
   await margen.getByRole('button', { name: 'Pedir preguntas sobre la página' }).click();
-  const resaltado = enLaPagina(page).locator('.highlight');
+  const resaltado = enLaPagina(page).locator('.marca');
   await expect(resaltado).toHaveClass(/\bm-explicacion\b/);
   await expect(resaltado).not.toHaveClass(/\ben-guion\b/);
 
@@ -549,8 +581,8 @@ test('en el modo defensa, elegir una pregunta lleva la memoria a su cita resalta
   await tercera.getByText('¿Qué quiere decir la página 3?').click();
 
   await expect(campoPagina(page)).toHaveValue('3');
-  await expect(enLaPagina(page).nth(2).locator('.highlight.actual')).toBeInViewport();
-  await expect(enLaPagina(page).locator('.highlight.actual')).toHaveCount(1);
+  await expect(enLaPagina(page).nth(2).locator('.marca.actual')).toBeInViewport();
+  await expect(enLaPagina(page).locator('.marca.actual')).toHaveCount(1);
 
   await tercera.getByText('Hilo · 2 mensajes · solo lectura').click();
   const hilo = tercera.getByRole('log', { name: 'Hilo de la pregunta' });
@@ -723,7 +755,7 @@ test('«Crear pregunta» en la barra abre el formulario de pregunta propia sobre
   await expect(propio).toContainText('Propia');
   await expect(propio).toContainText('Decisión');
   await expect(propio.locator('blockquote')).toHaveText('PostgreSQL');
-  await expect(enLaPagina(page).locator('.highlight').filter({ hasText: 'PostgreSQL' })).toHaveCount(1);
+  await expect(enLaPagina(page).locator('.marca.m-decision')).toHaveCount(1);
   await expect(formulario).toHaveCount(0);
 });
 
@@ -765,7 +797,7 @@ test('anotar la selección la pone en el margen, encima de las preguntas de su p
   await expect(grupo(page, 1).getByRole('article').first()).toHaveAccessibleName('Anotación: MongoDB');
   await expect(anotacion.locator('blockquote')).toHaveText('MongoDB');
   await expect(anotacion.getByLabel('Comentario')).toBeFocused();
-  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveText('MongoDB');
+  await expect(enLaPagina(page).locator('.marca.anotacion')).toHaveCount(1);
 
   // The comentario saves itself: it is there after reloading.
   await anotacion.getByLabel('Comentario').fill('Ya lo contó en el cap. 2.');
@@ -778,12 +810,12 @@ test('anotar la selección la pone en el margen, encima de las preguntas de su p
   await expect(hoja(page)).toBeVisible();
   await expect(hoja(page)).toContainText('¿Qué quiere decir la página 1?');
   await expect(hoja(page)).not.toContainText('Ya lo contó');
-  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
+  await expect(enLaPagina(page).locator('.marca.anotacion')).toHaveCount(0);
   await defensa(page).click();
 
   await margen.getByRole('article', { name: 'Anotación: MongoDB' }).getByRole('button', { name: 'Borrar' }).click();
   await expect(margen.getByRole('article', { name: 'Anotación: MongoDB' })).toHaveCount(0);
-  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
+  await expect(enLaPagina(page).locator('.marca.anotacion')).toHaveCount(0);
 });
 
 test('anotar con un filtro que no muestra anotaciones pasa a «Todas» y deja el comentario listo para escribir, solo esa vez', async ({ page }) => {
@@ -833,7 +865,7 @@ test('una anotación se convierte en pregunta propia con su cita y su comentario
   await expect(pregunta).toContainText('En el guion');
   await expect(pregunta).toContainText('No lo compara con nada.');
   await expect(pregunta.locator('blockquote')).toHaveText('PostgreSQL');
-  await expect(enLaPagina(page).locator('.highlight.anotacion')).toHaveCount(0);
+  await expect(enLaPagina(page).locator('.marca.anotacion')).toHaveCount(0);
 
   await defensa(page).click();
   await expect(hoja(page)).toContainText('¿Por qué PostgreSQL?');
