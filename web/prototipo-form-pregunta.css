@@ -133,8 +133,9 @@
   max-width: 9rem;
 }
 .proto-mini[class*='m-'] {
-  box-shadow: inset 3px 0 0 var(--m);
-  padding-left: 9px;
+  /* A dot of the motivo's colour before its name. */
+  background: radial-gradient(circle at 9px 50%, var(--m) 3.5px, transparent 4px) var(--fondo);
+  padding-left: 17px;
 }
 
 /* B — chips de motivo */
@@ -145,8 +146,8 @@
   margin: 8px 0;
   padding: 12px;
   background: var(--panel);
-  border: 1px solid var(--borde);
-  border-top: 4px solid var(--m);
+  border: 1px solid color-mix(in srgb, var(--m) 55%, var(--borde));
+  background: linear-gradient(color-mix(in srgb, var(--m) 8%, var(--panel)), var(--panel) 5rem);
   border-radius: 8px;
 }
 .proto-chips {
