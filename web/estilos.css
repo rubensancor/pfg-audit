@@ -423,11 +423,8 @@ main {
   margin-bottom: 1rem;
 }
 
-/* The page field and the size stay in view while the pages scroll under them. */
+/* The page field and the size, above the pages and their margin. */
 .lectura > nav {
-  position: sticky;
-  top: -1rem; /* main's padding */
-  z-index: 1;
   padding: 0.5rem 0;
   background: var(--fondo);
 }
@@ -454,20 +451,26 @@ main {
   gap: 1rem;
 }
 
-/* The page in the centre, its preguntas in the margin. */
+/* Two columns: the pages, the only thing that scrolls, and their margin, fixed at the right whatever the size. */
 .cuerpo {
+  flex: 1;
+  min-height: 0;
   display: flex;
   gap: 1rem;
+}
+
+.cuerpo > .paginas {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  /* stable: «Ancho» measures the column without the scrollbar the pages will need. */
+  scrollbar-gutter: stable;
   /* safe: an enlarged page overflows to the right, where it can be scrolled to. */
-  justify-content: safe center;
-  align-items: flex-start;
+  align-items: safe center;
 }
 
 .margen {
   flex: 0 0 20rem;
-  position: sticky;
-  top: 3rem;
-  max-height: calc(100vh - 4rem - var(--barra));
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -783,6 +786,9 @@ article.anotacion,
 .lectura {
   flex: 1;
   min-width: 0;
+  height: calc(100vh - 2rem - var(--barra));
+  display: flex;
+  flex-direction: column;
 }
 
 .izquierda {
@@ -1079,7 +1085,6 @@ article.anotacion,
   color-scheme: light;
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
-  scroll-margin-top: 3.5rem; /* below the sticky nav */
 }
 
 .pagina canvas {
@@ -1301,8 +1306,13 @@ article.anotacion,
     height: auto;
   }
 
-  main {
+  main,
+  .cuerpo > .paginas {
     overflow: visible;
+  }
+
+  .lectura {
+    height: auto;
   }
 
   .hoja {

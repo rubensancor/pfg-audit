@@ -1064,6 +1064,34 @@ test('− / + cambian el tamaño de la página y el porcentaje', async ({ page }
   expect(await ancho()).toBe(anchoAntes);
 });
 
+test('el margen queda fijo a la derecha con el mismo ancho, y solo las páginas hacen scroll, con cualquier tamaño', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await expect(enLaPagina(page).getByText('Texto de la primera página.')).toBeVisible();
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+  const paginas = page.locator('.paginas');
+  const caja = async () => (await margen.boundingBox())!;
+  const ventana = page.viewportSize()!;
+  const desborda = (el: Element) => ({ x: el.scrollWidth > el.clientWidth, y: el.scrollHeight > el.clientHeight });
+
+  // «Ancho» fits the page beside the margin: nothing to scroll sideways.
+  expect(await paginas.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+  const alAncho = await caja();
+  expect(ventana.width - (alAncho.x + alAncho.width)).toBeLessThan(24);
+
+  for (let i = 0; i < 8; i++) await page.getByRole('button', { name: 'Ampliar' }).click();
+  await expect.poll(() => paginas.evaluate(desborda)).toEqual({ x: true, y: true });
+  expect(await caja()).toEqual(alAncho);
+  // Neither main nor the window scrolls: only the pages do.
+  expect(await page.locator('main').evaluate(desborda)).toEqual({ x: false, y: false });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
+  // The enlarged page ends where its column ends, before the margin.
+  expect((await paginas.boundingBox())!.x + (await paginas.boundingBox())!.width).toBeLessThanOrEqual(alAncho.x);
+
+  await paginas.evaluate((el) => el.scrollTo(el.scrollWidth, el.scrollHeight));
+  expect(await caja()).toEqual(alAncho);
+  await expect(campoPagina(page)).toHaveValue('2');
+});
+
 test('seleccionar texto de otra página la convierte en la página actual', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   await expect(campoPagina(page)).toHaveValue('1');
