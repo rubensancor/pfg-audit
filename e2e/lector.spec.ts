@@ -954,8 +954,34 @@ test('Ctrl/⌘+Enter envía el mensaje, el hilo nuevo se numera y su nombre se c
   await expect(hilo.getByRole('button', { name: 'Renombrar' })).toHaveCount(0);
 });
 
+test('ni un contexto largo ni un nombre de hilo largo ensanchan las columnas: el nombre se corta', async ({ page }) => {
+  const largo = 'Este proyecto nace de mi ilusión por los videojuegos y por la creación de páginas web.';
+  await cargarEnLector(page, [[[largo]]]);
+  const chat = await abrirHilo(page);
+  const izquierda = page.locator('.izquierda');
+  const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
+  const anchos = async () => [(await izquierda.boundingBox())!.width, (await margen.boundingBox())!.width];
+  const antes = await anchos();
+
+  await seleccionar(page, largo);
+  await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  await chat.getByRole('button', { name: 'Crear pregunta con esta respuesta' }).click();
+  const nombre = 'Un nombre de hilo tan largo que no cabe en la cabecera del chat ni en la lista de hilos';
+  await chat.getByRole('button', { name: 'Dame preguntas sobre esta página', exact: true }).click();
+  await chat.getByLabel('Nombre del hilo').fill(nombre);
+  await chat.getByLabel('Nombre del hilo').press('Enter');
+  await expect(chat.getByRole('region', { name: `Hilo: ${nombre}` })).toBeVisible();
+  expect(await anchos()).toEqual(antes);
+
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
+  const enLista = chat.getByRole('list', { name: 'Hilos' }).getByRole('button', { name: nombre });
+  expect(await enLista.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await anchos()).toEqual(antes);
+});
+
 test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen en el margen de su página', async ({ page }) => {
-  await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
+  await cargarEnLector(page, [[['Texto de la primera página.'], ['Elegimos PostgreSQL.']], [['Texto de la segunda página.']]]);
   const chat = await abrirHilo(page);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
@@ -964,13 +990,18 @@ test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen
   await expect(chat.getByText('He propuesto 1 pregunta nueva sobre')).toBeVisible();
   await expect(grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué dice «Texto de l»?' })).toContainText('Propuesta');
 
+  // Text selected on the page is the chat's context, not the cita of the pregunta.
+  await seleccionar(page, 'PostgreSQL');
+  await expect(chat.getByTitle('PostgreSQL', { exact: true })).toBeVisible();
   await chat.getByRole('button', { name: 'Crear pregunta con esta respuesta' }).click();
+  await expect(chat.getByRole('form', { name: 'Nueva pregunta' }).locator('blockquote')).toHaveCount(0);
   await chat.getByLabel('Formulación').fill('¿Qué falta aquí?');
   await chat.getByRole('button', { name: 'Crear pregunta', exact: true }).click();
 
   const propio = grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué falta aquí?' });
   await expect(propio).toContainText('Propia');
   await expect(propio).toContainText('He propuesto 1 pregunta nueva sobre p. 1.');
+  await expect(propio.locator('blockquote')).toHaveCount(0);
 });
 
 test('se abre un hilo sobre una selección y otro sobre toda la memoria, y la marca del margen abre el suyo', async ({ page }) => {

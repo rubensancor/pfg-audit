@@ -456,7 +456,9 @@ main {
 }
 
 .margen {
-  flex: 0 0 20rem;
+  flex: 0 0 22rem;
+  /* Fixed: nothing inside, such as a long cita, widens it. */
+  min-width: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -890,7 +892,9 @@ article.anotacion,
 }
 
 .izquierda {
-  flex: 0 0 22rem;
+  flex: 0 0 24rem;
+  /* Fixed: nothing inside, such as a long cita, widens it. */
+  min-width: 0;
   position: sticky;
   top: 0;
   height: calc(100vh - 2rem - var(--barra));
@@ -1028,6 +1032,10 @@ article.anotacion,
 
 .hilos button {
   display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0;
   border: none;
   background: none;
