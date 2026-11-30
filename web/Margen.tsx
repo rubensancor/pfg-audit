@@ -3,6 +3,7 @@ import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat
 import { TarjetaAnotacion, type Anotaciones } from './Anotaciones.tsx';
 import { seccionDe, type Marcador } from './Indice.tsx';
 import type { Borrador } from '../server/modelo.ts';
+import { VARIANTES_FORM, useVariante, type PropsForm } from './prototipo-form-pregunta.tsx';
 import { MOTIVOS, type CambiosPregunta, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
 export type Estado = { preguntas: Pregunta[] };
@@ -281,7 +282,14 @@ export function NuevaPregunta({
 
 // The form of a pregunta propia. fijada: the selection it is on, if any, chosen as its ámbito.
 // porque: shown to edit only when given, as an anotación's comentario is.
-export function FormPregunta({
+// PROTOTIPO (rama prototipo/form-pregunta): ?v= swaps the form for one of the variants.
+export function FormPregunta(props: PropsForm) {
+  const v = useVariante();
+  const Variante = v !== '0' && VARIANTES_FORM[v];
+  return Variante ? <Variante {...props} /> : <FormPreguntaActual {...props} />;
+}
+
+function FormPreguntaActual({
   pagina,
   parrafos,
   fijada,

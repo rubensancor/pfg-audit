@@ -1,0 +1,380 @@
+/* PROTOTIPO, desechable: estilos de las variantes del formulario de pregunta. */
+
+.proto-conmutador {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font: 13px var(--sans);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+.proto-conmutador button {
+  background: #2a2a2a;
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.proto-conmutador b {
+  background: #ff3d7f;
+  color: #111;
+  padding: 1px 7px;
+  border-radius: 999px;
+  margin-right: 4px;
+}
+
+/* Shared bits */
+.proto-cita {
+  margin: 0;
+  padding: 2px 8px;
+  border-left: 3px solid var(--m, var(--acento));
+  background: color-mix(in srgb, var(--m, var(--acento)) 10%, transparent);
+  border-radius: 0 4px 4px 0;
+  color: var(--suave);
+  font-size: 0.85rem;
+  font-style: italic;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.proto-pie {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.proto-hueco {
+  flex: 1;
+}
+.proto-texto {
+  background: none;
+  border: 0;
+  color: var(--suave);
+  padding: 4px 6px;
+}
+.proto-texto:hover {
+  color: var(--texto);
+}
+.proto-enviar {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: var(--panel);
+  font-weight: 600;
+  padding: 4px 12px;
+}
+.proto-enviar:disabled {
+  opacity: 0.4;
+}
+.proto-pista {
+  color: var(--suave);
+  font-size: 0.75rem;
+}
+.proto-parrafo {
+  width: 100%;
+  font: inherit;
+  font-size: 0.85rem;
+}
+.proto-porque {
+  font: inherit;
+  font-size: 0.85rem;
+  color: var(--suave);
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px dashed var(--borde);
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: transparent;
+}
+[class^='proto-'] textarea {
+  resize: vertical;
+}
+
+/* A — tarjeta */
+.proto-a {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 12px;
+  background: var(--panel);
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 4px 16px rgb(0 0 0 / 0.08);
+}
+.proto-a textarea {
+  font: inherit;
+  color: var(--texto);
+  border: 0;
+  outline: 0;
+  padding: 0;
+  background: transparent;
+  width: 100%;
+}
+.proto-a .proto-pie {
+  border-top: 1px solid var(--borde);
+  padding-top: 8px;
+}
+.proto-mini {
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--suave);
+  background: var(--fondo);
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 6px;
+  max-width: 9rem;
+}
+.proto-mini[class*='m-'] {
+  box-shadow: inset 3px 0 0 var(--m);
+  padding-left: 9px;
+}
+
+/* B — chips de motivo */
+.proto-b {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-top: 4px solid var(--m);
+  border-radius: 8px;
+}
+.proto-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.proto-chips button {
+  font-size: 0.78rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--m) 45%, var(--borde));
+  padding: 2px 9px 2px 7px;
+  background: transparent;
+  color: var(--texto);
+}
+.proto-chips button::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--m);
+  margin-right: 5px;
+}
+.proto-chips button[aria-checked='true'] {
+  background: var(--m);
+  border-color: var(--m);
+  color: #fff;
+  font-weight: 600;
+}
+.proto-chips button[aria-checked='true']::before {
+  background: #fff;
+}
+.proto-segmentos {
+  display: inline-flex;
+  align-self: flex-start;
+  background: var(--fondo);
+  border-radius: 7px;
+  padding: 2px;
+}
+.proto-segmentos button {
+  border: 0;
+  background: transparent;
+  font-size: 0.8rem;
+  padding: 2px 10px;
+  color: var(--suave);
+}
+.proto-segmentos button[aria-checked='true'] {
+  background: var(--panel);
+  color: var(--texto);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+.proto-b textarea {
+  font: inherit;
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  padding: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--panel);
+}
+.proto-b textarea:focus {
+  outline: 2px solid color-mix(in srgb, var(--m) 60%, transparent);
+  border-color: var(--m);
+}
+.proto-b .proto-enviar {
+  background: var(--texto);
+  border-color: var(--texto);
+}
+
+/* C — popover oscuro */
+.proto-c {
+  --c-fondo: #23272e;
+  --c-texto: #eef0f3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 12px 12px 10px;
+  width: auto;
+  background: var(--c-fondo);
+  color: var(--c-texto);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+}
+.proto-c.flota {
+  position: fixed;
+  z-index: 900;
+  width: 360px;
+  margin: 0;
+}
+.proto-c textarea {
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--c-texto);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  resize: none;
+  overflow: hidden;
+  width: 100%;
+}
+.proto-c textarea::placeholder {
+  color: #8b929c;
+}
+.proto-c .proto-cita,
+.proto-c .proto-porque {
+  color: #b9c0c9;
+}
+.proto-c .proto-texto {
+  color: #9aa3ad;
+}
+.proto-c .proto-texto:hover {
+  color: #fff;
+}
+.proto-pastilla {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--c-texto);
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 9px 2px 7px;
+}
+.proto-pastilla i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--m);
+}
+.proto-c .proto-enviar {
+  background: #3b82f6;
+  border-color: #3b82f6;
+  color: #fff;
+  border-radius: 999px;
+  padding: 3px 14px;
+}
+
+/* D — frase + botón doble */
+.proto-d {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
+.proto-frase {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--suave);
+  line-height: 1.9;
+}
+.proto-frase select {
+  font: inherit;
+  font-weight: 600;
+  color: var(--texto);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid var(--borde);
+  border-radius: 0;
+  padding: 0 2px;
+}
+.proto-frase select[class*='m-'] {
+  border-bottom-color: var(--m);
+}
+.proto-caja {
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+.proto-caja:focus-within {
+  border-color: var(--acento);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--acento) 20%, transparent);
+}
+.proto-caja textarea {
+  font: inherit;
+  color: var(--texto);
+  border: 0;
+  outline: 0;
+  padding: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  background: transparent;
+}
+.proto-caja .proto-pie {
+  padding: 6px 8px;
+  background: var(--fondo);
+  border-top: 1px solid var(--borde);
+}
+.proto-doble {
+  display: inline-flex;
+}
+.proto-doble .proto-enviar:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.proto-doble .proto-enviar:last-child {
+  border-radius: 0 6px 6px 0;
+  border-left: 1px solid color-mix(in srgb, var(--panel) 35%, transparent);
+  padding: 4px 7px;
+}
+
+/* In the margin's header (a wrapping flex row) a form takes the whole line and never widens it. */
+.proto-a,
+.proto-b,
+.proto-c:not(.flota),
+.proto-d {
+  flex: 1 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.proto-pie {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.proto-mini {
+  max-width: 7.5rem;
+  min-width: 0;
+}
+.proto-c.flota {
+  width: 390px;
+}
+.proto-c.flota .proto-pie {
+  flex-wrap: nowrap;
+}
+.proto-frase select {
+  field-sizing: content;
+}
