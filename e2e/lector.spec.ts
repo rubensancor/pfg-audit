@@ -678,7 +678,7 @@ test('ya no hay acciones «sobre la selección» en el margen ni en el chat', as
   await expect(barra(page)).toBeVisible();
 
   await expect(page.getByRole('button', { name: /sobre la selección|Anotar la selección/ })).toHaveCount(0);
-  await expect(page.getByRole('complementary', { name: 'Chat con la memoria' }).getByRole('button', { name: 'Nuevo hilo', exact: true })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Chat con la memoria' }).getByRole('button', { name: 'Hilo nuevo', exact: true })).toBeVisible();
   await expect(page.getByRole('complementary', { name: 'Preguntas y anotaciones' }).getByRole('button', { name: 'Nueva pregunta' })).toBeVisible();
 });
 
@@ -727,7 +727,7 @@ test('«Crear pregunta» en la barra abre el formulario de pregunta propia sobre
   await expect(formulario).toHaveCount(0);
 });
 
-test('«Preguntar al agente» abre siempre un hilo nuevo sobre la selección, con el texto en el cajón sin enviar', async ({ page }) => {
+test('«Preguntar al agente» abre siempre un hilo nuevo sobre la selección, con ella como contexto y el cajón vacío', async ({ page }) => {
   await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']], [['Texto de la segunda página.']]]);
   const chat = await abrirHilo(page);
 
@@ -735,12 +735,12 @@ test('«Preguntar al agente» abre siempre un hilo nuevo sobre la selección, co
   await seleccionar(page, 'PostgreSQL');
   await barra(page).getByRole('button', { name: 'Preguntar al agente' }).click();
   const hilo = chat.getByRole('region', { name: /^Hilo/ });
-  await expect(hilo.getByText('Página 1 · «PostgreSQL»')).toBeVisible();
-  await expect(hilo.getByLabel('Mensaje')).toHaveValue('PostgreSQL');
+  await expect(hilo.getByTitle('PostgreSQL', { exact: true })).toContainText('PostgreSQL');
+  await expect(hilo.getByLabel('Mensaje')).toHaveValue('');
   await expect(hilo.getByLabel('Mensaje')).toBeFocused();
   await expect(hilo.getByRole('log').getByRole('listitem')).toHaveCount(0);
 
-  await hilo.getByRole('button', { name: 'Hilos', exact: true }).click();
+  await hilo.getByRole('button', { name: 'Volver a los hilos' }).click();
   await expect(chat.getByRole('list', { name: 'Hilos' }).getByRole('listitem')).toHaveCount(2);
 });
 
@@ -908,8 +908,7 @@ test('el filtro «Hilos» muestra solo las marcas de hilo, y «Todas» todo meno
 // Opens a hilo on the whole memoria from the chat, with nothing selected.
 async function abrirHilo(page: Page) {
   const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
-  await chat.getByRole('button', { name: 'Nuevo hilo', exact: true }).click();
-  await chat.getByRole('button', { name: 'Abrir hilo' }).click();
+  await chat.getByRole('button', { name: 'Hilo nuevo', exact: true }).click();
   await expect(chat.getByText('Toda la memoria')).toBeVisible();
   return chat;
 }
@@ -931,11 +930,28 @@ test('pulsar una página citada en el chat lleva a esa página', async ({ page }
 test('el chat dice sobre qué página trabaja y sigue al scroll', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const chat = await abrirHilo(page);
-  await expect(chat.getByText('Sobre la página 1')).toBeVisible();
+  await expect(chat.getByText('Página 1', { exact: true })).toBeVisible();
 
   await enLaPagina(page).nth(1).scrollIntoViewIfNeeded();
 
-  await expect(chat.getByText('Sobre la página 2')).toBeVisible();
+  await expect(chat.getByText('Página 2', { exact: true })).toBeVisible();
+});
+
+test('Ctrl/⌘+Enter envía el mensaje, el hilo nuevo se numera y su nombre se cambia clicando en él', async ({ page }) => {
+  await cargarEnLector(page, [[['Texto de la primera página.']]]);
+  const chat = await abrirHilo(page);
+  const hilo = chat.getByRole('region', { name: /^Hilo/ });
+  await expect(hilo.getByRole('button', { name: 'Hilo nuevo #1', exact: true })).toBeVisible();
+
+  await hilo.getByLabel('Mensaje').fill('¿Dónde lo explica?');
+  await hilo.getByLabel('Mensaje').press('ControlOrMeta+Enter');
+  await expect(hilo.getByRole('log').getByText('¿Dónde lo explica?')).toBeVisible();
+
+  await hilo.getByRole('button', { name: '¿Dónde lo explica?', exact: true }).click();
+  await hilo.getByLabel('Nombre del hilo').fill('Dónde lo explica');
+  await hilo.getByLabel('Nombre del hilo').press('Enter');
+  await expect(chat.getByRole('region', { name: 'Hilo: Dónde lo explica' })).toBeVisible();
+  await expect(hilo.getByRole('button', { name: 'Renombrar' })).toHaveCount(0);
 });
 
 test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen en el margen de su página', async ({ page }) => {
@@ -963,18 +979,18 @@ test('se abre un hilo sobre una selección y otro sobre toda la memoria, y la ma
 
   await seleccionar(page, 'PostgreSQL');
   await barra(page).getByRole('button', { name: 'Preguntar al agente' }).click();
-  await expect(chat.getByText('Página 1 · «PostgreSQL»')).toBeVisible();
+  await expect(chat.getByTitle('PostgreSQL', { exact: true })).toBeVisible();
   await chat.getByLabel('Mensaje').fill('¿Por qué esta base de datos?');
   await chat.getByRole('button', { name: 'Enviar' }).click();
-  await expect(chat.getByRole('heading', { name: '¿Por qué esta base de datos?' })).toBeVisible();
-  await chat.getByRole('button', { name: 'Hilos', exact: true }).click();
+  await expect(chat.getByRole('button', { name: '¿Por qué esta base de datos?', exact: true })).toBeVisible();
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
 
   await page.evaluate(() => document.getSelection()!.removeAllRanges());
   await abrirHilo(page);
   await chat.getByLabel('Mensaje').fill('¿De qué trata?');
   await chat.getByRole('button', { name: 'Enviar' }).click();
-  await expect(chat.getByRole('heading', { name: '¿De qué trata?' })).toBeVisible();
-  await chat.getByRole('button', { name: 'Hilos', exact: true }).click();
+  await expect(chat.getByRole('button', { name: '¿De qué trata?', exact: true })).toBeVisible();
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
 
   const lista = chat.getByRole('list', { name: 'Hilos' });
   await expect(lista.getByRole('listitem')).toHaveCount(2);
@@ -995,7 +1011,7 @@ test('«Ver el hilo» desde una pregunta abre su conversación, y sobre una preg
   await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
   await chat.getByRole('button', { name: 'Enviar' }).click();
   await expect(chat.getByText('He propuesto 1 pregunta nueva sobre')).toBeVisible();
-  await chat.getByRole('button', { name: 'Hilos', exact: true }).click();
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
 
   const delHilo = grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué dice «Texto de l»?' });
   await delHilo.getByRole('button', { name: 'Ver el hilo' }).click();

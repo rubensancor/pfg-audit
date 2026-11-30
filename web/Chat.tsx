@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { describirAmbito, tituloVisible, type Mensaje, type Parte, type ResumenHilo } from '../server/chat.ts';
 import type { Pregunta } from '../server/preguntas.ts';
-import { NuevaPregunta, citaDelAmbito, type Crear } from './Margen.tsx';
+import { NuevaPregunta, type Crear } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 // While an answer is on its way, how often the hilo asks whether it has arrived.
@@ -12,8 +12,8 @@ export function useHilos(id: string) {
   const [hilos, setHilos] = useState<ResumenHilo[]>([]);
   const [abierto, setAbierto] = useState<string | undefined>(() => leer(`hilo-abierto:${id}`, undefined));
   const [error, setError] = useState<string>();
-  // What a hilo just opened from the selection bar starts with in its message box, not sent.
-  const [borradorInicial, setBorradorInicial] = useState<{ hilo: string; texto: string }>();
+  // The selection a hilo just opened from the selection bar starts with, as the context of its message, not its text.
+  const [contextoInicial, setContextoInicial] = useState<{ hilo: string; texto: string }>();
 
   const recargar = useCallback(
     () =>
@@ -32,13 +32,13 @@ export function useHilos(id: string) {
     guardar(`hilo-abierto:${id}`, hilo ?? null);
   };
 
-  // texto: what its message box starts with.
-  async function nuevo(ambito?: object, texto?: string) {
+  // contexto: the selection its first message is about.
+  async function nuevo(ambito?: object, contexto?: string) {
     const res = await fetch(`/api/memorias/${id}/hilos`, { method: 'POST', body: JSON.stringify(ambito ?? {}) });
     const hilo = await res.json();
     if (!res.ok) throw new Error(hilo.error);
     setHilos((h) => [...h, hilo]);
-    setBorradorInicial(texto ? { hilo: hilo.id, texto } : undefined);
+    setContextoInicial(contexto ? { hilo: hilo.id, texto: contexto } : undefined);
     abrir(hilo.id);
     return hilo as ResumenHilo;
   }
@@ -59,7 +59,8 @@ export function useHilos(id: string) {
 
   // A remembered hilo that no longer exists opens nothing.
   const actual = hilos.find((h) => h.id === abierto);
-  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error, borradorInicial };
+  const nombre = (h: ResumenHilo) => tituloVisible(h, hilos);
+  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error, contextoInicial, nombre };
 }
 
 export type Hilos = ReturnType<typeof useHilos>;
@@ -79,15 +80,48 @@ type Props = {
 // An answer as plain text, kept as the porqué of a pregunta created from it.
 const comoTexto = (partes: Parte[]) => partes.map((p) => (typeof p === 'string' ? p : `p. ${p.pagina}`)).join('');
 
+const TECLA = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
+
+const TRAZO = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' } as const;
+const Icono = {
+  lista: (
+    <svg {...TRAZO} aria-hidden="true">
+      <path d="M3 4h10M3 8h10M3 12h6" />
+    </svg>
+  ),
+  mas: (
+    <svg {...TRAZO} aria-hidden="true">
+      <path d="M8 3v10M3 8h10" />
+    </svg>
+  ),
+  papelera: (
+    <svg {...TRAZO} aria-hidden="true">
+      <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" />
+    </svg>
+  ),
+  cerrar: (
+    <svg {...TRAZO} aria-hidden="true">
+      <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+    </svg>
+  ),
+  enviar: (
+    <svg {...TRAZO} aria-hidden="true">
+      <path d="M8 13V3M4 7l4-4 4 4" />
+    </svg>
+  ),
+};
+
 // One message of a hilo; its page links move the memoria. children: what goes under an answer.
 export function MensajeDelHilo({ m, irA, children }: { m: Mensaje; irA: (pagina: number) => void; children?: ReactNode }) {
   if (m.rol === 'docente')
     return (
       <li className="docente">
-        <small>
-          Página {m.pagina}
-          {m.seleccion && ` · «${m.seleccion}»`}
-        </small>
+        <small>Página {m.pagina}</small>
+        {m.seleccion && (
+          <blockquote className="cita-mensaje" title={m.seleccion}>
+            {m.seleccion}
+          </blockquote>
+        )}
         <p>{m.texto}</p>
       </li>
     );
@@ -114,97 +148,96 @@ export function MensajeDelHilo({ m, irA, children }: { m: Mensaje; irA: (pagina:
 // The conversations with the memoria, beside the reader: the list of hilos or the one open.
 export function Chat(props: Props) {
   const { hilos } = props;
+  const [error, setError] = useState<string>();
+  const nuevo = () => {
+    setError(undefined);
+    hilos.nuevo().catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido abrir el hilo.'));
+  };
+  const conversacion = hilos.actual && <Conversacion key={hilos.actual.id} hilo={hilos.actual} nuevo={nuevo} {...props} />;
+
   return (
     <aside className="chat no-imprimir" aria-label="Chat con la memoria">
-      {hilos.actual ? (
-        <Conversacion key={hilos.actual.id} hilo={hilos.actual} {...props} />
-      ) : (
+      {conversacion ?? (
         <>
-          <h2>Chat con la memoria</h2>
-          <NuevoHilo {...props} />
-          {hilos.error && <p role="alert">{hilos.error}</p>}
+          <div className="cab-lista">
+            <h2>Chat con la memoria</h2>
+            <button className="icono" aria-label="Hilo nuevo" title="Hilo nuevo sobre toda la memoria" onClick={nuevo}>
+              {Icono.mas}
+            </button>
+          </div>
+          {(error || hilos.error) && <p role="alert">{error ?? hilos.error}</p>}
           <ul className="hilos" aria-label="Hilos">
             {hilos.hilos.map((h) => (
               <li key={h.id}>
-                <button onClick={() => hilos.abrir(h.id)}>{tituloVisible(h)}</button>
+                <button onClick={() => hilos.abrir(h.id)}>{hilos.nombre(h)}</button>
                 <small>{describirAmbito(h.ambito)}</small>
               </li>
             ))}
           </ul>
-          {hilos.hilos.length === 0 && <p className="nota">Abre un hilo para conversar sobre la memoria o sobre una parte de ella.</p>}
+          {hilos.hilos.length === 0 && <p className="nota">Pulsa + para abrir un hilo sobre toda la memoria.</p>}
         </>
       )}
     </aside>
   );
 }
 
-// Opens a hilo on a paragraph or the page being read, or on the whole memoria; one on the selection opens from
-// the selection bar.
-function NuevoHilo({ hilos, pagina, parrafos }: Props) {
-  const [abierto, setAbierto] = useState(false);
-  const [ambito, setAmbito] = useState('memoria');
-  const [parrafo, setParrafo] = useState(0);
+// The hilo's name; a click turns it into a box to change it. Enter or leaving it keeps the change, Escape drops it.
+function TituloEditable({ hilo, hilos }: { hilo: ResumenHilo; hilos: Hilos }) {
+  const [valor, setValor] = useState<string>();
   const [error, setError] = useState<string>();
+  const nombre = hilos.nombre(hilo);
 
-  function desplegar() {
-    setAmbito('memoria');
-    setError(undefined);
-    setAbierto(true);
+  function guardarNombre() {
+    const titulo = valor?.trim();
+    setValor(undefined);
+    if (titulo && titulo !== hilo.titulo)
+      hilos.renombrar(hilo.id, titulo).catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido renombrar.'));
   }
+  const tecla = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') guardarNombre();
+    if (e.key === 'Escape') setValor(undefined);
+  };
 
-  async function enviar(e: FormEvent) {
-    e.preventDefault();
-    const cita = citaDelAmbito(ambito, '', parrafos[parrafo]);
-    try {
-      await hilos.nuevo(ambito === 'memoria' ? undefined : { ambito, pagina, cita });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se ha podido abrir el hilo.');
-    }
-  }
-
-  if (!abierto) return <button onClick={desplegar}>Nuevo hilo</button>;
+  if (valor === undefined)
+    return (
+      <button className="titulo-hilo" title="Clica para cambiar el nombre" onClick={() => setValor(hilo.titulo)}>
+        <span>{nombre}</span>
+        {error && <span role="alert" className="error-titulo">{error}</span>}
+      </button>
+    );
   return (
-    <form className="edicion" aria-label="Nuevo hilo" onSubmit={(e) => void enviar(e)}>
-      <label>
-        Sobre
-        <select value={ambito} onChange={(e) => setAmbito(e.target.value)}>
-          <option value="memoria">Toda la memoria</option>
-          {parrafos.length > 0 && <option value="parrafo">Un párrafo de la página {pagina}</option>}
-          <option value="pagina">La página {pagina}</option>
-        </select>
-      </label>
-      {ambito === 'parrafo' && (
-        <label>
-          Párrafo
-          <select value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
-            {parrafos.map((p, i) => (
-              <option key={i} value={i}>
-                {p.slice(0, 60)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {error && <p role="alert">{error}</p>}
-      <div className="acciones">
-        <button type="submit">Abrir hilo</button>
-        <button type="button" onClick={() => setAbierto(false)}>
-          Cancelar
-        </button>
-      </div>
-    </form>
+    <input
+      className="titulo-hilo"
+      aria-label="Nombre del hilo"
+      value={valor}
+      placeholder={nombre}
+      autoFocus
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => setValor(e.target.value)}
+      onBlur={guardarNombre}
+      onKeyDown={tecla}
+    />
   );
 }
 
 // One hilo: its title, its ámbito and its conversation. An answer on its way is shown until it arrives,
 // even if the docente left the memoria and came back.
-function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear, alRecibirPreguntas }: Props & { hilo: ResumenHilo }) {
+function Conversacion({
+  id,
+  hilo,
+  hilos,
+  pagina,
+  seleccion,
+  irA,
+  crear,
+  alRecibirPreguntas,
+  nuevo,
+}: Props & { hilo: ResumenHilo; nuevo: () => void }) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [pendiente, setPendiente] = useState<Mensaje>();
-  const [texto, setTexto] = useState(() => (hilos.borradorInicial?.hilo === hilo.id ? hilos.borradorInicial.texto : ''));
-  // Kept when the selection collapses as the docente clicks into the message box; dropped on another page.
-  const [adjunta, setAdjunta] = useState('');
-  const [renombrando, setRenombrando] = useState<string>();
+  const [texto, setTexto] = useState('');
+  // The context of the next message: the selection it opened on, or the last one made. Dropped on another page.
+  const [adjunta, setAdjunta] = useState(() => (hilos.contextoInicial?.hilo === hilo.id ? hilos.contextoInicial.texto : ''));
   const [error, setError] = useState<string>();
   const ruta = `/api/memorias/${id}/hilos/${hilo.id}`;
 
@@ -243,7 +276,13 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
   useEffect(() => {
     if (seleccion) setAdjunta(seleccion);
   }, [seleccion]);
-  useEffect(() => setAdjunta(''), [pagina]);
+  // Not on opening: the selection it opened on is on this page.
+  const paginaAlAbrir = useRef(pagina);
+  useEffect(() => {
+    if (pagina === paginaAlAbrir.current) return;
+    paginaAlAbrir.current = pagina;
+    setAdjunta('');
+  }, [pagina]);
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -261,6 +300,7 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
       setMensajes((m) => [...m, enviado, respuesta]);
       if (preguntas) alRecibirPreguntas(preguntas);
       setTexto('');
+      setAdjunta('');
       if (!hilo.titulo) void hilos.recargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido enviar el mensaje.');
@@ -269,20 +309,18 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
     }
   }
 
-  async function renombrar(e: FormEvent) {
-    e.preventDefault();
-    try {
-      await hilos.renombrar(hilo.id, renombrando ?? '');
-      setRenombrando(undefined);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se ha podido renombrar el hilo.');
-    }
-  }
-
   async function borrar() {
-    if (!confirm(`¿Borrar el hilo «${tituloVisible(hilo)}»? Su conversación se pierde.`)) return;
+    if (!confirm(`¿Borrar el hilo «${hilos.nombre(hilo)}»? Su conversación se pierde.`)) return;
     await hilos.borrar(hilo.id).catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido borrar el hilo.'));
   }
+
+  // ⌘+Enter on a Mac, Ctrl+Enter elsewhere.
+  const enviarConTecla = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      e.currentTarget.form?.requestSubmit();
+    }
+  };
 
   const mensaje = (m: Mensaje, i: number) => (
     <MensajeDelHilo key={i} m={m} irA={irA}>
@@ -292,69 +330,72 @@ function Conversacion({ id, hilo, hilos, pagina, seleccion, parrafos, irA, crear
     </MensajeDelHilo>
   );
 
+
+  // The ámbito is not repeated while the context of the message is that same selection.
+  const repetido = hilo.ambito?.cita !== undefined && hilo.ambito.cita === adjunta.trim();
+
   return (
-    <section className="hilo" aria-label={`Hilo: ${tituloVisible(hilo)}`}>
+    <section className="hilo" aria-label={`Hilo: ${hilos.nombre(hilo)}`}>
       <div className="cab-hilo">
-        <button onClick={() => hilos.abrir(undefined)}>
-          <span aria-hidden="true">←</span> Hilos
+        <button className="icono" aria-label="Volver a los hilos" title="Hilos" onClick={() => hilos.abrir(undefined)}>
+          {Icono.lista}
         </button>
-        <button onClick={() => setRenombrando(hilo.titulo)}>Renombrar</button>
-        <button onClick={() => void borrar()}>Borrar</button>
+        <TituloEditable hilo={hilo} hilos={hilos} />
+        <button className="icono" aria-label="Hilo nuevo" title="Hilo nuevo sobre toda la memoria" onClick={nuevo}>
+          {Icono.mas}
+        </button>
+        <button className="icono" aria-label="Borrar el hilo" title="Borrar el hilo" onClick={() => void borrar()}>
+          {Icono.papelera}
+        </button>
       </div>
-      {renombrando === undefined ? (
-        <h2>{tituloVisible(hilo)}</h2>
-      ) : (
-        <form className="renombrar" onSubmit={(e) => void renombrar(e)}>
-          <label>
-            Título
-            <input value={renombrando} onChange={(e) => setRenombrando(e.target.value)} required autoFocus />
-          </label>
-          <button type="submit">Guardar</button>
-          <button type="button" onClick={() => setRenombrando(undefined)}>
-            Cancelar
-          </button>
-        </form>
+      {!repetido && (
+        <p className="ambito-hilo">
+          {hilo.ambito ? (
+            <button className="enlace" onClick={() => irA(hilo.ambito!.pagina)}>
+              {describirAmbito(hilo.ambito)}
+            </button>
+          ) : (
+            describirAmbito()
+          )}
+        </p>
       )}
-      <p className="ambito-hilo">
-        {hilo.ambito ? (
-          <button className="enlace" onClick={() => irA(hilo.ambito!.pagina)}>
-            {describirAmbito(hilo.ambito)}
-          </button>
-        ) : (
-          describirAmbito()
-        )}
-      </p>
       <ol role="log" className="mensajes">
         {mensajes.map(mensaje)}
         {pendiente && mensaje(pendiente, mensajes.length)}
         {pendiente && <li className="nota">Pensando…</li>}
       </ol>
       {error && <p role="alert">{error}</p>}
-      <form onSubmit={(e) => void enviar(e)}>
-        {adjunta ? (
-          <p className="adjunta">
-            Sobre «{adjunta}»{' '}
-            <button type="button" onClick={() => setAdjunta('')}>
-              Quitar
-            </button>
-          </p>
-        ) : (
-          <p className="adjunta">Sobre la página {pagina}</p>
-        )}
-        <label>
-          Mensaje
-          <textarea
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            required
-            autoFocus={hilos.borradorInicial?.hilo === hilo.id}
-            // The cursor after the text, where the docente goes on writing.
-            onFocus={(e) => e.target.setSelectionRange(e.target.value.length, e.target.value.length)}
-          />
-        </label>
-        <button type="submit" disabled={pendiente !== undefined}>
-          Enviar
-        </button>
+      <form className="compositor" onSubmit={(e) => void enviar(e)}>
+        <div className="fila-contexto">
+          {adjunta ? (
+            <span className="chip-contexto" title={adjunta}>
+              <span className="comillas" aria-hidden="true">
+                “
+              </span>
+              <span className="recorte">{adjunta}</span>
+              <button type="button" className="icono" aria-label="Quitar el contexto" title="Quitar el contexto" onClick={() => setAdjunta('')}>
+                {Icono.cerrar}
+              </button>
+            </span>
+          ) : (
+            <span className="chip-contexto sin-contexto">Página {pagina}</span>
+          )}
+        </div>
+        <textarea
+          aria-label="Mensaje"
+          placeholder="Pregunta sobre la memoria…"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={enviarConTecla}
+          required
+          autoFocus={hilos.contextoInicial?.hilo === hilo.id}
+        />
+        <div className="fila-envio">
+          <small>{TECLA}+Enter para enviar</small>
+          <button type="submit" className="enviar" aria-label="Enviar" title={`Enviar (${TECLA}+Enter)`} disabled={pendiente !== undefined}>
+            {Icono.enviar}
+          </button>
+        </div>
       </form>
     </section>
   );

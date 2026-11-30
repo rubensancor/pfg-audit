@@ -12,6 +12,7 @@ import {
   partes,
   pedidoDePreguntas,
   tituloDe,
+  extraerTitulo,
   type Hilo,
   type Mensaje,
   type ResumenHilo,
@@ -312,12 +313,13 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
         });
       const pedido = pedidoDePreguntas(respuesta);
       const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, hilo, pedido) : {};
-      const texto = pedido ? respuesta.replace(pedido.marca, aviso!) : respuesta;
+      const { texto: sinTitulo, titulo } = extraerTitulo(respuesta);
+      const texto = pedido ? sinTitulo.replace(pedido.marca, aviso!) : sinTitulo;
       const contestacion: Mensaje = { rol: 'chat', partes: partes(texto, memoria.paginas) };
       // As saved now: this hilo may have been renamed or deleted meanwhile.
       await cambiarHilo(memoria, hilo.id, (h) => ({
         ...h,
-        titulo: h.titulo || tituloDe(enviado.texto),
+        titulo: h.titulo || titulo || tituloDe(enviado.texto),
         conversacion,
         mensajes: [...h.mensajes, enviado, contestacion],
       }));
