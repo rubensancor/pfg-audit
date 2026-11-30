@@ -3,7 +3,11 @@ import type { Pagina } from './extraccion.ts';
 import { leerAmbito, type Pregunta } from './preguntas.ts';
 
 // An answer split at its page marks; a mark to a page the memoria doesn't have stays, marked.
-export type Parte = string | { pagina: number; existe: boolean };
+// hasta: the last page of a range ([p. 22-23]), which leads to its first one.
+export type Parte = string | { pagina: number; hasta?: number; existe: boolean };
+
+// A page mark as the reader shows it: 22 or 22–23.
+export const paginasDeCita = (c: Exclude<Parte, string>) => (c.hasta ? `${c.pagina}–${c.hasta}` : `${c.pagina}`);
 
 export type Mensaje =
   | { rol: 'docente'; texto: string; pagina: number; seleccion?: string }
@@ -96,11 +100,19 @@ export function avisoDePreguntas(desde: number, hasta: number, resultado: number
   return `He propuesto ${resultado} ${resultado === 1 ? 'pregunta nueva' : 'preguntas nuevas'} sobre ${paginas}.`;
 }
 
-// The model marks each page it cites as [p. N].
+// The model marks each page it cites as [p. N], and sometimes a range as [p. N-M].
 export function partes(respuesta: string, paginas: Pagina[]): Parte[] {
   return respuesta
-    .trim()
-    .split(/\[p\.\s*(\d+)\]/)
-    .map((trozo, i) => (i % 2 ? { pagina: Number(trozo), existe: paginas.some((p) => p.numero === Number(trozo)) } : trozo))
+    .split(/\[p\.\s*(\d+(?:\s*[-–]\s*\d+)?)\]/)
+    .map((trozo, i) => {
+      if (i % 2 === 0) return trozo;
+      const [pagina, hasta] = trozo.split(/\s*[-–]\s*/).map(Number);
+      const existe = paginas.some((p) => p.numero === pagina);
+      return hasta > pagina ? { pagina, hasta, existe } : { pagina, existe };
+    })
     .filter((p) => p !== '');
 }
+
+// Answers saved before ranges were marks keep them as text; marking their text again finds them.
+export const marcarRangos = (m: Mensaje, paginas: Pagina[]): Mensaje =>
+  m.rol === 'chat' ? { ...m, partes: m.partes.flatMap((p) => (typeof p === 'string' ? partes(p, paginas) : [p])) } : m;

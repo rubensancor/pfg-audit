@@ -1,3 +1,5 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { inicioDeConversacion, type EntradaChat, type EntradaPreguntas } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
@@ -62,7 +64,7 @@ test('la conversación de una memoria se guarda, continúa y no se mezcla con la
 
 test('las páginas citadas se reconocen y las que no existen se marcan como inválidas', async () => {
   const { ruta, enviar } = await conMemoria();
-  s.conversar = async () => ({ respuesta: 'Elige PostgreSQL [p. 1] y mide 20 ms [p.2], pero no 9 [p. 9].', conversacion: 'c' });
+  s.conversar = async () => ({ respuesta: 'Elige PostgreSQL [p. 1] y mide 20 ms [p.2], pero no 9 [p. 9]. Lo resume en [p. 1-2].', conversacion: 'c' });
 
   const respuesta = await (await enviar({ mensaje: '¿Qué elige?', pagina: 1 })).json();
 
@@ -73,10 +75,30 @@ test('las páginas citadas se reconocen y las que no existen se marcan como inv�
     { pagina: 2, existe: true },
     ', pero no 9 ',
     { pagina: 9, existe: false },
+    '. Lo resume en ',
+    { pagina: 1, hasta: 2, existe: true },
     '.',
   ];
   expect(respuesta.partes).toEqual(esperadas);
   expect((await s.get(ruta)).mensajes[1].partes).toEqual(esperadas);
+});
+
+test('una respuesta guardada con un rango de páginas como texto lo trae como cita', async () => {
+  const { id, ruta, enviar } = await conMemoria();
+  s.conversar = async () => ({ respuesta: 'Sí.', conversacion: 'c' });
+  await enviar({ mensaje: '¿Lo cuenta?', pagina: 1 });
+  const archivo = join(s.carpetaDatos, id, 'chat.json');
+  const datos = JSON.parse(await readFile(archivo, 'utf8'));
+  datos.hilos[0].mensajes[1].partes = ['Lo cuenta ', { pagina: 1, existe: true }, ' y sigue [p. 1–2].'];
+  await writeFile(archivo, JSON.stringify(datos));
+
+  expect((await s.get(ruta)).mensajes[1].partes).toEqual([
+    'Lo cuenta ',
+    { pagina: 1, existe: true },
+    ' y sigue ',
+    { pagina: 1, hasta: 2, existe: true },
+    '.',
+  ]);
 });
 
 test('desde una respuesta del chat se crea una pregunta propia que la guarda como porqué y aparece en su página', async () => {
