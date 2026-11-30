@@ -13,7 +13,6 @@ import { Margen, preguntasDeLaPagina, usePreguntas } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 GlobalWorkerOptions.workerSrc = trabajador;
-const ANCHO_MARGEN = 336; // .margen (20rem) plus the gap beside the page
 const [ESCALA_MIN, ESCALA_MAX] = [0.3, 4];
 
 // The page of the continuous scroll that holds a node, counted from 1; 0 if none does.
@@ -70,9 +69,9 @@ function Pagina({ pdf, numero, tamano, escala, marcas }: PropsPagina) {
 
   useEffect(() => {
     // A screen above and below, so the next page is usually drawn before it shows.
-    // root: main scrolls the pages; with the viewport as root its clipping would cancel the margin.
+    // root: .paginas scrolls the pages; with the viewport as root its clipping would cancel the margin.
     const observador = new IntersectionObserver(([e]) => setCerca(e.isIntersecting), {
-      root: caja.current!.closest('main'),
+      root: caja.current!.closest('.paginas'),
       rootMargin: '100% 0px',
     });
     observador.observe(caja.current!);
@@ -165,9 +164,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [seleccion, setSeleccion] = useState('');
   // The selection the bar asked for a pregunta propia on, while its form is open in the margin.
   const [sobreSeleccion, setSobreSeleccion] = useState<{ cita: string; pagina: number; pedidaEn: number }>();
-  const cuerpo = useRef<HTMLDivElement>(null);
   const paginas = useRef<HTMLDivElement>(null);
-  const nav = useRef<HTMLElement>(null);
   const escala = tamanoElegido ?? ajuste;
 
   useEffect(() => {
@@ -190,11 +187,11 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
       .catch(() => setError(true));
   }, [pdf]);
 
-  // Fit the widest page beside its margin.
+  // Fit the widest page in its column, beside the margin.
   // shortcut: not recomputed when the window is resized; add a ResizeObserver if docentes ask.
   useLayoutEffect(() => {
     if (!tamanos) return;
-    const ancho = (cuerpo.current!.clientWidth - ANCHO_MARGEN) / Math.max(...tamanos.map((t) => t.ancho));
+    const ancho = paginas.current!.clientWidth / Math.max(...tamanos.map((t) => t.ancho));
     setAjuste(Math.min(ESCALA_MAX, Math.max(ESCALA_MIN, ancho)));
   }, [tamanos]);
 
@@ -224,15 +221,16 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     const calcular = () => {
       // The page holds still while text is selected on it or the docente writes in its margin
       // (the margin's forms are for the current page and would start over).
+      if (!paginas.current) return; // still opening the memoria
       const sel = document.getSelection();
-      if (sel && !sel.isCollapsed && paginaDe(paginas.current!, sel.anchorNode)) return;
+      if (sel && !sel.isCollapsed && paginaDe(paginas.current, sel.anchorNode)) return;
       if (document.activeElement?.closest('.margen :is(form, select)')) return;
-      const arriba = nav.current?.getBoundingClientRect().bottom ?? 0;
+      const zona = paginas.current.getBoundingClientRect();
       let actual = 0;
       let mejor = 0;
-      Array.from(paginas.current?.children ?? []).forEach((el, i) => {
+      Array.from(paginas.current.children).forEach((el, i) => {
         const r = el.getBoundingClientRect();
-        const vista = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, arriba);
+        const vista = Math.min(r.bottom, zona.bottom) - Math.max(r.top, zona.top);
         if (vista > mejor) [actual, mejor] = [i + 1, vista];
       });
       // Nothing in view: keep the page.
@@ -351,7 +349,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
           )}
           {/* The printed guion is the sheet alone. */}
           <div className={defensa ? 'lectura no-imprimir' : 'lectura'}>
-            <nav ref={nav}>
+            <nav>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -392,7 +390,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                 herramienta no las ha leído, así que revísalas tú.
               </p>
             )}
-            <div className="cuerpo" ref={cuerpo}>
+            <div className="cuerpo">
               <div className="paginas" ref={paginas}>
                 {tamanos &&
                   escala &&

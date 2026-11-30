@@ -580,8 +580,8 @@ export function Margen({
       if (e.target === el) {
         if (esperado.current === undefined || Math.abs(el.scrollTop - esperado.current) > 1) siguiendo.current = false;
         esperado.current = undefined;
-      } else if (!(e.target instanceof Element) || e.target.querySelector('.paginas')) {
-        // A scroll of the pages (main or the window), not of the chat's messages.
+      } else if (e.target instanceof Element && e.target.matches('.paginas')) {
+        // A scroll of the pages, not of the chat's messages.
         siguiendo.current = true;
         seguir();
       }
