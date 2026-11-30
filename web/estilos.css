@@ -733,6 +733,118 @@ article.anotacion,
   color: var(--texto);
 }
 
+/* A pregunta propia being written: one field and the choices as pills under it, in the colour of its motivo.
+   Opened on a selection it floats under it; otherwise it takes a whole line where it is. */
+.pregunta-nueva {
+  flex: 1 0 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--panel);
+  color: var(--texto);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
+}
+
+.pregunta-nueva.flota {
+  position: fixed;
+  z-index: 20;
+  width: 30rem;
+  max-width: calc(100vw - 16px);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.2);
+}
+
+.pregunta-nueva blockquote {
+  margin: 0;
+  padding: 2px 8px;
+  background: color-mix(in srgb, var(--m) 12%, transparent);
+  border-radius: 4px;
+  color: var(--suave);
+  font-size: 0.85rem;
+  font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pregunta-nueva textarea {
+  font: inherit;
+  color: var(--texto);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  resize: none;
+  field-sizing: content;
+  min-height: 1.5em;
+  max-height: 12rem;
+}
+
+.pregunta-nueva textarea.porque {
+  font-size: 0.85rem;
+  color: var(--suave);
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--borde);
+}
+
+.pregunta-nueva select {
+  font: inherit;
+  font-size: 0.85rem;
+  min-width: 0;
+}
+
+.pregunta-nueva .pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pregunta-nueva .hueco {
+  flex: 1;
+}
+
+.pregunta-nueva button.secundario {
+  border-color: transparent;
+  background: transparent;
+}
+
+.pastilla {
+  font-size: 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 2px 9px;
+  background: var(--fondo);
+  color: var(--texto);
+  white-space: nowrap;
+}
+
+.pop.menu.eleccion {
+  width: auto;
+  min-width: 12rem;
+  gap: 0;
+  padding: 4px;
+}
+
+.pop.menu.eleccion button {
+  border: 0;
+  text-align: left;
+  padding: 5px 8px;
+}
+
+.pop.menu.eleccion button:hover,
+.pop.menu.eleccion button[aria-checked='true'] {
+  background: var(--fondo);
+}
+
+.pop.menu.eleccion button[aria-checked='true'] {
+  font-weight: 600;
+}
+
 .filtros {
   display: flex;
   flex-wrap: wrap;
