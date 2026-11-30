@@ -1233,6 +1233,8 @@ input.titulo-hilo {
 }
 
 .compositor {
+  /* The messages' scrollbar ends above the box, not against it. */
+  margin-top: 0.5rem;
   padding: 6px 8px;
   border: 1px solid var(--borde);
   border-radius: 10px;
@@ -1254,6 +1256,7 @@ input.titulo-hilo {
 
 /* A long context adds no width of its own to the chat: it is cut to one line. */
 .fila-contexto {
+  display: flex;
   width: 0;
   min-width: 100%;
 }
@@ -1262,7 +1265,10 @@ input.titulo-hilo {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  /* A flex item that may shrink below its text: it never goes past the box, padding and × included. */
+  min-width: 0;
   max-width: 100%;
+  box-sizing: border-box;
   padding: 1px 2px 1px 8px;
   border-radius: 6px;
   background: var(--fondo);
