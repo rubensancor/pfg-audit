@@ -676,21 +676,21 @@ test('ya no hay acciones «sobre la selección» en el margen ni en el chat', as
   await expect(page.getByRole('complementary', { name: 'Preguntas y anotaciones' }).getByRole('button', { name: 'Nueva pregunta' })).toBeVisible();
 });
 
-test('«Nueva pregunta» abre el formulario en el margen y crea una pregunta sobre un párrafo', async ({ page }) => {
+test('«Nueva pregunta» abre el formulario en el margen y crea una pregunta sobre la página entera', async ({ page }) => {
   await cargarEnLector(page, [[['Uno, el primero.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await margen.getByRole('button', { name: 'Nueva pregunta' }).click();
   const formulario = margen.getByRole('form', { name: 'Nueva pregunta' });
-  await formulario.getByRole('button', { name: 'Ámbito: Página 1' }).click();
-  await formulario.getByRole('menuitemradio', { name: 'Párrafo' }).click();
-  await expect(formulario.getByRole('combobox', { name: 'Párrafo' })).toHaveValue('0');
-  await expect(formulario.locator('blockquote')).toHaveText('Uno, el primero.');
+  // From the margin it is always on the page: no ámbito to choose, no cita.
+  await expect(formulario.getByRole('button', { name: /^Ámbito/ })).toHaveCount(0);
+  await expect(formulario.locator('blockquote')).toHaveCount(0);
   await formulario.getByLabel('Formulación').fill('¿Y el primero?');
   await formulario.getByRole('button', { name: 'Crear pregunta' }).click();
 
   const propio = margen.getByRole('article').filter({ hasText: '¿Y el primero?' });
-  await expect(propio.locator('blockquote')).toHaveText('Uno, el primero.');
+  await expect(propio).toBeVisible();
+  await expect(propio.locator('blockquote')).toHaveCount(0);
   await expect(formulario).toHaveCount(0);
 });
 
@@ -703,7 +703,7 @@ test('«Crear pregunta» en la barra abre el formulario de pregunta propia sobre
   // It floats under the selection, out of the margin.
   const formulario = page.getByRole('form', { name: 'Nueva pregunta' });
   await expect(margen.getByRole('form', { name: 'Nueva pregunta' })).toHaveCount(0);
-  await expect(formulario.getByRole('button', { name: 'Ámbito: Selección' })).toBeVisible();
+  await expect(formulario.getByRole('button', { name: /^Ámbito/ })).toHaveCount(0);
   await expect(formulario.locator('blockquote')).toHaveText('PostgreSQL');
   await expect(formulario.getByLabel('Formulación')).toBeFocused();
   await formulario.getByRole('button', { name: 'Motivo: Explicación' }).click();
@@ -814,7 +814,7 @@ test('una anotación se convierte en pregunta propia con su cita y su comentario
 
   await anotacion.getByRole('button', { name: 'Convertir en pregunta' }).click();
   const formulario = anotacion.getByRole('form', { name: 'Nueva pregunta' });
-  await expect(formulario.getByRole('button', { name: 'Ámbito: Selección' })).toBeVisible();
+  await expect(formulario.getByRole('button', { name: /^Ámbito/ })).toHaveCount(0);
   await expect(formulario.locator('blockquote')).toHaveText('PostgreSQL');
   await expect(formulario.getByLabel('Porqué')).toHaveValue('No lo compara con nada.');
   await formulario.getByRole('button', { name: 'Motivo: Explicación' }).click();
