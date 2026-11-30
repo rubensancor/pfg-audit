@@ -1018,7 +1018,7 @@ article.anotacion,
   font-size: 1rem;
 }
 
-.hilos {
+ul.hilos {
   flex: 1;
   overflow-y: auto;
   list-style: none;
