@@ -10,6 +10,7 @@ import {
   leerMensaje,
   leerTitulo,
   partes,
+  marcarRangos,
   pedidoDePreguntas,
   tituloDe,
   extraerTitulo,
@@ -315,7 +316,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, hilo, pedido) : {};
       const { texto: sinTitulo, titulo } = extraerTitulo(respuesta);
       const texto = pedido ? sinTitulo.replace(pedido.marca, aviso!) : sinTitulo;
-      const contestacion: Mensaje = { rol: 'chat', partes: partes(texto, memoria.paginas) };
+      const contestacion: Mensaje = { rol: 'chat', partes: partes(texto.trim(), memoria.paginas) };
       // As saved now: this hilo may have been renamed or deleted meanwhile.
       await cambiarHilo(memoria, hilo.id, (h) => ({
         ...h,
@@ -338,6 +339,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const hilo = await buscarHilo(memoria, c.req.param('hilo'));
     if (!hilo) return c.json(noExisteHilo, 404);
     const { conversacion: _, ...visible } = hilo;
+    visible.mensajes = visible.mensajes.map((m) => marcarRangos(m, memoria.paginas));
     // pendiente: the message whose answer is on its way, not saved until it arrives.
     const pendiente = pendientes.get(clavePendiente(memoria, hilo));
     return c.json({ ...visible, ...(pendiente && { pendiente }) });

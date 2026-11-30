@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { describirAmbito, tituloVisible, type Mensaje, type Parte, type ResumenHilo } from '../server/chat.ts';
+import Markdown, { type Components } from 'react-markdown';
+import { describirAmbito, paginasDeCita, tituloVisible, type Mensaje, type Parte, type ResumenHilo } from '../server/chat.ts';
 import type { Pregunta } from '../server/preguntas.ts';
 import { NuevaPregunta, type Crear } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
@@ -78,7 +79,7 @@ type Props = {
 };
 
 // An answer as plain text, kept as the porqué of a pregunta created from it.
-const comoTexto = (partes: Parte[]) => partes.map((p) => (typeof p === 'string' ? p : `p. ${p.pagina}`)).join('');
+const comoTexto = (partes: Parte[]) => partes.map((p) => (typeof p === 'string' ? p : `p. ${paginasDeCita(p)}`)).join('');
 
 const TECLA = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
@@ -125,21 +126,29 @@ export function MensajeDelHilo({ m, irA, children }: { m: Mensaje; irA: (pagina:
         <p>{m.texto}</p>
       </li>
     );
-  const parte = (p: Parte, i: number) =>
-    typeof p === 'string' ? (
-      p
-    ) : p.existe ? (
-      <button key={i} className="cita-pagina" aria-label={`Ir a la página ${p.pagina}`} onClick={() => irA(p.pagina)}>
-        p. {p.pagina}
+  // Each page cite goes in as a link to its parte, so it stays inside the paragraph, list or bold around it.
+  const texto = m.partes.map((p, i) => (typeof p === 'string' ? p : `[p. ${paginasDeCita(p)}](#cita-${i})`)).join('');
+  const enlace: Components['a'] = ({ href = '', children }) => {
+    const p = href.startsWith('#cita-') ? m.partes[Number(href.slice(6))] : undefined;
+    if (typeof p !== 'object')
+      return (
+        <a href={href} target="_blank" rel="noreferrer">
+          {children}
+        </a>
+      );
+    return p.existe ? (
+      <button className="cita-pagina" aria-label={`Ir a la página ${p.pagina}`} onClick={() => irA(p.pagina)}>
+        p. {paginasDeCita(p)}
       </button>
     ) : (
-      <s key={i} title="La memoria no tiene esa página">
-        p. {p.pagina}
-      </s>
+      <s title="La memoria no tiene esa página">p. {paginasDeCita(p)}</s>
     );
+  };
   return (
     <li className="respuesta">
-      <p>{m.partes.map(parte)}</p>
+      <div className="markdown">
+        <Markdown components={{ a: enlace }}>{texto}</Markdown>
+      </div>
       {children}
     </li>
   );

@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import type { AmbitoHilo, Mensaje } from './chat.ts';
+import { paginasDeCita, type AmbitoHilo, type Mensaje } from './chat.ts';
 import type { Pagina } from './extraccion.ts';
 import { MAX_PREGUNTAS, MOTIVOS, type Pregunta, type PreguntaCandidata } from './preguntas.ts';
 
@@ -137,7 +137,7 @@ function transcripcion(mensajes: Mensaje[]): string {
     .map((m) =>
       m.rol === 'docente'
         ? `Docente (en la página ${m.pagina}${m.seleccion ? `, sobre «${m.seleccion}»` : ''}): ${m.texto}`
-        : `Tú: ${m.partes.map((p) => (typeof p === 'string' ? p : `[p. ${p.pagina}]`)).join('')}`,
+        : `Tú: ${m.partes.map((p) => (typeof p === 'string' ? p : `[p. ${paginasDeCita(p)}]`)).join('')}`,
     )
     .join('\n\n');
 }
