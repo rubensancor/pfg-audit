@@ -41,7 +41,7 @@ La vista con todas las memorias cargadas, desde la que el docente abre una o car
 _Avoid_: portada, home, lista de memorias
 
 **Bienvenida**:
-La vista que deja la herramienta lista para el docente: instala Antigravity, le lleva a iniciar sesión con su cuenta institucional y comprueba que su cuenta tiene licencia. Sale la primera vez y siempre que falte algo de eso.
+La ventana que el docente pasa la primera vez, antes de usar la herramienta: qué es la herramienta, el recorrido y Antigravity, que se instala solo, le lleva a iniciar sesión con su cuenta institucional y comprueba que su cuenta tiene licencia. Puede dejar Antigravity para más tarde: el aviso de la barra dice entonces que falta y reabre la bienvenida solo en Antigravity.
 _Avoid_: onboarding, configuración, asistente de instalación
 
 **Memoria de ejemplo**:
@@ -49,7 +49,7 @@ La memoria de un PFG inventado, sin datos personales, que la herramienta trae co
 _Avoid_: PFG de prueba, demo, memoria de prueba
 
 **Recorrido**:
-La visita guiada, paso a paso, por la memoria de ejemplo, que enseña al docente el flujo principal de la herramienta. Empieza sola la primera vez; repetirlo devuelve la memoria de ejemplo a como venía.
+La visita guiada, paso a paso, por la memoria de ejemplo, que enseña al docente el flujo principal de la herramienta. Se empieza desde la bienvenida o desde la ayuda, y acaba en el inicio; repetirlo devuelve la memoria de ejemplo a como venía.
 _Avoid_: tutorial, tour
 
 ## Preparación
