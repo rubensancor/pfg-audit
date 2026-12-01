@@ -60,7 +60,7 @@ test('borrar una pregunta propia la quita del guion y borra su apunte', async ()
 
   expect(res.status).toBe(204);
   expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toEqual([]);
-  expect(await s.get(`/api/memorias/${id}/guion`)).toEqual({ general: 'Expone bien.', preguntas: [] });
+  expect(await s.get(`/api/memorias/${id}/guion`)).toEqual({ general: 'Expone bien.', entradas: [] });
   expect(await s.get(`/api/memorias/${id}/apuntes`)).toEqual({ general: 'Expone bien.', preguntas: {} });
 });
 

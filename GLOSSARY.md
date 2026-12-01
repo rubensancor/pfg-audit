@@ -85,7 +85,7 @@ Lo que el docente prepara para seguir a la respuesta del estudiante y comprobar 
 _Avoid_: follow-up, contrapregunta
 
 **Anotación**:
-Texto de la memoria que el docente selecciona al leer para fijarse en él, con un comentario suyo si quiere, sin que sea una pregunta. Siempre se ancla a una selección, nunca a un párrafo ni a una página. Solo la ve el docente: no va a la defensa, pero puede abrir un hilo sobre su cita (el comentario no llega al agente) y convertirla después en una pregunta propia, que se lleva ese hilo.
+Texto de la memoria que el docente selecciona al leer para fijarse en él, con un comentario suyo si quiere, sin que sea una pregunta. Siempre se ancla a una selección, nunca a un párrafo ni a una página. Solo la ve el docente, también en el guion de la defensa, sin apunte. Puede abrir un hilo sobre su cita (el comentario no llega al agente) y convertirla después en una pregunta propia, que se lleva ese hilo.
 _Avoid_: nota, comentario, resaltado
 
 **Hilo**:
@@ -98,11 +98,11 @@ El LLM al que el docente le hace las preguntas en un hilo.
 ## En la defensa
 
 **Modo defensa**:
-La vista que acompaña al docente durante la defensa: la memoria, las preguntas del guion en orden de lectura, sus hilos y sus apuntes.
+La vista que acompaña al docente durante la defensa: la memoria, las preguntas del guion y las anotaciones en orden de lectura, sus hilos y sus apuntes.
 _Avoid_: modo tribunal
 
 **Guion**:
-Las preguntas que el docente llevará a la defensa, en orden de lectura. El modo defensa lo muestra; el guion impreso es su versión en papel, para el docente que prefiere llevar así la defensa.
+Las preguntas que el docente llevará a la defensa y sus anotaciones, en orden de lectura. El modo defensa lo muestra; el guion impreso es su versión en papel, para el docente que prefiere llevar así la defensa.
 _Avoid_: ficha, batería de preguntas, cuestionario
 
 **Apunte**:

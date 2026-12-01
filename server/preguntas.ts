@@ -1,4 +1,5 @@
 // Domain rules for preguntas. No Node imports: the reader shares this module.
+import type { Anotacion } from './anotaciones.ts';
 import type { Mensaje } from './chat.ts';
 import type { Pagina } from './extraccion.ts';
 
@@ -170,26 +171,31 @@ export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'porque' 
   cita?: string;
 };
 
-// The preguntas in the guion, in reading order: by page and, within a page, by where the quote is.
+// The preguntas in the guion and the anotaciones, in reading order: by page and, within a page, by where the quote is.
 // A pregunta de página entera has no quote and goes first on its page.
-export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] {
+export function guion(preguntas: Pregunta[], paginas: Pagina[], anotaciones: Anotacion[] = []): (EntradaGuion | Anotacion)[] {
   const textoDe = new Map(paginas.map((p) => [p.numero, p.parrafos.join(' ')]));
-  return preguntas
-    .filter((p) => p.estado === 'guion')
-    .map((p) => ({ p, inicio: posicion(p.cita, textoDe.get(p.pagina) ?? '') }))
-    .sort((a, b) => a.p.pagina - b.p.pagina || a.inicio - b.inicio)
-    .map(({ p: { id, pagina, cita, motivo, porque, contexto, formulacion, repreguntas, hilo, copiaHilo } }) => ({
-      id,
-      pagina,
-      ...(cita && { cita }),
-      motivo,
-      porque,
-      contexto,
-      formulacion,
-      repreguntas,
-      ...(hilo && { hilo }),
-      ...(copiaHilo && { copiaHilo }),
-    }));
+  const entradas: (EntradaGuion | Anotacion)[] = [
+    ...preguntas
+      .filter((p) => p.estado === 'guion')
+      .map(({ id, pagina, cita, motivo, porque, contexto, formulacion, repreguntas, hilo, copiaHilo }) => ({
+        id,
+        pagina,
+        ...(cita && { cita }),
+        motivo,
+        porque,
+        contexto,
+        formulacion,
+        repreguntas,
+        ...(hilo && { hilo }),
+        ...(copiaHilo && { copiaHilo }),
+      })),
+    ...anotaciones,
+  ];
+  return entradas
+    .map((e) => ({ e, inicio: posicion(e.cita ?? '', textoDe.get(e.pagina) ?? '') }))
+    .sort((a, b) => a.e.pagina - b.e.pagina || a.inicio - b.inicio)
+    .map(({ e }) => e);
 }
 
 // A text item of a page as pdf.js gives it: the reader draws one element per item.

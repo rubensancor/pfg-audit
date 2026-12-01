@@ -458,7 +458,15 @@ function TarjetaPregunta({
         {MOTIVOS[pregunta.motivo]}
       </span>{' '}
       <span className="origen">{ORIGENES[pregunta.origen]}</span>
-      {enGuion && <span className="en-guion">En el guion</span>}
+      {/* The lectern of the modo defensa: this pregunta is in the guion. */}
+      {enGuion && (
+        <span className="en-guion" title="En el guion">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M3 4.5h12l-1.5 3h-9zM9 7.5V15M6 15h6" />
+          </svg>
+          <span className="solo-lectores">En el guion</span>
+        </span>
+      )}
       {editando ? (
         <Edicion pregunta={pregunta} cambiar={cambiar} borrador={borrador} cerrar={() => setEditando(false)} />
       ) : (

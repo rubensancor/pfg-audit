@@ -649,8 +649,7 @@ article.anotacion,
   font: 500 15px/1.35 var(--serif);
 }
 
-.origen,
-.pregunta .en-guion {
+.origen {
   font-size: 0.75rem;
   color: var(--suave);
 }
@@ -668,9 +667,15 @@ article.anotacion,
   box-shadow: inset 0 0 0 2px var(--acento);
 }
 
+.pregunta {
+  position: relative;
+}
+
 .pregunta .en-guion {
-  margin-left: 0.5rem;
-  font-weight: 600;
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  display: flex;
   color: var(--acento);
 }
 

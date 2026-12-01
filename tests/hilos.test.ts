@@ -294,7 +294,7 @@ test('una pregunta creada desde un hilo guarda una copia de sus mensajes, que si
   const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
   expect(preguntas[0]).not.toHaveProperty('hilo');
   expect(preguntas[0].copiaHilo).toEqual(mensajes);
-  expect((await s.get(`/api/memorias/${id}/guion`)).preguntas[0].copiaHilo).toEqual(mensajes);
+  expect((await s.get(`/api/memorias/${id}/guion`)).entradas[0].copiaHilo).toEqual(mensajes);
 
   let leido: unknown;
   s.redactarBorrador = async (e) => ((leido = e.hilo), { formulacion: 'F', contexto: 'C' });

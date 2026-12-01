@@ -3,7 +3,7 @@ import type { Pagina } from './extraccion.ts';
 import { leerAmbito } from './preguntas.ts';
 
 // A text the docente selects while reading, with their comment if they want one. Never a pregunta:
-// it is not sent to the model nor goes to the defensa, but it can become a pregunta propia.
+// it is not sent to the model and goes to the guion without an apunte, but it can become a pregunta propia.
 // hilo: the one opened on it, which goes with it when it becomes a pregunta.
 export type Anotacion = { id: string; pagina: number; cita: string; comentario: string; hilo?: string };
 

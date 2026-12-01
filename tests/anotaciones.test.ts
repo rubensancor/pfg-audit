@@ -91,7 +91,8 @@ test('la pregunta propia creada desde una anotación nace en el guion y la anota
   expect(res.status).toBe(201);
   const { ambito: _, ...guardada } = datos;
   expect(await res.json()).toMatchObject({ ...guardada, estado: 'guion', origen: 'propio' });
-  expect((await s.get(`/api/memorias/${id}/guion`)).preguntas).toMatchObject([{ cita: 'PostgreSQL frente', porque: 'No compara con otras.' }]);
+  // In the guion once, as the pregunta: the anotación that stays goes there too.
+  expect((await s.get(`/api/memorias/${id}/guion`)).entradas).toMatchObject([{ cita: 'PostgreSQL frente', porque: 'No compara con otras.' }, queda]);
   expect(await anotaciones()).toEqual([queda]);
 });
 
