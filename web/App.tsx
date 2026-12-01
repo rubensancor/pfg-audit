@@ -4,6 +4,7 @@ import type { Disponibilidad } from '../server/modelo.ts';
 import { Atril } from './Atril.tsx';
 import { Bienvenida } from './Bienvenida.tsx';
 import { Lector } from './Lector.tsx';
+import { MensajeDelRecorrido, PASOS, Recorrido } from './Recorrido.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 const enGuion = (m: ResumenMemoria) => `${m.enGuion} en el guion`;
@@ -55,6 +56,40 @@ export function App() {
   useEffect(() => {
     if (antigravity && antigravity.estado !== 'listo') setBienvenida(true);
   }, [antigravity]);
+
+  // The step of the recorrido on show, if one is; and the memoria de ejemplo it goes through.
+  const [paso, setPaso] = useState<number>();
+  const [ejemplo, setEjemplo] = useState<string>();
+  // Goes up each time the memoria de ejemplo is reset, so its reader opens again from what it has now.
+  const [vuelta, setVuelta] = useState(0);
+
+  // The recorrido starts with the memoria de ejemplo as it came: recreated if deleted, without the changes made to it.
+  async function recorrer() {
+    setError(undefined);
+    try {
+      const res = await fetch('/api/memoria-de-ejemplo', { method: 'POST' });
+      if (!res.ok) throw new Error();
+      const { id } = await res.json();
+      // In the reading, with the list of hilos, as the first time.
+      guardar(`defensa:${id}`, false);
+      guardar(`hilo-abierto:${id}`, null);
+      setEjemplo(id);
+      setVuelta((v) => v + 1);
+      await actualizarLista();
+      abrir(id);
+      setPaso(0);
+    } catch {
+      setError('No se ha podido preparar la memoria de ejemplo para el recorrido.');
+    }
+  }
+  // Only the first time: skipping it or getting to its end counts as done.
+  useEffect(() => {
+    if (!leer('recorrido-hecho', false)) void recorrer();
+  }, []);
+  function terminarRecorrido() {
+    setPaso(undefined);
+    guardar('recorrido-hecho', true);
+  }
 
   function abrir(id: string) {
     setAbiertas((a) => (a.includes(id) ? a : [...a, id]));
@@ -196,8 +231,19 @@ export function App() {
             )}
           </p>
         )}
+        {/* More help goes in its menu as it comes. */}
+        <button className="ayuda" popoverTarget="ayuda" aria-label="Ayuda" title="Ayuda">
+          ?
+        </button>
+        <div id="ayuda" className="pop menu eleccion" popover="auto" role="menu" aria-label="Ayuda">
+          <button role="menuitem" popoverTarget="ayuda" popoverTargetAction="hide" onClick={() => void recorrer()}>
+            Repetir el recorrido
+          </button>
+        </div>
       </header>
-      {verBienvenida && <Bienvenida antigravity={antigravity} consultar={consultar} alCerrar={() => setBienvenida(false)} />}
+      {verBienvenida && (
+        <Bienvenida antigravity={antigravity} consultar={consultar} alCerrar={() => setBienvenida(false)} recorrer={() => void recorrer()} />
+      )}
       {(error || cargando) && (
         <p className="no-imprimir mensaje" role={error ? 'alert' : undefined}>
           {error ?? 'Cargando…'}
@@ -205,13 +251,15 @@ export function App() {
       )}
       <main>
         {memoriaAbierta ? (
-          <Lector
-            key={memoriaAbierta.id}
-            id={memoriaAbierta.id}
-            nombre={memoriaAbierta.nombre}
-            paginasSinTexto={memoriaAbierta.paginasSinTexto}
-            alCambiarEstado={() => void actualizarLista()}
-          />
+          <MensajeDelRecorrido.Provider value={paso !== undefined && memoriaAbierta.id === ejemplo ? PASOS[paso].mensaje : undefined}>
+            <Lector
+              key={`${memoriaAbierta.id}:${vuelta}`}
+              id={memoriaAbierta.id}
+              nombre={memoriaAbierta.nombre}
+              paginasSinTexto={memoriaAbierta.paginasSinTexto}
+              alCambiarEstado={() => void actualizarLista()}
+            />
+          </MensajeDelRecorrido.Provider>
         ) : (
           memorias && (
             <section className="vacio">
@@ -225,6 +273,7 @@ export function App() {
           )
         )}
       </main>
+      {paso !== undefined && <Recorrido paso={paso} pasar={() => setPaso(paso + 1)} cerrar={terminarRecorrido} />}
     </div>
   );
 }

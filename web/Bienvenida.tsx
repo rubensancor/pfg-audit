@@ -22,11 +22,14 @@ export function Bienvenida({
   antigravity,
   consultar,
   alCerrar,
+  recorrer,
 }: {
   antigravity: Disponibilidad;
   // Asks the server (its check, or the request given) and shows what it answers.
   consultar: (peticion?: Promise<Response>) => Promise<void>;
   alCerrar: () => void;
+  // Starts the recorrido, which goes through the memoria de ejemplo without Antigravity.
+  recorrer: () => void;
 }) {
   const { estado, detalle } = antigravity;
   const [esperandoSesion, setEsperandoSesion] = useState(false);
@@ -57,6 +60,8 @@ export function Bienvenida({
   }
 
   const volverAComprobar = <button onClick={() => void consultar()}>Volver a comprobar</button>;
+  // While Antigravity installs or waits for the session, the docente can learn the tool on the memoria de ejemplo.
+  const hacerRecorrido = <button onClick={recorrer}>Hacer el recorrido</button>;
 
   return (
     <section className="bienvenida no-imprimir" aria-label="Bienvenida">
@@ -68,7 +73,13 @@ export function Bienvenida({
         ))}
       </ol>
       {(estado === 'no-instalado' || estado === 'instalando') && (
-        <p role="status">Instalando Antigravity, la IA que usa la herramienta. Tarda unos minutos; mientras, puedes seguir usándola.</p>
+        <>
+          <p role="status">
+            Instalando Antigravity, la IA que usa la herramienta. Tarda unos minutos; mientras, puedes hacer el recorrido por la
+            memoria de ejemplo, que no lo necesita.
+          </p>
+          {hacerRecorrido}
+        </>
       )}
       {estado === 'sin-sesion' && (
         <>
@@ -80,6 +91,7 @@ export function Bienvenida({
           <button className="principal" onClick={() => void iniciarSesion()}>
             Iniciar sesión con tu cuenta de Deusto
           </button>
+          {hacerRecorrido}
         </>
       )}
       {estado === 'sin-licencia' && (

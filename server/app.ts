@@ -21,6 +21,7 @@ import {
   type ResumenHilo,
 } from './chat.ts';
 import { crearAnotacion, leerComentario } from './anotaciones.ts';
+import { crearMemoriaDeEjemplo } from './ejemplo.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
 import { aceptarPropuestos, crearPropio, guion, leerCambios, type Pregunta } from './preguntas.ts';
 import { ConversacionPerdida, FalloModelo, type Modelo } from './modelo.ts';
@@ -501,6 +502,10 @@ function crearApp({ carpetaDatos, modelo, interfaz = 'dist' }: Opciones) {
   app.delete('/api/memorias/:id', async (c) =>
     (await almacen.borrar(c.req.param('id'))) ? c.body(null, 204) : c.json(noEncontrada, 404),
   );
+
+  // Repeating the recorrido: the memoria de ejemplo as it came, recreated if it was deleted. Queued, so no change
+  // to its preguntas or hilos writes into it halfway.
+  app.post('/api/memoria-de-ejemplo', async (c) => c.json({ id: await enCola(() => crearMemoriaDeEjemplo(carpetaDatos)) }, 201));
 
   app.get('/api/memorias/:id/pdf', async (c) => {
     const pdf = await almacen.pdf(c.req.param('id'));

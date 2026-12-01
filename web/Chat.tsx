@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import { describirAmbito, paginasDeCita, tituloDe, tituloVisible, type Mensaje, type ResumenHilo } from '../server/chat.ts';
 import type { Pregunta } from '../server/preguntas.ts';
 import { FormPregunta, type Crear } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
+import { MensajeDelRecorrido } from './Recorrido.tsx';
 
 // While an answer is on its way, how often the hilo asks whether it has arrived.
 const ESPERA_MS = 1000;
@@ -168,7 +169,7 @@ export function Chat(props: Props) {
   );
 
   return (
-    <aside className="chat no-imprimir" aria-label="Chat con la memoria">
+    <aside className="chat no-imprimir" aria-label="Chat con la memoria" data-recorrido="chat">
       {conversacion ?? (
         <>
           <div className="cab-lista">
@@ -270,7 +271,9 @@ function Conversacion({
 }: Props & { hilo: ResumenHilo; nuevo: () => void }) {
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [pendiente, setPendiente] = useState<Mensaje>();
-  const [texto, setTexto] = useState('');
+  // During the recorrido, the message its step asks to send comes written.
+  const escrito = useContext(MensajeDelRecorrido);
+  const [texto, setTexto] = useState(escrito ?? '');
   // The context of the next message: the selection it opened on, or the last one made. Dropped on another page.
   const [adjunta, setAdjunta] = useState(() => (hilos.contextoInicial?.hilo === hilo.id ? hilos.contextoInicial.texto : ''));
   const [error, setError] = useState<string>();
