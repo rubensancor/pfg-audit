@@ -1,5 +1,5 @@
 {
   "carpetaDatos": "datos",
-  "modeloPreguntas": "gemini-3.8-flash-high",
-  "modeloChat": "gemini-3.8-flash-medium"
+  "modeloPreguntas": "gemini-4-hydrogen-high",
+  "modeloChat": "gemini-4-hydrogen-high"
 }
