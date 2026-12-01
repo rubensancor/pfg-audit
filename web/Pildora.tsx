@@ -112,6 +112,7 @@ export function Pildora({ pagina, total, irA, escala, ajuste, ajustar, elegir, p
         <button
           className="modo"
           aria-label="Modo defensa"
+          data-recorrido="defensa"
           aria-pressed={defensa}
           title={defensa ? 'Volver a la lectura' : 'Modo defensa'}
           onClick={() => cambiarModo(!defensa)}

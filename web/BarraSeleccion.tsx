@@ -47,6 +47,7 @@ export function BarraSeleccion({
       role="toolbar"
       aria-label="Selección"
       className="barra-seleccion no-imprimir"
+      data-recorrido="barra"
       style={donde}
       // A click on the bar mustn't drop the selection it acts on.
       onMouseDown={(e) => e.preventDefault()}
