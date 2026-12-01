@@ -36,6 +36,11 @@ export const PASOS: Paso[] = [
     titulo: 'Entra en el modo defensa',
     texto: 'Pulsa el atril. Verás el guion en orden de lectura, con sitio para tus apuntes: es lo que tendrás delante en la defensa.',
   },
+  {
+    ancla: 'inicio',
+    titulo: 'Vuelve al inicio',
+    texto: 'Pulsa el birrete para volver a la lista de memorias, y así no la dejas abierta. La memoria de ejemplo sigue ahí para cuando quieras practicar.',
+  },
 ];
 
 // What the current step has written for the next hilo, if anything.
@@ -102,7 +107,7 @@ export function Recorrido({ paso, pasar, cerrar }: { paso: number; pasar: () => 
           </button>
         )}
         <button className="principal" onClick={ultimo ? cerrar : pasar}>
-          {ultimo ? 'Terminar' : 'Siguiente'}
+          {ultimo ? 'Volver al inicio' : 'Siguiente'}
         </button>
       </div>
     </div>

@@ -94,6 +94,11 @@ export function App() {
   useEffect(() => {
     if (!leer('recorrido-hecho', false)) void recorrer();
   }, []);
+  // The recorrido ends at the inicio, so the docente doesn't leave the memoria open.
+  function irAlInicio() {
+    setAbierta(INICIO);
+    if (paso === PASOS.length - 1) terminarRecorrido();
+  }
   function terminarRecorrido() {
     setPaso(undefined);
     guardar('recorrido-hecho', true);
@@ -189,7 +194,7 @@ export function App() {
       />
       <header className="barra no-imprimir">
         <h1 className="logo">
-          <button aria-label="Inicio" title="Inicio" onClick={() => setAbierta(INICIO)}>
+          <button aria-label="Inicio" title="Inicio" data-recorrido="inicio" onClick={irAlInicio}>
             <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true">
               <path d="M15 3 2 9l13 6 13-6z" fill="currentColor" />
               <path d="M7 12v6c0 2 3.6 4 8 4s8-2 8-4v-6l-8 3.7z" fill="currentColor" />
@@ -281,7 +286,7 @@ export function App() {
           )
         )}
       </main>
-      {paso !== undefined && <Recorrido paso={paso} pasar={() => setPaso(paso + 1)} cerrar={terminarRecorrido} />}
+      {paso !== undefined && <Recorrido paso={paso} pasar={() => setPaso(paso + 1)} cerrar={paso === PASOS.length - 1 ? irAlInicio : terminarRecorrido} />}
     </div>
   );
 }

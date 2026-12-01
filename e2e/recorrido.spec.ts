@@ -28,7 +28,7 @@ async function seleccionar(page: Page, texto: string) {
 
 // The whole recorrido on the memoria de ejemplo, doing what each step asks.
 async function hacerElRecorrido(page: Page) {
-  await expect(recorrido(page)).toContainText('Paso 1 de 6');
+  await expect(recorrido(page)).toContainText('Paso 1 de 7');
   await expect(pestana(page)).toHaveText(/Memoria de ejemplo/);
   await expect(ancla(page)).toHaveAttribute('data-recorrido', 'paginas');
   await seleccionar(page, 'Sistema de control');
@@ -37,7 +37,7 @@ async function hacerElRecorrido(page: Page) {
 
   // Its buttons keep the selection, so the bar stays.
   await siguiente(page);
-  await expect(recorrido(page)).toContainText('Paso 2 de 6');
+  await expect(recorrido(page)).toContainText('Paso 2 de 7');
   await expect(ancla(page)).toHaveAttribute('data-recorrido', 'barra');
   await barra.getByRole('button', { name: 'Preguntar al agente' }).click();
   // The message comes written.
@@ -48,14 +48,14 @@ async function hacerElRecorrido(page: Page) {
   await expect(chat(page).getByRole('log')).toContainText('Te propongo algunas');
 
   await siguiente(page);
-  await expect(recorrido(page)).toContainText('Paso 3 de 6');
+  await expect(recorrido(page)).toContainText('Paso 3 de 7');
   await expect(ancla(page)).toHaveAttribute('data-recorrido', 'margen');
   expect(antes).toBeGreaterThan(0);
   await propuestas.first().getByRole('button', { name: 'Al guion' }).click();
   await expect(pestana(page)).toContainText('2');
 
   await siguiente(page);
-  await expect(recorrido(page)).toContainText('Paso 4 de 6');
+  await expect(recorrido(page)).toContainText('Paso 4 de 7');
   await expect(ancla(page)).toHaveAttribute('data-recorrido', 'chat');
   await chat(page).getByRole('button', { name: 'Hilo nuevo' }).first().click();
   const mensaje = chat(page).getByRole('textbox', { name: 'Mensaje' });
@@ -64,19 +64,24 @@ async function hacerElRecorrido(page: Page) {
   await expect(chat(page).getByRole('log').getByRole('listitem')).toHaveCount(2);
 
   await siguiente(page);
-  await expect(recorrido(page)).toContainText('Paso 5 de 6');
+  await expect(recorrido(page)).toContainText('Paso 5 de 7');
   await expect(ancla(page)).toHaveAttribute('data-recorrido', 'anotacion');
   await expect(ancla(page)).toBeVisible();
 
   await siguiente(page);
-  await expect(recorrido(page)).toContainText('Paso 6 de 6');
+  await expect(recorrido(page)).toContainText('Paso 6 de 7');
   await expect(ancla(page)).toHaveAttribute('data-recorrido', 'defensa');
   await page.getByRole('button', { name: 'Modo defensa', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Modo defensa' })).toBeVisible();
 
-  await recorrido(page).getByRole('button', { name: 'Terminar' }).click();
+  // It ends at the inicio, clicking the birrete, so the memoria isn't left open.
+  await siguiente(page);
+  await expect(recorrido(page)).toContainText('Paso 7 de 7');
+  await expect(ancla(page)).toHaveAttribute('data-recorrido', 'inicio');
+  await page.getByRole('button', { name: 'Inicio', exact: true }).click();
   await expect(recorrido(page)).toHaveCount(0);
   await expect(ancla(page)).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Memorias' })).toBeVisible();
 }
 
 test('la primera vez empieza solo, sobre la memoria de ejemplo, y funciona de principio a fin; la segunda no empieza', async ({ page }) => {
