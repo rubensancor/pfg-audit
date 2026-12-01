@@ -42,8 +42,8 @@ export function leerAmbitoHilo(datos: Record<string, unknown>, paginas: Pagina[]
   return { tipo, pagina: donde.pagina.numero, cita: tipo === 'pagina' ? '' : (datos.cita as string) };
 }
 
-// A hilo opened on a pregunta is about its cita or, without one, its page.
-export const ambitoDePregunta = ({ pagina, cita }: Pregunta): AmbitoHilo => ({ tipo: cita ? 'seleccion' : 'pagina', pagina, cita });
+// A hilo opened on a pregunta or an anotación is about its cita or, without one, its page.
+export const ambitoDePregunta = ({ pagina, cita }: Pick<Pregunta, 'pagina' | 'cita'>): AmbitoHilo => ({ tipo: cita ? 'seleccion' : 'pagina', pagina, cita });
 
 // A hilo opened and left without messages has no title yet: numbered by its place among all hilos, so two don't look alike.
 // shortcut (PROTOTIPO): the number shifts when an earlier hilo is deleted; a stored número would keep it.

@@ -42,6 +42,8 @@ export function useAnotaciones(id: string) {
     },
     // An anotación converted into a pregunta: the server deleted it when it created the pregunta.
     quitar,
+    // A hilo opened on an anotación is linked to it.
+    ligar: (anotacion: string, hilo: string) => setAnotaciones((as) => as?.map((a) => (a.id === anotacion ? { ...a, hilo } : a))),
     // The card of the one just made has taken the focus: shown again, it doesn't take it back.
     enfocada: () => setRecien(undefined),
   };
@@ -53,19 +55,21 @@ export type Anotaciones = ReturnType<typeof useAnotaciones>;
 const PAUSA = 600;
 
 // An anotación in the margin: its cita, its comentario, which saves itself, and what can be done with it.
-// crear: creates a pregunta propia, which takes the anotación's place.
+// crear: creates a pregunta propia, which takes the anotación's place. hilo: open the one it has, or one on it.
 export function TarjetaAnotacion({
   anotacion,
   anotaciones,
   crear,
   ir,
   deOtraPagina,
+  hilo,
 }: {
   anotacion: Anotacion;
   anotaciones: Anotaciones;
   crear: Crear;
   ir: () => void;
   deOtraPagina?: boolean;
+  hilo: { tiene: boolean; abrir: () => Promise<void> };
 }) {
   const [comentario, setComentario] = useState(anotacion.comentario);
   const [guardado, setGuardado] = useState<'guardando' | 'guardado'>();
@@ -155,6 +159,9 @@ export function TarjetaAnotacion({
           <div className="acciones">
             <button className="secundario" onClick={() => setConvirtiendo(true)}>
               Convertir en pregunta
+            </button>
+            <button className="secundario" onClick={() => void hilo.abrir().catch(fallar('No se ha podido abrir el hilo.'))}>
+              {hilo.tiene ? 'Ver el hilo' : 'Abrir un hilo'}
             </button>
             <button className="secundario" onClick={() => void anotaciones.borrar(anotacion).catch(fallar('No se ha podido borrar la anotación.'))}>
               Borrar

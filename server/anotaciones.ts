@@ -4,7 +4,8 @@ import { leerAmbito } from './preguntas.ts';
 
 // A text the docente selects while reading, with their comment if they want one. Never a pregunta:
 // it is not sent to the model nor goes to the defensa, but it can become a pregunta propia.
-export type Anotacion = { id: string; pagina: number; cita: string; comentario: string };
+// hilo: the one opened on it, which goes with it when it becomes a pregunta.
+export type Anotacion = { id: string; pagina: number; cita: string; comentario: string; hilo?: string };
 
 // A comentario as the docente sends it, or why it is not valid. Absent, it is empty.
 export function leerComentario(comentario: unknown = ''): string | { error: string } {

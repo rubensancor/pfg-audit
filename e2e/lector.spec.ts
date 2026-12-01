@@ -1111,6 +1111,22 @@ test('«Ver el hilo» desde una pregunta abre su conversación, y sobre una preg
   await expect(suelta.getByRole('button', { name: 'Ver el hilo' })).toBeVisible();
 });
 
+test('desde una anotación se abre un hilo sobre su cita, y después «Ver el hilo» vuelve a él', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  const anotacion = await anotar(page, 'PostgreSQL');
+
+  await anotacion.getByRole('button', { name: 'Abrir un hilo' }).click();
+  await expect(chat.getByRole('region', { name: 'Hilo: Hilo nuevo #1' })).toBeVisible();
+  await expect(chat.getByText('Página 1 · «PostgreSQL»')).toBeVisible();
+
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
+  await anotacion.getByRole('button', { name: 'Ver el hilo' }).click();
+  await expect(chat.getByRole('region', { name: 'Hilo: Hilo nuevo #1' })).toBeVisible();
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
+  await expect(chat.getByRole('list', { name: 'Hilos' }).getByRole('listitem')).toHaveCount(1);
+});
+
 test('con una respuesta en curso, cambiar de memoria y volver muestra el mensaje y «Pensando…»', async ({ page }) => {
   const primera = await cargarEnLector(page, [[['Texto de la primera memoria.']]]);
   const chat = await abrirHilo(page);
