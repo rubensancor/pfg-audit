@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { FalloModelo, causaDelFallo, type CausaFallo } from '../server/modelo.ts';
+import { expect, test, vi } from 'vitest';
+import { FalloModelo, causaDelFallo, crearModeloAgy, type CausaFallo, type Sistema } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -8,7 +8,10 @@ const s = servidorDePrueba();
 test('la API dice si Antigravity está disponible, y lo vuelve a comprobar en cada consulta', async () => {
   for (const disponibilidad of [
     { estado: 'no-instalado' },
+    { estado: 'instalando' },
     { estado: 'sin-sesion', detalle: 'Please sign in to view available models.' },
+    { estado: 'sin-licencia' },
+    { estado: 'sin-modelo', detalle: 'gemini-chat' },
     { estado: 'error', detalle: 'Error: timed out waiting for available models' },
     { estado: 'listo' },
   ] as const) {
@@ -19,6 +22,115 @@ test('la API dice si Antigravity está disponible, y lo vuelve a comprobar en ca
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(disponibilidad);
   }
+});
+
+test('la API instala Antigravity y responde con la disponibilidad de después', async () => {
+  let instalando = false;
+  s.instalar = () => (instalando = true);
+  s.disponibilidad = async () => ({ estado: instalando ? 'instalando' : 'no-instalado' });
+
+  const res = await fetch(`${s.base}/api/antigravity/instalar`, { method: 'POST' });
+
+  expect(await res.json()).toEqual({ estado: 'instalando' });
+});
+
+test('la API abre el inicio de sesión de Antigravity, y dice por qué si no puede', async () => {
+  let abierto = false;
+  s.iniciarSesion = async () => void (abierto = true);
+  expect((await fetch(`${s.base}/api/antigravity/sesion`, { method: 'POST' })).status).toBe(204);
+  expect(abierto).toBe(true);
+
+  s.iniciarSesion = async () => {
+    throw new Error('spawn open ENOENT');
+  };
+  const res = await fetch(`${s.base}/api/antigravity/sesion`, { method: 'POST' });
+  expect(res.status).toBe(500);
+  expect(await res.json()).toEqual({ error: expect.stringMatching(/iniciar sesión.*ENOENT/) });
+});
+
+// crearModeloAgy with doubles of the computer: no test runs the real installer or touches agy's session.
+const MODELOS = { modeloPreguntas: 'gemini-preguntas', modeloChat: 'gemini-chat' };
+const SIN_SESION = 'Error: Please sign in to view available models.';
+const AGY_INSTALADO = '/home/docente/.local/bin/agy';
+const noEsta = Object.assign(new Error('spawn agy ENOENT'), { code: 'ENOENT' });
+
+function sistema(cambios: Partial<Sistema>): Sistema {
+  return {
+    agy: () => 'agy',
+    ejecutar: async () => ({ salida: 'gemini-preguntas\ngemini-chat\n', errores: '' }),
+    instalarAgy: async () => {},
+    abrirTerminal: async () => {},
+    ...cambios,
+  };
+}
+
+test('la disponibilidad da sin-modelo si agy models no trae un modelo configurado, y listo si trae los dos', async () => {
+  const con = (salida: string) => crearModeloAgy(MODELOS, sistema({ ejecutar: async () => ({ salida, errores: '' }) })).disponibilidad();
+
+  expect(await con('gemini-preguntas\ngemini-chat-preview\n')).toEqual({ estado: 'sin-modelo', detalle: 'gemini-chat' });
+  expect(await con('Modelos:\n  gemini-chat (por defecto)\n  gemini-preguntas\n')).toEqual({ estado: 'listo' });
+});
+
+test('la disponibilidad da sin-sesion con el texto de agy sin sesión, error con otro y no-instalado sin agy', async () => {
+  const con = (respuesta: Awaited<ReturnType<Sistema['ejecutar']>>) =>
+    crearModeloAgy(MODELOS, sistema({ ejecutar: async () => respuesta })).disponibilidad();
+
+  expect(await con({ salida: '', errores: SIN_SESION, error: new Error('Command failed') })).toEqual({ estado: 'sin-sesion' });
+  expect(await con({ salida: '', errores: 'Error: timed out waiting for available models', error: new Error('Command failed') })).toEqual({
+    estado: 'error',
+    detalle: 'Error: timed out waiting for available models',
+  });
+  expect(await con({ salida: '', errores: '', error: noEsta })).toEqual({ estado: 'no-instalado' });
+});
+
+test('sin agy, instalar lo instala una vez en segundo plano y después lo llama por su ruta conocida, que pide la sesión', async () => {
+  let instalado = false;
+  let acabar = () => {};
+  const instalarAgy = vi.fn(() => new Promise<void>((r) => (acabar = () => ((instalado = true), r()))));
+  const modelo = crearModeloAgy(
+    MODELOS,
+    sistema({
+      agy: () => (instalado ? AGY_INSTALADO : 'agy'),
+      ejecutar: async (comando) =>
+        comando === AGY_INSTALADO ? { salida: '', errores: SIN_SESION, error: new Error('Command failed') } : { salida: '', errores: '', error: noEsta },
+      instalarAgy,
+    }),
+  );
+  expect(await modelo.disponibilidad()).toEqual({ estado: 'no-instalado' });
+
+  modelo.instalar();
+  modelo.instalar();
+  expect(await modelo.disponibilidad()).toEqual({ estado: 'instalando' });
+  acabar();
+
+  await vi.waitFor(async () => expect(await modelo.disponibilidad()).toEqual({ estado: 'sin-sesion' }));
+  expect(instalarAgy).toHaveBeenCalledTimes(1);
+});
+
+test('si la instalación falla, la disponibilidad lo dice una vez con su motivo, y después vuelve a no-instalado', async () => {
+  const modelo = crearModeloAgy(
+    MODELOS,
+    sistema({
+      ejecutar: async () => ({ salida: '', errores: '', error: noEsta }),
+      instalarAgy: async () => {
+        throw new Error('curl: (6) Could not resolve host: antigravity.google');
+      },
+    }),
+  );
+
+  modelo.instalar();
+
+  await vi.waitFor(async () =>
+    expect(await modelo.disponibilidad()).toEqual({ estado: 'error', detalle: expect.stringMatching(/instalar Antigravity.*Could not resolve host/) }),
+  );
+  expect(await modelo.disponibilidad()).toEqual({ estado: 'no-instalado' });
+});
+
+test('iniciar sesión abre un terminal con agy, por su ruta conocida', async () => {
+  const abrirTerminal = vi.fn(async () => {});
+  await crearModeloAgy(MODELOS, sistema({ agy: () => AGY_INSTALADO, abrirTerminal })).iniciarSesion();
+
+  expect(abrirTerminal).toHaveBeenCalledWith(AGY_INSTALADO);
 });
 
 const FALLOS: [Error, CausaFallo, RegExp][] = [

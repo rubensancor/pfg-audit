@@ -59,6 +59,21 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   // Checked again on each request: the docente may have signed in meanwhile.
   app.get('/api/antigravity', async (c) => c.json(await modelo.disponibilidad()));
 
+  // Gives the disponibilidad right after: 'instalando' while the installer runs in the background.
+  app.post('/api/antigravity/instalar', async (c) => {
+    modelo.instalar();
+    return c.json(await modelo.disponibilidad());
+  });
+
+  app.post('/api/antigravity/sesion', async (c) => {
+    try {
+      await modelo.iniciarSesion();
+      return c.body(null, 204);
+    } catch (e) {
+      return c.json({ error: `No se ha podido abrir Antigravity para iniciar sesión: ${e instanceof Error ? e.message : e}` }, 500);
+    }
+  });
+
   app.post('/api/memorias', async (c) => {
     const pdf = new Uint8Array(await c.req.arrayBuffer());
     const nombre = decodeURIComponent(c.req.header('X-Nombre-Archivo') ?? 'memoria.pdf');

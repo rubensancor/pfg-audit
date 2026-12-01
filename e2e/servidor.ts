@@ -7,6 +7,9 @@ const { carpetaDatos } = await leerConfig('e2e/config.json');
 
 const modelo: Modelo = {
   disponibilidad: async () => ({ estado: 'listo' }),
+  // The bienvenida's tests give the states with page.route; these only need to answer.
+  instalar: () => {},
+  iniciarSesion: async () => {},
   // One pregunta quoting the start of the part of the memoria asked about.
   async proponerPreguntas({ ambito }) {
     const [{ numero, parrafos }] = ambito.paginas.filter((p) => p.parrafos.length > 0);

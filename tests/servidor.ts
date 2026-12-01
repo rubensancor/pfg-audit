@@ -17,6 +17,8 @@ export function servidorDePrueba() {
     conversar: async (_: EntradaChat): Promise<RespuestaChat> => ({ respuesta: '', conversacion: 'c' }),
     redactarBorrador: async (_: EntradaBorrador): Promise<Borrador> => ({ formulacion: '', contexto: '' }),
     disponibilidad: async (): Promise<Disponibilidad> => ({ estado: 'listo' }),
+    instalar: () => {},
+    iniciarSesion: async () => {},
     cargar(pdf: Uint8Array, nombre = 'memoria.pdf') {
       return fetch(`${s.base}/api/memorias`, {
         method: 'POST',
@@ -63,11 +65,15 @@ export function servidorDePrueba() {
     s.conversar = async () => ({ respuesta: '', conversacion: 'c' });
     s.redactarBorrador = async () => ({ formulacion: '', contexto: '' });
     s.disponibilidad = async () => ({ estado: 'listo' });
+    s.instalar = () => {};
+    s.iniciarSesion = async () => {};
     const modelo = {
       proponerPreguntas: (e: EntradaPreguntas) => s.proponerPreguntas(e),
       conversar: (e: EntradaChat) => s.conversar(e),
       redactarBorrador: (e: EntradaBorrador) => s.redactarBorrador(e),
       disponibilidad: () => s.disponibilidad(),
+      instalar: () => s.instalar(),
+      iniciarSesion: () => s.iniciarSesion(),
     };
     const servidor = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
     await new Promise((r) => servidor.once('listening', r));
