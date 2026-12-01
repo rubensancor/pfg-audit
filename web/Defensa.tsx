@@ -36,9 +36,6 @@ export function Defensa({ id, nombre, activa, activar, irA }: Props) {
 
   return (
     <section className="izquierda defensa" aria-label="Modo defensa">
-      <button className="secundario imprimir no-imprimir" onClick={() => print()}>
-        Imprimir el guion
-      </button>
       <article className="hoja">
         <h2>{nombre}</h2>
         {/* Without the saved apuntes, no box: writing in an empty one would overwrite them. */}
