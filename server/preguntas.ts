@@ -105,13 +105,6 @@ export function crearPropio(datos: unknown, paginas: Pagina[]): Pregunta | strin
   };
 }
 
-// The page and text where the docente asks for preguntas, as a one-page memoria the candidates are checked
-// against; or why the ámbito is not valid.
-export function ambitoPedido(datos: unknown, paginas: Pagina[]): Pagina | string {
-  const donde = leerAmbito((datos ?? {}) as Record<string, unknown>, paginas);
-  return typeof donde === 'string' ? donde : { numero: donde.pagina.numero, parrafos: [donde.texto] };
-}
-
 // Per request, so the docente chooses calmly instead of sifting a batch.
 export const MAX_PREGUNTAS = 3;
 

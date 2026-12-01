@@ -26,7 +26,6 @@ export type DatosPregunta = {
   anotacion?: string;
 };
 export type Crear = (datos: DatosPregunta) => Promise<void>;
-export type Pedir = (cuerpo: unknown) => Promise<void>;
 export type Cambiar = (pregunta: Pregunta, cambios: CambiosPregunta) => Promise<void>;
 export type Borrar = (pregunta: Pregunta) => Promise<void>;
 export type PedirBorrador = (pregunta: Pregunta) => Promise<Borrador>;
@@ -92,18 +91,6 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
     alCambiarEstado();
   };
 
-  // The model's answer takes a while, so the caller shows that it is waiting.
-  const pedir: Pedir = async (cuerpo) => {
-    const res = await fetch(`/api/memorias/${id}/preguntas/proponer`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(cuerpo),
-    });
-    const nuevos = await res.json();
-    if (!res.ok) throw new Error(nuevos.error);
-    anadir(nuevos);
-  };
-
   // The model's borrador of a pregunta's formulación and contexto, not saved.
   const borrador: PedirBorrador = async (pregunta) => {
     const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}/borrador`, { method: 'POST' });
@@ -119,7 +106,7 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const ligar = (pregunta: string, hilo: string) =>
     setEstado((e) => e && { ...e, preguntas: e.preguntas.map((p) => (p.id === pregunta ? { ...p, hilo } : p)) });
 
-  return { estado, cambiar, crear, borrar, pedir, borrador, anadir, ligar };
+  return { estado, cambiar, crear, borrar, borrador, anadir, ligar };
 }
 
 const ORIGENES = { propuesto: 'Propuesta', propio: 'Propia' } as const;
@@ -417,58 +404,6 @@ export function FormPregunta({
   return flota ? createPortal(formulario, document.body) : formulario;
 }
 
-// Asks the model for preguntas on a paragraph or the page being read; on the selection, it is asked in a hilo.
-function PedirPreguntas({ pagina, parrafos, pedir }: { pagina: number; parrafos: string[]; pedir: Pedir }) {
-  const [parrafo, setParrafo] = useState(0);
-  const [pidiendo, setPidiendo] = useState(false);
-  const [aviso, setAviso] = useState<string>();
-
-  async function enviar(cuerpo: object) {
-    setPidiendo(true);
-    setAviso(undefined);
-    try {
-      await pedir({ pagina, ...cuerpo });
-    } catch (e) {
-      setAviso(e instanceof Error ? e.message : 'No se han podido pedir las preguntas.');
-    }
-    setPidiendo(false);
-  }
-
-  // The page and the paragraph in a menu (a native popover).
-  return (
-    <>
-      <button popoverTarget="pedir-preguntas" disabled={pidiendo}>
-        Pedir preguntas <span aria-hidden="true">▾</span>
-      </button>
-      <div id="pedir-preguntas" className="pop menu" popover="auto">
-        <button popoverTarget="pedir-preguntas" popoverTargetAction="hide" onClick={() => void enviar({ ambito: 'pagina' })}>
-          Pedir preguntas sobre la página
-        </button>
-        {parrafos.length > 0 && (
-          <>
-            <select aria-label="Párrafo" value={parrafo} onChange={(e) => setParrafo(Number(e.target.value))}>
-              {parrafos.map((p, i) => (
-                <option key={i} value={i}>
-                  {p.slice(0, 60)}
-                </option>
-              ))}
-            </select>
-            <button
-              popoverTarget="pedir-preguntas"
-              popoverTargetAction="hide"
-              onClick={() => void enviar({ ambito: 'parrafo', cita: parrafos[parrafo] })}
-            >
-              Pedir preguntas sobre el párrafo
-            </button>
-          </>
-        )}
-      </div>
-      {pidiendo && <p role="status" className="nota">Pidiendo preguntas…</p>}
-      {aviso && <p role="alert">{aviso}</p>}
-    </>
-  );
-}
-
 // hilo: what the card offers on the pregunta's hilo: open the one it has (titulo: its name), or open one on it.
 // leerCopia: shows the copy of its hilo in the chat when that hilo was deleted.
 function TarjetaPregunta({
@@ -586,10 +521,8 @@ export function Margen({
   cambiar,
   borrar,
   crear,
-  pedir,
   borrador,
   irACita,
-  parrafos,
   sobreSeleccion,
   cerrarSobreSeleccion,
   hilos,
@@ -611,10 +544,8 @@ export function Margen({
   cambiar: Cambiar;
   borrar: Borrar;
   crear: Crear;
-  pedir: Pedir;
   borrador: PedirBorrador;
   irACita: (marca: { id: string; pagina: number }) => void;
-  parrafos: string[];
   // The selection the bar asked for a pregunta on, whose form is open; pedidaEn, when it was asked for, tells one
   // request from the next.
   sobreSeleccion?: { cita: string; pagina: number; pedidaEn: number };
@@ -694,7 +625,6 @@ export function Margen({
             junto
           />
         )}
-        <PedirPreguntas key={`pedir-${pagina}`} pagina={pagina} parrafos={parrafos} pedir={pedir} />
       </div>
       <div className="filtros" role="group" aria-label="Filtrar el margen">
         {Object.entries(FILTROS).map(([clave, f]) => (
@@ -706,8 +636,7 @@ export function Margen({
       {/* Preguntas come from the reading (ADR 0004): none until the docente creates or asks for them. */}
       {!estado.preguntas.length && (
         <p className="nota">
-          Aún no hay preguntas. Crea una con «Nueva pregunta» o pide hasta 3 con «Pedir preguntas», sobre un párrafo o
-          la página que estás leyendo. Al seleccionar un texto, la barra que sale junto a él lo anota, lo pregunta al
+          Aún no hay preguntas. Crea una con «Nueva pregunta» o pídeselas al agente en un hilo. Al seleccionar un texto, la barra que sale junto a él lo anota, lo pregunta al
           agente o crea una pregunta sobre él.
         </p>
       )}

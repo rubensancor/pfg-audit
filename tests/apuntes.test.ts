@@ -79,9 +79,7 @@ test('solo se borra una pregunta propia: una propuesta, en el guion o no, y una 
     { pagina: 1, cita: 'frente a MongoDB', motivo: 'decision', porque: 'Por ver.', formulacion: '¿Comparaste?' },
     { pagina: 1, cita: 'PostgreSQL frente', motivo: 'decision', porque: 'Por ver.', formulacion: '¿Otra?' },
   ];
-  const [propuesta, alGuion, descartada]: Pregunta[] = await (
-    await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) })
-  ).json();
+  const [propuesta, alGuion, descartada] = await s.proponer(id, 1);
   const decidir = (p: Pregunta, estado: string) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/${p.id}`, { method: 'PATCH', body: JSON.stringify({ estado }) });
   await decidir(alGuion, 'guion');

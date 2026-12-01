@@ -28,7 +28,7 @@ const FALLOS: [Error, CausaFallo, RegExp][] = [
   [new Error('algo raro'), 'otro', /algo raro/],
 ];
 
-test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al conversar y al pedir preguntas', async (fallo, causa, mensaje) => {
+test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al conversar, y con su mensaje al pedir preguntas', async (fallo, causa, mensaje) => {
   s.proponerPreguntas = async () => {
     throw fallo;
   };
@@ -36,14 +36,15 @@ test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al conv
     throw fallo;
   };
   const { id } = await (await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']]]))).json();
-  const post = (ruta: string, cuerpo: unknown) =>
-    fetch(`${s.base}/api/memorias/${id}${ruta}`, { method: 'POST', body: JSON.stringify(cuerpo) });
-
   const { enviar } = await s.abrirHilo(id);
-  for (const res of [await enviar({ mensaje: 'Hola', pagina: 1 }), await post('/preguntas/proponer', { ambito: 'pagina', pagina: 1 })]) {
-    expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({ causa, error: expect.stringMatching(mensaje) });
-  }
+  const res = await enviar({ mensaje: 'Hola', pagina: 1 });
+  expect(res.status).toBe(502);
+  expect(await res.json()).toEqual({ causa, error: expect.stringMatching(mensaje) });
+
+  // Asked for in the chat, the failure is told in the answer, so the rest of it is kept.
+  s.conversar = async () => ({ respuesta: '[preguntas p. 1]', conversacion: 'c' });
+  const { partes } = await (await enviar({ mensaje: 'Dame preguntas', pagina: 1 })).json();
+  expect(partes.join('')).toMatch(mensaje);
 });
 
 // The sesion, 'timed out' and 'otro' texts are what agy 1.5.18 printed, captured by hand; quota and

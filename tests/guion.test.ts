@@ -26,8 +26,7 @@ test('el guion tiene solo las preguntas en el guion, en orden de página y, dent
   // Two propuestas: one left undecided, one descartada.
   const proponer = async (c: ReturnType<typeof candidato>) => {
     s.proponerPreguntas = async () => [c];
-    const body = JSON.stringify({ ambito: 'pagina', pagina: c.pagina });
-    preguntas.push(...(await (await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body })).json()));
+    preguntas.push(...(await s.proponer(id, c.pagina)));
   };
   await proponer(candidato(2, 'El sistema', 'propuesta'));
   await proponer(candidato(1, 'frente a MongoDB', 'descartada'));

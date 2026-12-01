@@ -462,7 +462,7 @@ main {
   opacity: 1;
 }
 
-/* «Pedir preguntas ▾»: under its button where anchoring works, at the right of the window elsewhere. */
+/* A menu: under its button where anchoring works, at the right of the window elsewhere. */
 .pop.menu {
   left: auto;
   right: 16px;
