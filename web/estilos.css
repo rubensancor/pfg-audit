@@ -151,6 +151,13 @@ body {
   color: var(--suave);
 }
 
+/* The lectern beside a count of the guion sits on the text, not on its baseline. */
+.pestana .n svg,
+.indice i svg {
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+
 .pestana[aria-current='true'] .n {
   color: var(--ok);
 }

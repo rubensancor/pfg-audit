@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { Atril } from './Atril.tsx';
 
 // What the automatic size fits in the column: the page's width or its whole height.
 export type Ajuste = 'ancho' | 'alto';
@@ -115,10 +116,7 @@ export function Pildora({ pagina, total, irA, escala, ajuste, ajustar, elegir, p
           title={defensa ? 'Volver a la lectura' : 'Modo defensa'}
           onClick={() => cambiarModo(!defensa)}
         >
-          {/* A lectern: the defensa. */}
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-            <path d="M3 4.5h12l-1.5 3h-9zM9 7.5V15M6 15h6" />
-          </svg>
+          <Atril />
           {defensa && <span>Defensa</span>}
         </button>
       </div>

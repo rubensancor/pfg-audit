@@ -1365,10 +1365,12 @@ test('el índice cuenta por sección las preguntas en el guion, las propuestas, 
   await page.reload();
 
   await expect(indice(page).getByRole('button')).toHaveText([
-    /^Introducción\s*2 en el guion ✓\s*1 anotación ✎\s*p\. 1$/,
+    /^Introducción\s*2 en el guion\s*1 anotación ✎\s*p\. 1$/,
     /^Diseño\s*p\. 3$/,
     /^Resultados\s*1 propuesta\s*2 anotaciones ✎\s*1 hilo 💬\s*p\. 4$/,
   ]);
+  // The guion's count carries the lectern of the modo defensa.
+  await expect(indice(page).getByRole('button', { name: /^Introducción/ }).locator('i.en-guion svg')).toHaveCount(1);
   // Each kind apart, as in the margin.
   const resultados = indice(page).getByRole('button', { name: /^Resultados/ });
   await expect(resultados.locator('i.propuestas')).toHaveText(/^1/);
@@ -1388,7 +1390,7 @@ test('sin marcadores, el índice lo dice y lista las páginas donde hay trabajo'
   await page.reload();
 
   await expect(indice(page).getByText('Esta memoria no tiene índice.')).toBeVisible();
-  await expect(indice(page).getByRole('button')).toHaveText([/^Página 1\s*1 en el guion ✓$/, /^Página 3\s*1 anotación ✎$/, /^Página 4\s*1 hilo 💬$/]);
+  await expect(indice(page).getByRole('button')).toHaveText([/^Página 1\s*1 en el guion$/, /^Página 3\s*1 anotación ✎$/, /^Página 4\s*1 hilo 💬$/]);
   await expect(indice(page).getByRole('button', { name: /^Página 1/ })).toHaveAttribute('aria-current', 'location');
   await expect(grupo(page, 3).getByRole('heading')).toHaveText('Página 3');
 

@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Anotacion } from '../server/anotaciones.ts';
+import { Atril } from './Atril.tsx';
 import type { ResumenHilo } from '../server/chat.ts';
 import type { Estado } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
@@ -44,7 +45,7 @@ const ALTO_CHAT = 160; // room always left in the column for the chat below
 // The work done on a section, each kind counted only when there is some; screen readers hear what each number is.
 // Discarded preguntas don't count, nor a hilo without an ámbito.
 const CONTADORES = [
-  { clase: 'en-guion', uno: 'en el guion', varios: 'en el guion', icono: ' ✓' },
+  { clase: 'en-guion', uno: 'en el guion', varios: 'en el guion', icono: <Atril tamano={11} /> },
   { clase: 'propuestas', uno: 'propuesta', varios: 'propuestas' },
   { clase: 'anotaciones', uno: 'anotación', varios: 'anotaciones', icono: ' ✎' },
   { clase: 'hilos', uno: 'hilo', varios: 'hilos', icono: ' 💬' },
