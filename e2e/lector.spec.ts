@@ -88,7 +88,7 @@ test('una memoria recién cargada no tiene preguntas y el margen explica cómo c
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
   await expect(margen).toContainText('Aún no hay preguntas');
-  await expect(margen).toContainText('«Nueva pregunta»');
+  await expect(margen).toContainText('«Crear pregunta»');
   await expect(margen).toContainText('pídeselas al agente en un hilo');
   await expect(margen.getByRole('article')).toHaveCount(0);
   // The current page keeps its group, highlighted, even without preguntas.
@@ -684,14 +684,14 @@ test('ya no hay acciones «sobre la selección» en el margen ni en el chat', as
 
   await expect(page.getByRole('button', { name: /sobre la selección|Anotar la selección/ })).toHaveCount(0);
   await expect(page.getByRole('complementary', { name: 'Chat con la memoria' }).getByRole('button', { name: 'Hilo nuevo', exact: true })).toBeVisible();
-  await expect(page.getByRole('complementary', { name: 'Preguntas y anotaciones' }).getByRole('button', { name: 'Nueva pregunta' })).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Preguntas y anotaciones' }).getByRole('button', { name: 'Crear pregunta' })).toBeVisible();
 });
 
-test('«Nueva pregunta» abre el formulario en el margen y crea una pregunta sobre la página entera', async ({ page }) => {
+test('«Crear pregunta» abre el formulario en el margen y crea una pregunta sobre la página entera', async ({ page }) => {
   await cargarEnLector(page, [[['Uno, el primero.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
 
-  await margen.getByRole('button', { name: 'Nueva pregunta' }).click();
+  await margen.getByRole('button', { name: 'Crear pregunta' }).click();
   const formulario = margen.getByRole('form', { name: 'Nueva pregunta' });
   // From the margin it is always on the page: no ámbito to choose, no cita.
   await expect(formulario.getByRole('button', { name: /^Ámbito/ })).toHaveCount(0);
