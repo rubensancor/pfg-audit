@@ -103,6 +103,34 @@ test('se borra como cualquier otra memoria y no vuelve al reiniciar', async () =
   expect(await s.get('/api/memorias')).toEqual([]);
 });
 
+test('repetir el recorrido devuelve la memoria de ejemplo a como venía, también si se había borrado', async () => {
+  const como = async () => ({
+    preguntas: (await s.get(`${ruta}/preguntas`)).preguntas,
+    anotaciones: (await s.get(`${ruta}/anotaciones`)).anotaciones,
+    hilos: await Promise.all((await s.get(`${ruta}/hilos`)).hilos.map((h: { id: string }) => s.get(`${ruta}/hilos/${h.id}`))),
+    guion: await s.get(`${ruta}/guion`),
+  });
+  const venia = await como();
+  const repetir = () => fetch(`${s.base}/api/memoria-de-ejemplo`, { method: 'POST' });
+
+  // The docente works on it: takes a propuesta to the guion, deletes the anotación, opens a hilo.
+  const propuesta = venia.preguntas.find((p: Pregunta) => p.estado === 'propuesta');
+  await fetch(`${s.base}${ruta}/preguntas/${propuesta.id}`, { method: 'PATCH', body: JSON.stringify({ estado: 'guion' }) });
+  await fetch(`${s.base}${ruta}/anotaciones/${venia.anotaciones[0].id}`, { method: 'DELETE' });
+  await s.abrirHilo(ID_EJEMPLO);
+  expect(await como()).not.toEqual(venia);
+
+  const res = await repetir();
+  expect(res.status).toBe(201);
+  expect(await res.json()).toEqual({ id: ID_EJEMPLO });
+  expect(await como()).toEqual(venia);
+
+  expect((await fetch(`${s.base}${ruta}`, { method: 'DELETE' })).status).toBe(204);
+  expect((await repetir()).status).toBe(201);
+  expect(await s.get('/api/memorias')).toMatchObject([{ id: ID_EJEMPLO, enGuion: 1 }]);
+  expect(await como()).toEqual(venia);
+});
+
 function modeloRealSinUso() {
   const nunca = () => Promise.reject(new Error('no se usa'));
   return { proponerPreguntas: nunca, conversar: nunca, redactarBorrador: nunca, disponibilidad: nunca, instalar: () => {}, iniciarSesion: nunca };

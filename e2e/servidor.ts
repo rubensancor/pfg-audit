@@ -1,6 +1,7 @@
 // The e2e server: the real server with an echo double of the model (spec: e2e runs against the double).
 import { arrancar } from '../server/app.ts';
 import { leerConfig } from '../server/config.ts';
+import { conMemoriaDeEjemplo } from '../server/ejemplo.ts';
 import type { Modelo } from '../server/modelo.ts';
 
 const { carpetaDatos } = await leerConfig('e2e/config.json');
@@ -32,4 +33,5 @@ const modelo: Modelo = {
   },
 };
 
-arrancar({ carpetaDatos, modelo }, Number(process.env.PORT));
+// As the tool starts: with the memoria de ejemplo, answered by its recorded model.
+arrancar(await conMemoriaDeEjemplo({ carpetaDatos, modelo }), Number(process.env.PORT));

@@ -619,7 +619,7 @@ export function Margen({
   ].sort((a, b) => a - b);
 
   return (
-    <aside className="margen" aria-label="Preguntas y anotaciones">
+    <aside className="margen" aria-label="Preguntas y anotaciones" data-recorrido="margen">
       <div className="cab">
         <h2>Preguntas y anotaciones</h2>
         {/* A pregunta on the selection is asked for from the selection bar. */}

@@ -185,8 +185,8 @@ const grabado: Pick<Modelo, 'proponerPreguntas' | 'conversar' | 'redactarBorrado
   },
 };
 
-// The memoria de ejemplo as it comes, replacing whatever it had.
-async function crearMemoriaDeEjemplo(carpetaDatos: string) {
+// The memoria de ejemplo as it comes, replacing whatever it had; gives its id.
+export async function crearMemoriaDeEjemplo(carpetaDatos: string) {
   const almacen = crearAlmacen(carpetaDatos);
   await almacen.borrar(ID_EJEMPLO);
   const pdf = new Uint8Array(await readFile(PDF)); // pdf.js refuses a Buffer
@@ -241,6 +241,7 @@ async function crearMemoriaDeEjemplo(carpetaDatos: string) {
     ],
   };
   await almacen.guardarHilos(ID_EJEMPLO, [hilo]);
+  return ID_EJEMPLO;
 }
 
 // Creates the memoria de ejemplo the first time the tool starts, and answers on it with the recorded model;

@@ -1,0 +1,103 @@
+# Smoke test of the one-line install (#54) on a real Windows and Mac: builds the executable, installs it with the
+# install script and PFG_AUDIT_DESCARGA, and checks that the installed tool starts and answers /api/antigravity with
+# 'no-instalado' (the runners have no agy). Then reinstalls over the running tool and checks the data is still there.
+# The tool opens a tab on the runner, and its bienvenida may start installing agy: instalando and sin-sesion count too.
+# Install and check go in one step: the runner may stop what a step started once the step ends.
+# The release workflow reuses it (workflow_call).
+name: Prueba de humo
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    branches: [main]
+    paths:
+      - instalar.ps1
+      - instalar.sh
+      - server/**
+      - config.json
+      - package.json
+      - package-lock.json
+      - vite.config.ts
+      - .github/workflows/humo.yml
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+      - run: npm ci
+      - run: npx vite build
+      - run: npm run ejecutable -- --target=bun-darwin-arm64 --outfile=ejecutables/pfg-audit-mac-arm64
+      # Piped into bash, as the docente runs it: a command that reads stdin would eat the rest of the script.
+      - name: Instala, arranca y responde
+        run: |
+          PFG_AUDIT_DESCARGA="$PWD/ejecutables/pfg-audit-mac-arm64" bash < instalar.sh
+          test -x "$HOME/Applications/PFG Audit.app/Contents/MacOS/pfg-audit"
+          defaults read com.apple.dock persistent-apps | grep -F 'PFG%20Audit.app'
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity | tee respuesta.json
+          grep -E '"estado":"(no-instalado|instalando|sin-sesion)"' respuesta.json
+      - name: Reinstalar conserva los datos
+        run: |
+          datos="$HOME/Library/Application Support/PFG Audit"
+          mkdir -p "$datos" && echo memoria > "$datos/prueba-de-humo"
+          PFG_AUDIT_DESCARGA="$PWD/ejecutables/pfg-audit-mac-arm64" bash < instalar.sh
+          grep -F memoria "$datos/prueba-de-humo"
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity | grep -E '"estado":"(no-instalado|instalando|sin-sesion)"'
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        # Windows PowerShell 5.1, as on the docentes' computers; the script goes through iex, as the line does.
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+      - run: npm ci
+      - run: npx vite build
+      - run: npm run ejecutable -- --target=bun-windows-x64 --windows-hide-console --outfile=ejecutables/pfg-audit-windows-x64.exe
+      - name: Instala, arranca y responde
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PFG_AUDIT_DESCARGA = "$PWD\ejecutables\pfg-audit-windows-x64.exe"
+          Get-Content -Raw instalar.ps1 | Invoke-Expression
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\PFG Audit\pfg-audit.exe")) { throw 'Falta el ejecutable' }
+          foreach ($lugar in 'Programs', 'Desktop') {
+            $acceso = Join-Path ([Environment]::GetFolderPath($lugar)) 'PFG Audit.lnk'
+            if (-not (Test-Path $acceso)) { throw "Falta $acceso" }
+          }
+          $respuesta = curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity
+          $respuesta
+          if ($respuesta -notmatch '"estado":"(no-instalado|instalando|sin-sesion)"') { throw 'La API de Antigravity no responde' }
+      - name: Diagnóstico si no arranca
+        if: failure()
+        run: |
+          Get-Process pfg-audit -ErrorAction SilentlyContinue | Format-List Id, Path, HasExited
+          Get-Content "$env:TEMP\pfg-audit-no-arranca.html" -ErrorAction SilentlyContinue
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\PFG Audit\pfg-audit.exe" -PassThru -RedirectStandardOutput salida.txt -RedirectStandardError errores.txt
+          Start-Sleep 15
+          "HasExited: $($p.HasExited) ExitCode: $($p.ExitCode)"
+          Get-Content salida.txt, errores.txt
+          Get-Content "$env:TEMP\pfg-audit-no-arranca.html" -ErrorAction SilentlyContinue
+      - name: Reinstalar conserva los datos
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $datos = "$env:LOCALAPPDATA\PFG Audit"
+          New-Item -ItemType Directory -Force $datos | Out-Null
+          Set-Content "$datos\prueba-de-humo" memoria
+          $env:PFG_AUDIT_DESCARGA = "$PWD\ejecutables\pfg-audit-windows-x64.exe"
+          Get-Content -Raw instalar.ps1 | Invoke-Expression
+          if ((Get-Content "$datos\prueba-de-humo") -ne 'memoria') { throw 'Reinstalar ha borrado los datos' }
+          $respuesta = curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity
+          $respuesta
+          if ($respuesta -notmatch '"estado":"(no-instalado|instalando|sin-sesion)"') { throw 'La API de Antigravity no responde' }

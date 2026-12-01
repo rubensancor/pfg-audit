@@ -1,9 +1,9 @@
 import { useEffect, useState, type DragEvent } from 'react';
 import type { ResumenMemoria } from '../server/almacen.ts';
-import type { Disponibilidad } from '../server/modelo.ts';
 import { Atril } from './Atril.tsx';
-import { Bienvenida } from './Bienvenida.tsx';
+import { Aviso, Bienvenida, useAntigravity, type Pantalla } from './Bienvenida.tsx';
 import { Lector } from './Lector.tsx';
+import { MensajeDelRecorrido, PASOS, Recorrido } from './Recorrido.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 const enGuion = (m: ResumenMemoria) => `${m.enGuion} en el guion`;
@@ -34,27 +34,63 @@ export function App() {
   }
   useEffect(() => void actualizarLista(), []);
 
-  // undefined while checking.
-  const [antigravity, setAntigravity] = useState<Disponibilidad>();
-  async function consultar(peticion = fetch('/api/antigravity')) {
+  // Tells the server this tab is still open: the executable shuts down some minutes after the last one closes.
+  useEffect(() => {
+    const latido = () => void fetch('/api/latido', { method: 'POST' }).catch(() => {});
+    latido();
+    const intervalo = setInterval(latido, 30_000);
+    return () => clearInterval(intervalo);
+  }, []);
+
+  const ag = useAntigravity();
+  // The bienvenida, if it's open: the first time from its start; from the aviso, only its pantalla of Antigravity (sola).
+  const [bienvenida, setBienvenida] = useState<{ pantalla: Pantalla; sola: boolean } | undefined>(() =>
+    leer('bienvenida-hecha', false) ? undefined : { pantalla: 'intro', sola: false },
+  );
+  // Gone to the recorrido from the bienvenida, which comes back at Antigravity when it ends.
+  const [desdeBienvenida, setDesdeBienvenida] = useState(false);
+  function cerrarBienvenida() {
+    setBienvenida(undefined);
+    guardar('bienvenida-hecha', true);
+  }
+
+  // The step of the recorrido on show, if one is; and the memoria de ejemplo it goes through.
+  const [paso, setPaso] = useState<number>();
+  const [ejemplo, setEjemplo] = useState<string>();
+  // Goes up each time the memoria de ejemplo is reset, so its reader opens again from what it has now.
+  const [vuelta, setVuelta] = useState(0);
+
+  // The recorrido starts with the memoria de ejemplo as it came: recreated if deleted, without the changes made to it.
+  async function recorrer() {
+    setError(undefined);
     try {
-      const res = await peticion;
+      const res = await fetch('/api/memoria-de-ejemplo', { method: 'POST' });
       if (!res.ok) throw new Error();
-      setAntigravity(await res.json());
+      const { id } = await res.json();
+      // In the reading, with the list of hilos, as the first time.
+      guardar(`defensa:${id}`, false);
+      guardar(`hilo-abierto:${id}`, null);
+      setEjemplo(id);
+      setVuelta((v) => v + 1);
+      await actualizarLista();
+      abrir(id);
+      setPaso(0);
+      return true;
     } catch {
-      setAntigravity({ estado: 'error', detalle: 'No se ha podido contactar con la herramienta.' });
+      setError('No se ha podido preparar la memoria de ejemplo para el recorrido.');
+      return false;
     }
   }
-  function comprobar() {
-    setAntigravity(undefined);
-    void consultar();
+  // The recorrido ends at the inicio, so the docente doesn't leave the memoria open.
+  function irAlInicio() {
+    setAbierta(INICIO);
+    if (paso === PASOS.length - 1) terminarRecorrido();
   }
-  useEffect(() => void consultar(), []);
-  // The bienvenida shows while something is missing, and stays, saying it's ready, until the docente closes it.
-  const [bienvenida, setBienvenida] = useState(false);
-  useEffect(() => {
-    if (antigravity && antigravity.estado !== 'listo') setBienvenida(true);
-  }, [antigravity]);
+  function terminarRecorrido() {
+    setPaso(undefined);
+    if (desdeBienvenida) setBienvenida({ pantalla: 'antigravity', sola: false });
+    setDesdeBienvenida(false);
+  }
 
   function abrir(id: string) {
     setAbiertas((a) => (a.includes(id) ? a : [...a, id]));
@@ -128,10 +164,6 @@ export function App() {
     </ul>
   );
 
-  // Still checking counts as listo, so the bienvenida doesn't flash on every load.
-  const listo = !antigravity || antigravity.estado === 'listo';
-  const verBienvenida = antigravity && (bienvenida || !listo);
-
   return (
     <div className="app" onDragOver={(e) => conArchivos(e) && e.preventDefault()} onDrop={soltar}>
       <input
@@ -146,7 +178,7 @@ export function App() {
       />
       <header className="barra no-imprimir">
         <h1 className="logo">
-          <button aria-label="Inicio" title="Inicio" onClick={() => setAbierta(INICIO)}>
+          <button aria-label="Inicio" title="Inicio" data-recorrido="inicio" onClick={irAlInicio}>
             <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true">
               <path d="M15 3 2 9l13 6 13-6z" fill="currentColor" />
               <path d="M7 12v6c0 2 3.6 4 8 4s8-2 8-4v-6l-8 3.7z" fill="currentColor" />
@@ -185,19 +217,34 @@ export function App() {
             ＋ Cargar memoria · o suelta el PDF en cualquier parte
           </label>
         </div>
-        {listo && (
-          <p className="antigravity" role="status">
-            <i aria-hidden="true" />
-            {antigravity ? 'Antigravity está listo.' : 'Comprobando Antigravity…'}{' '}
-            {antigravity && (
-              <button aria-label="Volver a comprobar" title="Volver a comprobar" onClick={comprobar}>
-                ↻
-              </button>
-            )}
-          </p>
-        )}
+        <Aviso ag={ag} abrir={() => setBienvenida({ pantalla: 'antigravity', sola: true })} />
+        {/* More help goes in its menu as it comes. */}
+        <button className="ayuda" popoverTarget="ayuda" aria-label="Ayuda" title="Ayuda">
+          ?
+        </button>
+        <div id="ayuda" className="pop menu eleccion" popover="auto" role="menu" aria-label="Ayuda">
+          <button role="menuitem" popoverTarget="ayuda" popoverTargetAction="hide" onClick={() => void recorrer()}>
+            Repetir el recorrido
+          </button>
+        </div>
       </header>
-      {verBienvenida && <Bienvenida antigravity={antigravity} consultar={consultar} alCerrar={() => setBienvenida(false)} />}
+      {bienvenida && (
+        <Bienvenida
+          ag={ag}
+          {...bienvenida}
+          pasar={(pantalla) => setBienvenida({ pantalla, sola: false })}
+          recorrer={async () => {
+            setBienvenida(undefined);
+            setDesdeBienvenida(true);
+            // Without the recorrido, back to the bienvenida where the docente was.
+            if (!(await recorrer())) {
+              setDesdeBienvenida(false);
+              setBienvenida({ pantalla: 'recorrido', sola: false });
+            }
+          }}
+          cerrar={cerrarBienvenida}
+        />
+      )}
       {(error || cargando) && (
         <p className="no-imprimir mensaje" role={error ? 'alert' : undefined}>
           {error ?? 'Cargando…'}
@@ -205,13 +252,15 @@ export function App() {
       )}
       <main>
         {memoriaAbierta ? (
-          <Lector
-            key={memoriaAbierta.id}
-            id={memoriaAbierta.id}
-            nombre={memoriaAbierta.nombre}
-            paginasSinTexto={memoriaAbierta.paginasSinTexto}
-            alCambiarEstado={() => void actualizarLista()}
-          />
+          <MensajeDelRecorrido.Provider value={paso !== undefined && memoriaAbierta.id === ejemplo ? PASOS[paso].mensaje : undefined}>
+            <Lector
+              key={`${memoriaAbierta.id}:${vuelta}`}
+              id={memoriaAbierta.id}
+              nombre={memoriaAbierta.nombre}
+              paginasSinTexto={memoriaAbierta.paginasSinTexto}
+              alCambiarEstado={() => void actualizarLista()}
+            />
+          </MensajeDelRecorrido.Provider>
         ) : (
           memorias && (
             <section className="vacio">
@@ -225,6 +274,7 @@ export function App() {
           )
         )}
       </main>
+      {paso !== undefined && <Recorrido paso={paso} pasar={() => setPaso(paso + 1)} cerrar={paso === PASOS.length - 1 ? irAlInicio : terminarRecorrido} />}
     </div>
   );
 }

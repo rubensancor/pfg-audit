@@ -67,7 +67,7 @@ body {
   white-space: nowrap;
 }
 
-/* The workbench's top bar: logo, open memorias as tabs, ＋ and Antigravity. */
+/* The workbench's top bar: logo, open memorias as tabs, ＋, Antigravity and help. */
 .barra {
   flex: none;
   height: var(--barra);
@@ -184,52 +184,6 @@ body {
   height: 8px;
   border-radius: 50%;
   background: var(--ok);
-}
-
-/* Below the bar while Antigravity isn't ready: its steps, where the docente is, and what to do. */
-.bienvenida {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.6rem 1rem;
-  border-bottom: 1px solid var(--borde);
-  background: var(--fondo-aviso);
-}
-
-.bienvenida p {
-  margin: 0;
-}
-
-.pasos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: paso;
-  font-size: 12.5px;
-  color: var(--suave);
-}
-
-.pasos li::before {
-  counter-increment: paso;
-  content: counter(paso) '. ';
-}
-
-.pasos .hecho {
-  color: var(--ok);
-}
-
-.pasos .hecho::before {
-  content: '✓ ';
-}
-
-.pasos [aria-current='step'] {
-  color: var(--texto);
-  font-weight: 500;
 }
 
 .mensaje {
@@ -1879,4 +1833,308 @@ button.enviar {
   border: 0;
   border-top: 1px solid rgb(255 255 255 / 0.15);
   margin: 4px 6px;
+}
+
+/* Help, at the right end of the bar; its menu takes more entries as they come. */
+.ayuda {
+  align-self: center;
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--suave);
+  font-weight: 600;
+}
+
+.antigravity + .ayuda {
+  margin-left: 10px;
+}
+
+.ayuda:hover {
+  color: var(--acento);
+  border-color: var(--acento);
+}
+
+/* The recorrido's card, over the tool, beside what its step points at. */
+.recorrido {
+  position: fixed;
+  z-index: 20;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.3);
+}
+
+.recorrido small {
+  font-size: 12px;
+  color: var(--suave);
+}
+
+.recorrido h2 {
+  margin: 2px 0 6px;
+  font-size: 15px;
+}
+
+.recorrido p {
+  margin: 0 0 10px;
+}
+
+.recorrido .acciones {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* What the recorrido's step points at; inside its edge, so a scrolling column doesn't clip it. */
+[data-recorrido-actual] {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+
+/* The bienvenida: the first time, a window in the middle that blocks the tool until the docente goes through it. */
+.bienvenida {
+  width: min(560px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 28px 36px 26px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--texto);
+  box-shadow: 0 24px 80px rgb(15 25 40 / 0.35);
+}
+
+.bienvenida::backdrop {
+  background: rgb(20 28 40 / 0.45);
+  backdrop-filter: blur(3px);
+}
+
+.bienvenida section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bienvenida h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.bienvenida p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--suave);
+}
+
+.bienvenida .aparte {
+  font-size: 13px;
+}
+
+.bienvenida .birrete {
+  margin-bottom: 4px;
+}
+
+.puntos {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.puntos li {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--borde);
+  transition: width 0.2s ease;
+}
+
+.puntos li.hecho {
+  background: var(--acento);
+  opacity: 0.45;
+}
+
+.puntos li.actual {
+  width: 24px;
+  background: var(--acento);
+}
+
+.ideas {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+}
+
+.ideas li {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--fondo);
+}
+
+.cubierta-ejemplo {
+  display: grid;
+  gap: 4px;
+  padding: 28px 22px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: linear-gradient(160deg, #f4f1ea, var(--panel) 60%);
+  font-family: var(--serif);
+  font-size: 17px;
+}
+
+.cubierta-ejemplo small {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--suave);
+}
+
+.bienvenida .botones {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.bienvenida .botones button {
+  padding: 8px 18px;
+  font-size: 15px;
+  border-radius: 8px;
+}
+
+.bienvenida .botones button.secundario {
+  border-color: transparent;
+  background: none;
+}
+
+.bienvenida .botones button.secundario:hover {
+  color: var(--texto);
+}
+
+.pasos-antigravity {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pasos-antigravity li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 15px;
+  color: var(--suave);
+}
+
+.pasos-antigravity li.actual {
+  background: var(--fondo);
+  color: var(--texto);
+  font-weight: 500;
+}
+
+.pasos-antigravity li.hecho {
+  color: var(--texto);
+}
+
+.pasos-antigravity li div {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+.pasos-antigravity small {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--suave);
+}
+
+.pasos-antigravity li button {
+  justify-self: start;
+  padding: 6px 14px;
+}
+
+.numero {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--borde);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--suave);
+}
+
+.pasos-antigravity li.actual .numero {
+  border-color: var(--acento);
+  color: var(--acento);
+}
+
+.pasos-antigravity li.hecho .numero {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--sobre-ok);
+}
+
+.bienvenida .fallo {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--fondo-aviso);
+}
+
+/* The aviso in the bar while Antigravity isn't ready: it opens the bienvenida at Antigravity. */
+.aviso-antigravity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--suave);
+}
+
+.antigravity .aviso-antigravity i {
+  background: var(--aviso);
+}
+
+.antigravity .aviso-antigravity.falta {
+  border: 1px solid var(--aviso);
+  background: var(--fondo-aviso);
+  color: var(--texto);
+}
+
+.girando {
+  width: 8px;
+  height: 8px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: girando 0.8s linear infinite;
+}
+
+@keyframes girando {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .girando {
+    animation: none;
+  }
 }

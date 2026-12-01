@@ -387,7 +387,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                     cambiarModo={cambiarModo}
                   />
                 )}
-                <div className="paginas" ref={paginas}>
+                <div className="paginas" ref={paginas} data-recorrido="paginas">
                   {tamanos &&
                     escala &&
                     tamanos.map((tamano, i) => (

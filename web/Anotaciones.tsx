@@ -118,6 +118,7 @@ export function TarjetaAnotacion({
     <article
       className={`anotacion${deOtraPagina ? ' lejos' : ''}`}
       aria-label={`Anotación: ${anotacion.cita}`}
+      data-recorrido="anotacion"
       aria-description="Pulsa Intro para ir a su cita en la página"
       tabIndex={0}
       onClick={(e) => !(e.target as Element).closest('button, input, textarea, select, label, form') && ir()}
