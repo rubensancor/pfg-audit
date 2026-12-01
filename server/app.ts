@@ -27,7 +27,8 @@ import { ConversacionPerdida, FalloModelo, type Modelo } from './modelo.ts';
 import paquete from '../package.json' with { type: 'json' };
 
 // interfaz: the folder with the built reader; the executable carries its own.
-export type Opciones = { carpetaDatos: string; modelo: Modelo; interfaz?: string };
+// latido: what each open tab's latido does; only the executable gives one, to shut down when none comes (crearApagado).
+export type Opciones = { carpetaDatos: string; modelo: Modelo; interfaz?: string; latido?: () => void };
 
 const resumen = ({ id, titulo, ambito }: Hilo): ResumenHilo => ({ id, titulo, ...(ambito && { ambito }) });
 
@@ -42,7 +43,7 @@ function fallo(e: unknown) {
   return { error: e instanceof Error ? e.message : String(e), causa: e instanceof FalloModelo ? e.causa : ('otro' as const) };
 }
 
-function crearApp({ carpetaDatos, modelo, interfaz = 'dist' }: Opciones) {
+function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones) {
   const almacen = crearAlmacen(carpetaDatos);
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
@@ -64,6 +65,11 @@ function crearApp({ carpetaDatos, modelo, interfaz = 'dist' }: Opciones) {
   app.get('/api/antigravity', async (c) => c.json(await modelo.disponibilidad()));
 
   app.get('/api/version', (c) => c.json({ version: paquete.version }));
+
+  app.post('/api/latido', (c) => {
+    latido?.();
+    return c.body(null, 204);
+  });
 
   // These start programs, and any web page open in the browser can POST to 127.0.0.1: only the tool's own page may.
   app.use('/api/antigravity/*', async (c, siguiente) => {
