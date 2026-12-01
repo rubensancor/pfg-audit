@@ -232,11 +232,16 @@ export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | 
   return undefined;
 }
 
-// The docente's button for a pregunta propia on the whole page, and its form; any text selected is not its cita.
+// The docente's chip for a pregunta propia on the whole page, and its form; any text selected is not its cita.
 function NuevaPregunta({ pagina, crear }: { pagina: number; crear: Crear }) {
   const [abierta, setAbierta] = useState(false);
 
-  if (!abierta) return <button onClick={() => setAbierta(true)}>Nueva pregunta</button>;
+  if (!abierta)
+    return (
+      <button className="crear" title="Crear una pregunta sobre esta página" onClick={() => setAbierta(true)}>
+        Crear pregunta
+      </button>
+    );
   return <FormPregunta pagina={pagina} fijada="" crear={crear} cerrar={() => setAbierta(false)} />;
 }
 
@@ -636,7 +641,7 @@ export function Margen({
       {/* Preguntas come from the reading (ADR 0004): none until the docente creates or asks for them. */}
       {!estado.preguntas.length && (
         <p className="nota">
-          Aún no hay preguntas. Crea una con «Nueva pregunta» o pídeselas al agente en un hilo. Al seleccionar un texto, la barra que sale junto a él lo anota, lo pregunta al
+          Aún no hay preguntas. Crea una con «Crear pregunta» o pídeselas al agente en un hilo. Al seleccionar un texto, la barra que sale junto a él lo anota, lo pregunta al
           agente o crea una pregunta sobre él.
         </p>
       )}

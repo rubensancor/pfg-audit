@@ -412,7 +412,7 @@ main {
 }
 
 .margen .cab h2 {
-  flex: 1 0 100%;
+  flex: 1;
   margin: 0;
   font-size: 0.95rem;
 }
@@ -1115,7 +1115,8 @@ ul.hilos {
   color: var(--texto);
 }
 
-.cab-hilo .crear {
+.cab-hilo .crear,
+.margen .cab .crear {
   flex: none;
   padding: 2px 8px;
   border: 1px solid var(--borde);
@@ -1127,7 +1128,8 @@ ul.hilos {
   cursor: pointer;
 }
 
-.cab-hilo .crear:hover {
+.cab-hilo .crear:hover,
+.margen .cab .crear:hover {
   border-color: var(--acento);
 }
 
