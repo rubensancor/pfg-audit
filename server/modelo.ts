@@ -371,7 +371,7 @@ async function ejecutarAgy(opciones: {
     '--settings',
     JSON.stringify(AJUSTES),
   ];
-  const proceso = spawn(opciones.agy, args, { cwd: opciones.carpeta, timeout: LIMITE_MS });
+  const proceso = spawn(opciones.agy, args, { cwd: opciones.carpeta, timeout: LIMITE_MS, windowsHide: true });
   let salida = '';
   let errores = '';
   proceso.stdout.on('data', (d) => (salida += d));
@@ -430,7 +430,7 @@ const sistemaReal: Sistema = {
 
   ejecutar: (comando, args) =>
     new Promise((resolver) =>
-      execFile(comando, args, { timeout: 60_000 }, (error, salida, errores) => resolver({ salida, errores, error: error ?? undefined })),
+      execFile(comando, args, { timeout: 60_000, windowsHide: true }, (error, salida, errores) => resolver({ salida, errores, error: error ?? undefined })),
     ),
 
   instalarAgy: () =>

@@ -17,26 +17,35 @@ Object.assign(globalThis, { pdfjsWorker });
 // PFG_AUDIT_DATOS: a temporary folder for tests, which never use the machine's app folder.
 const carpetaDatos = process.env.PFG_AUDIT_DATOS ?? carpetaDeLaAplicacion();
 const puerto = 5180;
-const resultado = await arrancarOAbrir(
-  // The built reader, embedded with --asset next to the entry.
-  {
-    ...(await conMemoriaDeEjemplo({ carpetaDatos, modelo: crearModeloAgy(config) })),
-    interfaz: fileURLToPath(new URL('dist', import.meta.url)),
-  },
-  puerto,
-  abrirEnElNavegador,
-);
-
-if (resultado === 'ya-abierta') process.exit(0);
-if (resultado === 'ocupado') {
-  // No console to say it in (Windows hides it, the Mac app has none): say it in the browser.
-  const aviso = join(tmpdir(), 'pfg-audit-puerto-ocupado.html');
-  await writeFile(
-    aviso,
-    '<!doctype html><meta charset="utf-8"><title>PFG Audit no puede arrancar</title>' +
-      `<p>PFG Audit no puede arrancar: el puerto ${puerto} de este equipo lo usa otro programa o el sistema lo tiene reservado. ` +
-      'Cierra ese programa, o reinicia el equipo, y vuelve a abrir PFG Audit.</p>',
+try {
+  const resultado = await arrancarOAbrir(
+    // The built reader, embedded with --asset next to the entry.
+    {
+      ...(await conMemoriaDeEjemplo({ carpetaDatos, modelo: crearModeloAgy(config) })),
+      interfaz: fileURLToPath(new URL('dist', import.meta.url)),
+    },
+    puerto,
+    abrirEnElNavegador,
   );
+  if (resultado === 'ya-abierta') process.exit(0);
+  if (resultado === 'ocupado') {
+    await avisar(
+      `PFG Audit no puede arrancar: el puerto ${puerto} de este equipo lo usa otro programa o el sistema lo tiene reservado. ` +
+        'Cierra ese programa, o reinicia el equipo, y vuelve a abrir PFG Audit.',
+    );
+  }
+} catch (e) {
+  await avisar(
+    `PFG Audit no puede arrancar por un error: ${e instanceof Error ? e.message : e}. ` +
+      'Vuelve a abrir PFG Audit y, si sigue pasando, envía este mensaje al responsable.',
+  );
+}
+
+// No console to say it in (Windows hides it, the Mac app has none): say it in the browser, and stop.
+async function avisar(texto: string): Promise<never> {
+  const aviso = join(tmpdir(), 'pfg-audit-no-arranca.html');
+  const escapado = texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  await writeFile(aviso, `<!doctype html><meta charset="utf-8"><title>PFG Audit no puede arrancar</title><p>${escapado}</p>`);
   abrirEnElNavegador(aviso);
   process.exit(1);
 }
