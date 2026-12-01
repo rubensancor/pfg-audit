@@ -2,15 +2,9 @@ import { useEffect, useState, type DragEvent } from 'react';
 import type { ResumenMemoria } from '../server/almacen.ts';
 import type { Disponibilidad } from '../server/modelo.ts';
 import { Atril } from './Atril.tsx';
+import { Bienvenida } from './Bienvenida.tsx';
 import { Lector } from './Lector.tsx';
 import { guardar, leer } from './preferencias.ts';
-
-const ESTADOS: Record<Disponibilidad['estado'], string> = {
-  listo: 'Antigravity está listo.',
-  'no-instalado': 'Antigravity (agy) no está instalado: instálalo para que la herramienta proponga preguntas y converse.',
-  'sin-sesion': 'Antigravity no tiene la sesión iniciada: ejecuta agy en un terminal e inicia sesión con tu cuenta institucional.',
-  error: 'No se ha podido comprobar Antigravity.',
-};
 
 const enGuion = (m: ResumenMemoria) => `${m.enGuion} en el guion`;
 
@@ -42,17 +36,25 @@ export function App() {
 
   // undefined while checking.
   const [antigravity, setAntigravity] = useState<Disponibilidad>();
-  async function comprobar() {
-    setAntigravity(undefined);
+  async function consultar(peticion = fetch('/api/antigravity')) {
     try {
-      const res = await fetch('/api/antigravity');
+      const res = await peticion;
       if (!res.ok) throw new Error();
       setAntigravity(await res.json());
     } catch {
       setAntigravity({ estado: 'error', detalle: 'No se ha podido contactar con la herramienta.' });
     }
   }
-  useEffect(() => void comprobar(), []);
+  function comprobar() {
+    setAntigravity(undefined);
+    void consultar();
+  }
+  useEffect(() => void consultar(), []);
+  // The bienvenida shows while something is missing, and stays, saying it's ready, until the docente closes it.
+  const [bienvenida, setBienvenida] = useState(false);
+  useEffect(() => {
+    if (antigravity && antigravity.estado !== 'listo') setBienvenida(true);
+  }, [antigravity]);
 
   function abrir(id: string) {
     setAbiertas((a) => (a.includes(id) ? a : [...a, id]));
@@ -126,20 +128,9 @@ export function App() {
     </ul>
   );
 
-  // Still checking counts as listo, so the warning doesn't flash on every load.
+  // Still checking counts as listo, so the bienvenida doesn't flash on every load.
   const listo = !antigravity || antigravity.estado === 'listo';
-  const estado = (
-    <p className={listo ? 'antigravity' : 'antigravity aviso no-imprimir'} role="status">
-      <i aria-hidden="true" />
-      {antigravity ? ESTADOS[antigravity.estado] : 'Comprobando Antigravity…'}
-      {antigravity?.detalle && <small> ({antigravity.detalle})</small>}{' '}
-      {antigravity && (
-        <button aria-label="Volver a comprobar" title="Volver a comprobar" onClick={() => void comprobar()}>
-          ↻
-        </button>
-      )}
-    </p>
-  );
+  const verBienvenida = antigravity && (bienvenida || !listo);
 
   return (
     <div className="app" onDragOver={(e) => conArchivos(e) && e.preventDefault()} onDrop={soltar}>
@@ -194,9 +185,19 @@ export function App() {
             ＋ Cargar memoria · o suelta el PDF en cualquier parte
           </label>
         </div>
-        {listo && estado}
+        {listo && (
+          <p className="antigravity" role="status">
+            <i aria-hidden="true" />
+            {antigravity ? 'Antigravity está listo.' : 'Comprobando Antigravity…'}{' '}
+            {antigravity && (
+              <button aria-label="Volver a comprobar" title="Volver a comprobar" onClick={comprobar}>
+                ↻
+              </button>
+            )}
+          </p>
+        )}
       </header>
-      {!listo && estado}
+      {verBienvenida && <Bienvenida antigravity={antigravity} consultar={consultar} alCerrar={() => setBienvenida(false)} />}
       {(error || cargando) && (
         <p className="no-imprimir mensaje" role={error ? 'alert' : undefined}>
           {error ?? 'Cargando…'}

@@ -265,14 +265,63 @@ test('soltar un PDF en cualquier parte de la ventana lo carga', async ({ page })
   await expect(enLaPagina(page).getByText('Soltado.')).toBeVisible();
 });
 
-test('si Antigravity no está listo, se ve el aviso con el motivo', async ({ page }) => {
-  await page.route('**/api/antigravity', (r) => r.fulfill({ json: { estado: 'sin-sesion' } }));
+// The server's answers about Antigravity, set by the test; the bienvenida asks again by itself.
+async function antigravityDePrueba(page: Page, inicial: string) {
+  const a = { estado: inicial };
+  await page.route('**/api/antigravity', (r) => r.fulfill({ json: a }));
+  await page.route('**/api/antigravity/instalar', (r) => r.fulfill({ json: { estado: (a.estado = 'instalando') } }));
+  return a;
+}
+
+test('sin agy, la bienvenida lo instala, pide iniciar sesión al acabar y ve la sesión sola', async ({ page }) => {
+  const antigravity = await antigravityDePrueba(page, 'no-instalado');
+  await page.goto('/');
+  const bienvenida = page.getByRole('region', { name: 'Bienvenida' });
+  const paso = bienvenida.locator('[aria-current="step"]');
+
+  await expect(paso).toHaveText('Preparando Antigravity…');
+  await expect(bienvenida.getByRole('status')).toContainText('Instalando Antigravity');
+  // The old warning is gone.
+  await expect(page.getByText(/ejecuta agy|instálalo/i)).toHaveCount(0);
+
+  antigravity.estado = 'sin-sesion';
+  await expect(paso).toHaveText('Inicia sesión');
+  const sesion = page.waitForRequest((r) => r.url().endsWith('/api/antigravity/sesion') && r.method() === 'POST');
+  await bienvenida.getByRole('button', { name: 'Iniciar sesión con tu cuenta de Deusto' }).click();
+  await sesion;
+  await expect(bienvenida.getByRole('status')).toContainText('ventana de Antigravity');
+
+  antigravity.estado = 'listo';
+  await expect(paso).toHaveText('Listo');
+  await expect(bienvenida.locator('.hecho')).toHaveText(['Preparando Antigravity…', 'Inicia sesión', 'Comprobando tu licencia']);
+  await bienvenida.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(bienvenida).toBeHidden();
+});
+
+for (const [estado, paso, mensaje] of [
+  ['sin-licencia', 'Comprobando tu licencia', 'no tiene licencia de Antigravity'],
+  ['sin-modelo', 'Comprobando tu licencia', 'no tiene el modelo que usa la herramienta'],
+  ['error', undefined, 'No se ha podido comprobar Antigravity'],
+] as const) {
+  test(`la bienvenida en ${estado} lo dice y deja volver a comprobar`, async ({ page }) => {
+    const antigravity = await antigravityDePrueba(page, estado);
+    await page.goto('/');
+    const bienvenida = page.getByRole('region', { name: 'Bienvenida' });
+
+    await expect(bienvenida.getByRole('status')).toContainText(mensaje);
+    await expect(bienvenida.locator('[aria-current="step"]')).toHaveText(paso ? [paso] : []);
+
+    antigravity.estado = 'listo';
+    await bienvenida.getByRole('button', { name: 'Volver a comprobar' }).click();
+    await expect(bienvenida.getByRole('status')).toContainText('Antigravity está listo');
+  });
+}
+
+test('con Antigravity listo desde el principio, no sale la bienvenida', async ({ page }) => {
   await page.goto('/');
 
-  const estado = page.getByRole('status').filter({ hasText: 'Antigravity' });
-  await expect(estado).toContainText('no tiene la sesión iniciada');
-  await expect(estado).toHaveClass(/\baviso\b/);
-  await expect(estado.getByRole('button', { name: 'Volver a comprobar' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Antigravity está listo.' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Bienvenida' })).toHaveCount(0);
 });
 
 test('cada pregunta aparece en el grupo de su página, con su motivo, y el grupo actual sigue a la página', async ({ page }) => {

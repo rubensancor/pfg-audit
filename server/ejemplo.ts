@@ -145,9 +145,7 @@ const BORRADORES: Record<string, Borrador> = {
 const enPagina = (pagina: number) => `[p. ${pagina}]`;
 
 // Answers from what is written above; never calls Antigravity, so it needs no session and spends no quota.
-const grabado: Modelo = {
-  disponibilidad: async () => ({ estado: 'listo' }),
-
+const grabado: Pick<Modelo, 'proponerPreguntas' | 'conversar' | 'redactarBorrador'> = {
   // On a page without its own preguntas, one on its longest paragraph, so a request always gives something.
   async proponerPreguntas({ ambito }) {
     if (aceptarPropuestos(CANDIDATAS, ambito.paginas, ambito.existentes).length) return CANDIDATAS;
@@ -256,6 +254,8 @@ export async function conMemoriaDeEjemplo({ carpetaDatos, modelo }: { carpetaDat
   const de = (carpeta: string) => (basename(carpeta) === ID_EJEMPLO ? grabado : modelo);
   const repartido: Modelo = {
     disponibilidad: () => modelo.disponibilidad(),
+    instalar: () => modelo.instalar(),
+    iniciarSesion: () => modelo.iniciarSesion(),
     proponerPreguntas: (e) => de(e.carpeta).proponerPreguntas(e),
     conversar: (e) => de(e.carpeta).conversar(e),
     redactarBorrador: (e) => de(e.carpeta).redactarBorrador(e),

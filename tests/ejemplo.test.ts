@@ -105,5 +105,5 @@ test('se borra como cualquier otra memoria y no vuelve al reiniciar', async () =
 
 function modeloRealSinUso() {
   const nunca = () => Promise.reject(new Error('no se usa'));
-  return { proponerPreguntas: nunca, conversar: nunca, redactarBorrador: nunca, disponibilidad: nunca };
+  return { proponerPreguntas: nunca, conversar: nunca, redactarBorrador: nunca, disponibilidad: nunca, instalar: () => {}, iniciarSesion: nunca };
 }

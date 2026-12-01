@@ -1,4 +1,8 @@
 import { execFile, spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { chmod, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { paginasDeCita, type AmbitoHilo, type Mensaje } from './chat.ts';
 import type { Pagina } from './extraccion.ts';
 import { MAX_PREGUNTAS, MOTIVOS, type Pregunta, type PreguntaCandidata } from './preguntas.ts';
@@ -34,33 +38,82 @@ export type RespuestaChat = { respuesta: string; conversacion: string };
 export type EntradaBorrador = { paginas: Pagina[]; carpeta: string; pregunta: PreguntaCandidata; hilo?: Mensaje[] };
 export type Borrador = { formulacion: string; contexto: string };
 
-// 'error': agy is there but its check failed for a reason other than the session (e.g. no network).
-export type Disponibilidad = { estado: 'listo' | 'no-instalado' | 'sin-sesion' | 'error'; detalle?: string };
+// instalando: its installer is running. sin-modelo: the account lacks a configured model, named in detalle.
+// 'error': agy is there but its check failed for another reason (e.g. no network), or its installer failed.
+export type Disponibilidad = {
+  estado: 'listo' | 'no-instalado' | 'instalando' | 'sin-sesion' | 'sin-licencia' | 'sin-modelo' | 'error';
+  detalle?: string;
+};
 
-// The only interface the tests replace with a double.
+// What the tests replace with a double (crearModeloAgy itself is tested through Sistema).
 export type Modelo = {
   proponerPreguntas(entrada: EntradaPreguntas): Promise<PreguntaCandidata[]>;
   conversar(entrada: EntradaChat): Promise<RespuestaChat>;
   redactarBorrador(entrada: EntradaBorrador): Promise<Borrador>;
   disponibilidad(): Promise<Disponibilidad>;
+  // Starts agy's official installer in the background; disponibilidad says 'instalando' until it ends.
+  instalar(): void;
+  // Opens a terminal window with agy running, where the docente signs in.
+  iniciarSesion(): Promise<void>;
 };
 
-export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: string }): Modelo {
+// What crearModeloAgy does on the computer, replaced in the tests: no test runs the installer or touches agy's session.
+export type Sistema = {
+  // agy's command, by its known path once installed: a new PATH doesn't reach a process already running.
+  agy(): string;
+  // Runs a command to its end; error has code ENOENT if the command isn't there.
+  ejecutar(comando: string, args: string[]): Promise<{ salida: string; errores: string; error?: Error & { code?: string | number } }>;
+  // Rejects with what the installer said.
+  instalarAgy(): Promise<void>;
+  abrirTerminal(agy: string): Promise<void>;
+};
+
+export function crearModeloAgy(
+  opciones: { modeloPreguntas: string; modeloChat: string },
+  sistema: Sistema = sistemaReal,
+): Modelo {
+  let instalacion: Promise<unknown> | undefined;
+  // Why agy is still missing after its installer ran. Told once by disponibilidad, so checking again afterwards
+  // installs again instead of looping on an installer that keeps leaving no agy.
+  let falloInstalacion: string | undefined;
   return {
     // `agy models` needs the session but spends no quota (verified with agy 1.5.18).
-    disponibilidad() {
-      return new Promise((resolver) =>
-        execFile('agy', ['models'], { timeout: 60_000 }, (e, _salida, errores) => {
-          if (!e) return resolver({ estado: 'listo' });
-          if ((e as NodeJS.ErrnoException).code === 'ENOENT') return resolver({ estado: 'no-instalado' });
-          const detalle = errores.trim() || e.message;
-          resolver(causaDelFallo(detalle) === 'sesion' ? { estado: 'sin-sesion' } : { estado: 'error', detalle });
-        }),
-      );
+    async disponibilidad() {
+      if (instalacion) return { estado: 'instalando' };
+      const { salida, errores, error } = await sistema.ejecutar(sistema.agy(), ['models']);
+      const sinInstalar = falloInstalacion;
+      falloInstalacion = undefined;
+      if (error?.code === 'ENOENT') return sinInstalar ? { estado: 'error', detalle: sinInstalar } : { estado: 'no-instalado' };
+      if (error) {
+        const detalle = errores.trim() || error.message;
+        if (causaDelFallo(detalle) === 'sesion') return { estado: 'sin-sesion' };
+        if (sinLicencia(detalle)) return { estado: 'sin-licencia' };
+        return { estado: 'error', detalle };
+      }
+      // shortcut: assumes `agy models` lists model ids (as config.json has them) among other words; check its
+      // output with the pilot's first accounts and parse it properly if it shows names instead.
+      const modelos = salida.split(/[\s,"'()[\]]+/);
+      const faltan = [...new Set([opciones.modeloPreguntas, opciones.modeloChat])].filter((m) => !modelos.includes(m));
+      return faltan.length ? { estado: 'sin-modelo', detalle: faltan.join(', ') } : { estado: 'listo' };
     },
+
+    // The same path repairs an installation that has gone missing.
+    instalar() {
+      instalacion ??= sistema
+        .instalarAgy()
+        .then(
+          // Only told if, even so, agy isn't found.
+          () => (falloInstalacion = 'El instalador de Antigravity ha terminado, pero no se encuentra agy.'),
+          (e) => (falloInstalacion = `No se ha podido instalar Antigravity: ${e instanceof Error ? e.message : e}`),
+        )
+        .finally(() => (instalacion = undefined));
+    },
+
+    iniciarSesion: () => sistema.abrirTerminal(sistema.agy()),
 
     async proponerPreguntas({ paginas, carpeta, ambito }) {
       const resultado = await ejecutarAgy({
+        agy: sistema.agy(),
         carpeta,
         modelo: opciones.modeloPreguntas,
         mensaje: `${INSTRUCCIONES_PREGUNTAS}${instruccionesAmbito(ambito)}\n\n${textoPaginado(paginas)}`,
@@ -75,6 +128,7 @@ export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: 
         seleccion ? `\n[Ha seleccionado este texto de esa página:\n<<<\n${seleccion}\n>>>]` : ''
       }\n\nMensaje del docente:\n${mensaje}`;
       const resultado = await ejecutarAgy({
+        agy: sistema.agy(),
         carpeta,
         modelo: opciones.modeloChat,
         mensaje: conversacion ? contexto : `${inicioDeConversacion(paginas, ambito, historial, pregunta)}\n\n${contexto}`,
@@ -89,6 +143,7 @@ export function crearModeloAgy(opciones: { modeloPreguntas: string; modeloChat: 
         ? `\n\nEsto es lo que el docente ha hablado con el chat sobre esta pregunta:\n${transcripcion(hilo)}`
         : '';
       const resultado = await ejecutarAgy({
+        agy: sistema.agy(),
         carpeta,
         modelo: opciones.modeloPreguntas,
         mensaje: `${INSTRUCCIONES_BORRADOR}\n\n${textoPaginado(paginas)}\n\n${sobreLaPregunta(pregunta, 'El docente te pide el borrador de')}${conversacion}`,
@@ -157,6 +212,10 @@ function sobreElAmbito(ambito: AmbitoHilo): string {
   if (ambito.tipo === 'pagina') return `En esta conversación el docente habla de la página ${ambito.pagina}.`;
   return `En esta conversación el docente habla de este texto de la página ${ambito.pagina}:\n<<<\n${ambito.cita}\n>>>`;
 }
+
+// shortcut: agy's text for a signed-in account without a Gemini Enterprise licence hasn't been seen, so that case
+// is 'error' for now; match it here with the first such account of the pilot.
+const sinLicencia = (_texto: string) => false;
 
 // From what agy prints on failure: its error text and the gRPC status in its AGY_ERROR line.
 // shortcut: matched on agy 1.5.18 wording (quota not seen live); update when agy changes its messages.
@@ -292,6 +351,7 @@ const LIMITE_MS = 15 * 60 * 1000;
 // Verified with agy 1.5.13: plain --print ignores stdin, so stream-json is required.
 // Gives agy's result event: structured_output with a schema, response otherwise, and conversation_id.
 async function ejecutarAgy(opciones: {
+  agy: string;
   carpeta: string;
   modelo: string;
   mensaje: string;
@@ -311,7 +371,7 @@ async function ejecutarAgy(opciones: {
     '--settings',
     JSON.stringify(AJUSTES),
   ];
-  const proceso = spawn('agy', args, { cwd: opciones.carpeta, timeout: LIMITE_MS });
+  const proceso = spawn(opciones.agy, args, { cwd: opciones.carpeta, timeout: LIMITE_MS });
   let salida = '';
   let errores = '';
   proceso.stdout.on('data', (d) => (salida += d));
@@ -353,3 +413,56 @@ async function ejecutarAgy(opciones: {
   // Not all of stderr: an unrelated line saying "log in" or "network" would mislead.
   throw new FalloModelo(causaDelFallo(`${detalle}\n${errores.match(/^AGY_ERROR:.*$/m)?.[0] ?? ''}`), detalle);
 }
+
+const windows = process.platform === 'win32';
+
+// Where agy's official installer leaves it (spec #51).
+const AGY_INSTALADO = windows
+  ? join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'agy', 'bin', 'agy.exe')
+  : join(homedir(), '.local', 'bin', 'agy');
+
+const INSTRUCCION_SESION =
+  'Inicia sesión con tu cuenta de Deusto en la página que se abre en el navegador. Cuando acabes, cierra esta ventana.';
+
+const sistemaReal: Sistema = {
+  // The known path when it's there (the installer also puts it on the PATH of new processes), the PATH otherwise.
+  agy: () => (existsSync(AGY_INSTALADO) ? AGY_INSTALADO : 'agy'),
+
+  ejecutar: (comando, args) =>
+    new Promise((resolver) =>
+      execFile(comando, args, { timeout: 60_000 }, (error, salida, errores) => resolver({ salida, errores, error: error ?? undefined })),
+    ),
+
+  instalarAgy: () =>
+    new Promise((resolver, rechazar) =>
+      execFile(
+        windows ? 'powershell.exe' : 'bash',
+        windows
+          ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://antigravity.google/cli/install.ps1 | iex']
+          : ['-c', 'set -o pipefail; curl -fsSL https://antigravity.google/cli/install.sh | bash'],
+        { timeout: 10 * 60_000, windowsHide: true },
+        (e, _salida, errores) => (e ? rechazar(new Error(errores.trim() || e.message)) : resolver()),
+      ),
+    ),
+
+  // On Windows a detached process gets a console window of its own; on Mac, Terminal runs a .command file
+  // (no permission to control Terminal needed, unlike osascript).
+  async abrirTerminal(agy) {
+    if (windows) {
+      const comillas = (t: string) => `'${t.replaceAll("'", "''")}'`;
+      const orden = `Write-Host ${comillas(INSTRUCCION_SESION)}; & ${comillas(agy)}`;
+      return new Promise((resolver, rechazar) => {
+        spawn('powershell.exe', ['-NoExit', '-Command', orden], { detached: true, stdio: 'ignore' })
+          .once('spawn', resolver)
+          .once('error', rechazar)
+          .unref();
+      });
+    }
+    const comillas = (t: string) => `'${t.replaceAll("'", `'\\''`)}'`;
+    const script = join(tmpdir(), 'pfg-audit-iniciar-sesion.command');
+    await writeFile(script, `#!/bin/sh\nclear\necho ${comillas(INSTRUCCION_SESION)}\necho\nexec ${comillas(agy)}\n`);
+    await chmod(script, 0o755);
+    const { error, errores } = await sistemaReal.ejecutar('open', ['-a', 'Terminal', script]);
+    if (error) throw new Error(errores.trim() || error.message);
+  },
+};
