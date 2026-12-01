@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
 import { arrancar } from '../server/app.ts';
+import { conMemoriaDeEjemplo } from '../server/ejemplo.ts';
 import type { Pregunta, PreguntaCandidata } from '../server/preguntas.ts';
 import type { Borrador, Disponibilidad, EntradaBorrador, EntradaChat, EntradaPreguntas, RespuestaChat } from '../server/modelo.ts';
 
 // Starts the real server on a random port for each test, with the model double.
-export function servidorDePrueba() {
+// ejemplo: as the tool starts, with the memoria de ejemplo and its recorded model in front of the double.
+export function servidorDePrueba({ ejemplo = false } = {}) {
   const s = {
     base: '',
     carpetaDatos: '',
@@ -69,7 +71,8 @@ export function servidorDePrueba() {
       redactarBorrador: (e: EntradaBorrador) => s.redactarBorrador(e),
       disponibilidad: () => s.disponibilidad(),
     };
-    const servidor = arrancar({ carpetaDatos: s.carpetaDatos, modelo }, 0);
+    const opciones = { carpetaDatos: s.carpetaDatos, modelo };
+    const servidor = arrancar(ejemplo ? await conMemoriaDeEjemplo(opciones) : opciones, 0);
     await new Promise((r) => servidor.once('listening', r));
     s.base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
     cerrar = () => servidor.close();

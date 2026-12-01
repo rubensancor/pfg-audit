@@ -49,8 +49,9 @@ export function crearAlmacen(carpetaDatos: string) {
     carpeta,
     obtener,
 
-    async guardar(nombre: string, pdf: Uint8Array, extraccion: Extraccion): Promise<Memoria> {
-      const memoria = { id: randomUUID(), nombre, cargada: new Date().toISOString(), ...extraccion };
+    // id: only the memoria de ejemplo brings its own.
+    async guardar(nombre: string, pdf: Uint8Array, extraccion: Extraccion, id: string = randomUUID()): Promise<Memoria> {
+      const memoria = { id, nombre, cargada: new Date().toISOString(), ...extraccion };
       await mkdir(carpeta(memoria.id), { recursive: true });
       await writeFile(archivo(memoria.id, 'memoria.pdf'), pdf);
       await escribir(memoria.id, 'memoria.json', memoria);
