@@ -101,7 +101,9 @@ export function useSeleccionSobreElTexto() {
       const sel = document.getSelection();
       if (!puntero || !sel?.anchorNode) return;
       const bajo = document.elementsFromPoint(puntero.x, puntero.y);
-      if (bajo[0]?.matches('.textLayer span')) return; // on a word: the browser's own
+      // On a word, the browser's own; unless it put the end off that word: past its last letter, where the word's
+      // box is wider than its letters (another font), Chromium puts it at the end of the page.
+      if (bajo[0]?.matches('.textLayer span') && bajo[0].contains(sel.focusNode)) return;
       const pagina = bajo.find((e) => e.classList.contains('pagina'));
       const capa = pagina?.querySelector<HTMLElement>('.textLayer') ?? capaDe(sel.anchorNode);
       const destino = capa && caracterMasCercano(capa, puntero);
