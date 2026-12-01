@@ -1,6 +1,7 @@
 # Smoke test of the one-line install (#54) on a real Windows and Mac: builds the executable, installs it with the
 # install script and PFG_AUDIT_DESCARGA, and checks that the installed tool starts and answers /api/antigravity with
 # 'no-instalado' (the runners have no agy). Then reinstalls over the running tool and checks the data is still there.
+# The tool opens a tab on the runner, and its bienvenida may start installing agy: instalando and sin-sesion count too.
 # Install and check go in one step: the runner may stop what a step started once the step ends.
 # The release workflow reuses it (workflow_call).
 name: Prueba de humo
@@ -40,14 +41,14 @@ jobs:
           test -x "$HOME/Applications/PFG Audit.app/Contents/MacOS/pfg-audit"
           defaults read com.apple.dock persistent-apps | grep -F 'PFG%20Audit.app'
           curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity | tee respuesta.json
-          grep -F '"estado":"no-instalado"' respuesta.json
+          grep -E '"estado":"(no-instalado|instalando|sin-sesion)"' respuesta.json
       - name: Reinstalar conserva los datos
         run: |
           datos="$HOME/Library/Application Support/PFG Audit"
           mkdir -p "$datos" && echo memoria > "$datos/prueba-de-humo"
           PFG_AUDIT_DESCARGA="$PWD/ejecutables/pfg-audit-mac-arm64" bash < instalar.sh
           grep -F memoria "$datos/prueba-de-humo"
-          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity | grep -F '"estado":"no-instalado"'
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity | grep -E '"estado":"(no-instalado|instalando|sin-sesion)"'
 
   windows:
     runs-on: windows-latest
@@ -77,7 +78,7 @@ jobs:
           }
           $respuesta = curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity
           $respuesta
-          if ($respuesta -notmatch '"estado":"no-instalado"') { throw 'La API de Antigravity no responde no-instalado' }
+          if ($respuesta -notmatch '"estado":"(no-instalado|instalando|sin-sesion)"') { throw 'La API de Antigravity no responde' }
       - name: Reinstalar conserva los datos
         run: |
           $ErrorActionPreference = 'Stop'
@@ -89,4 +90,4 @@ jobs:
           if ((Get-Content "$datos\prueba-de-humo") -ne 'memoria') { throw 'Reinstalar ha borrado los datos' }
           $respuesta = curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity
           $respuesta
-          if ($respuesta -notmatch '"estado":"no-instalado"') { throw 'La API de Antigravity no responde no-instalado' }
+          if ($respuesta -notmatch '"estado":"(no-instalado|instalando|sin-sesion)"') { throw 'La API de Antigravity no responde' }

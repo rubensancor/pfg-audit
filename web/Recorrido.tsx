@@ -22,14 +22,14 @@ export const PASOS: Paso[] = [
   },
   {
     ancla: 'chat',
-    titulo: 'Conversa con la memoria',
+    titulo: 'Abre un hilo sobre la memoria',
     texto: 'Pulsa + para abrir un hilo sobre toda la memoria y envía el mensaje, que ya viene escrito. El agente responde citando las páginas: púlsalas para ir a ellas.',
     mensaje: '¿Qué dice la memoria sobre el recuento de los animales?',
   },
   {
     ancla: 'anotacion',
     titulo: 'Mira la anotación',
-    texto: 'Una anotación es una nota tuya sobre un texto: va en el margen y su texto se resalta en la página. Para crear otra, selecciona un texto y pulsa «Anotar».',
+    texto: 'Una anotación es un texto de la memoria que marcas para fijarte en él, con un comentario tuyo si quieres. Sale en el margen y en el guion de la defensa. Para crear otra, selecciona un texto y pulsa «Anotar».',
   },
   {
     ancla: 'defensa',

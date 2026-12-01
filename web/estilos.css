@@ -1910,7 +1910,6 @@ button.enviar {
   padding: 12px 14px;
   background: var(--panel);
   border: 1px solid var(--borde);
-  border-top: 3px solid var(--acento);
   border-radius: 10px;
   box-shadow: 0 14px 40px rgb(0 0 0 / 0.3);
 }
