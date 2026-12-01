@@ -421,6 +421,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                   cerrarSobreSeleccion={() => setSobreSeleccion(undefined)}
                   hilos={hilos.hilos}
                   abrirHilo={hilos.abrir}
+                  leerCopia={hilos.leerCopia}
                   abrirHiloSobre={async (p) => ligar(p.id, (await hilos.nuevo({ pregunta: p.id })).id)}
                   anotaciones={anotaciones}
                 />

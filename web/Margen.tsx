@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { describirAmbito, tituloVisible, type ResumenHilo } from '../server/chat.ts';
+import { describirAmbito, tituloDe, tituloVisible, type Mensaje, type ResumenHilo } from '../server/chat.ts';
 import { TarjetaAnotacion, type Anotaciones } from './Anotaciones.tsx';
 import { seccionDe, type Marcador } from './Indice.tsx';
 import { Texto } from './Texto.tsx';
@@ -245,35 +245,11 @@ export function citaDelAmbito(ambito: string, fijada: string, parrafo: string | 
 }
 
 // The docente's button for a pregunta propia on the whole page, and its form; any text selected is not its cita.
-// porque: the chat answer the pregunta comes from, kept so what it helped discover isn't lost; hilo: its hilo.
-export function NuevaPregunta({
-  pagina,
-  crear,
-  porque,
-  hilo,
-}: {
-  pagina: number;
-  crear: Crear;
-  porque?: string;
-  hilo?: string;
-}) {
+function NuevaPregunta({ pagina, crear }: { pagina: number; crear: Crear }) {
   const [abierta, setAbierta] = useState(false);
 
-  if (!abierta)
-    return (
-      <button onClick={() => setAbierta(true)}>
-        {porque ? 'Crear pregunta con esta respuesta' : 'Nueva pregunta'}
-      </button>
-    );
-  return (
-    <FormPregunta
-      pagina={pagina}
-      fijada=""
-      crear={(datos) => crear({ ...datos, porque, hilo })}
-      cerrar={() => setAbierta(false)}
-      nota={porque && `Se crea en la página que estás leyendo, la ${pagina}. Pulsa una página citada para llevarlo allí.`}
-    />
-  );
+  if (!abierta) return <button onClick={() => setAbierta(true)}>Nueva pregunta</button>;
+  return <FormPregunta pagina={pagina} fijada="" crear={crear} cerrar={() => setAbierta(false)} />;
 }
 
 // A choice shown as a pill naming what is chosen; pressing it opens the options in a menu (a native popover).
@@ -492,7 +468,8 @@ function PedirPreguntas({ pagina, parrafos, pedir }: { pagina: number; parrafos:
   );
 }
 
-// hilo: what the card offers on the pregunta's hilo: open the one it has, or open one on it.
+// hilo: what the card offers on the pregunta's hilo: open the one it has (titulo: its name), or open one on it.
+// leerCopia: shows the copy of its hilo in the chat when that hilo was deleted.
 function TarjetaPregunta({
   pregunta,
   cambiar,
@@ -501,6 +478,7 @@ function TarjetaPregunta({
   ir,
   deOtraPagina,
   hilo,
+  leerCopia,
 }: {
   pregunta: Pregunta;
   cambiar: Cambiar;
@@ -508,7 +486,8 @@ function TarjetaPregunta({
   borrador: PedirBorrador;
   ir: () => void;
   deOtraPagina?: boolean;
-  hilo: { tiene: boolean; abrir: () => Promise<void> };
+  hilo: { tiene: boolean; titulo?: string; abrir: () => Promise<void> };
+  leerCopia: (mensajes: Mensaje[]) => void;
 }) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string>();
@@ -521,6 +500,7 @@ function TarjetaPregunta({
   // Only propuestas are decided (ADR 0005): a pregunta propia in the guion is deleted, one come from a propuesta discarded.
   const enGuion = pregunta.estado === 'guion';
   const propiaEnGuion = enGuion && pregunta.origen === 'propio';
+  const copia = pregunta.copiaHilo?.length ? pregunta.copiaHilo : undefined;
 
   return (
     // Clicking the card (not one of its controls) or Enter on it takes the reader to its cita.
@@ -554,6 +534,20 @@ function TarjetaPregunta({
         </>
       )}
       {pregunta.porque && <Texto className="porque" texto={pregunta.porque} />}
+      {/* The hilo it comes from, in one line however long: it opens in the chat, or its copy if it was deleted. */}
+      {copia && (
+        <button
+          className="linea-hilo"
+          title={hilo.tiene ? 'Abrir el hilo en el chat' : 'El hilo se borró: leer la copia que guardó la pregunta'}
+          onClick={() => (hilo.tiene ? void hilo.abrir() : leerCopia(copia))}
+        >
+          <span aria-hidden="true">💬</span>
+          <span className="titulo">{hilo.titulo ?? tituloDe(copia.find((m) => m.rol === 'docente')?.texto ?? '')}</span>
+          <small>
+            {copia.length} {copia.length === 1 ? 'mensaje' : 'mensajes'}
+          </small>
+        </button>
+      )}
       {pregunta.cita ? <blockquote>{pregunta.cita}</blockquote> : <p className="porque">Página entera</p>}
       {error && <p role="alert">{error}</p>}
       {/* Hidden while editing: a decision moves the card and would drop the unsaved draft. */}
@@ -565,14 +559,17 @@ function TarjetaPregunta({
             <button className="secundario" onClick={() => void decidir('descartada')}>Descartar</button>
           )}
           <button className="secundario" onClick={() => setEditando(true)}>Editar</button>
-          <button
-            className="secundario"
-            onClick={() =>
-              void hilo.abrir().catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido abrir el hilo.'))
-            }
-          >
-            {hilo.tiene ? 'Ver el hilo' : 'Abrir un hilo'}
-          </button>
+          {/* The line of its hilo already opens it. */}
+          {!(copia && hilo.tiene) && (
+            <button
+              className="secundario"
+              onClick={() =>
+                void hilo.abrir().catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido abrir el hilo.'))
+              }
+            >
+              {hilo.tiene ? 'Ver el hilo' : 'Abrir un hilo'}
+            </button>
+          )}
         </div>
       )}
     </article>
@@ -597,11 +594,13 @@ export function Margen({
   hilos,
   abrirHilo,
   abrirHiloSobre,
+  leerCopia,
   anotaciones,
 }: {
   anotaciones: Anotaciones;
   hilos: ResumenHilo[];
   abrirHilo: (hilo: string) => void;
+  leerCopia: (mensajes: Mensaje[]) => void;
   abrirHiloSobre: (pregunta: Pregunta) => Promise<void>;
   estado?: Estado;
   marcadores: Marcador[];
@@ -665,8 +664,8 @@ export function Margen({
     estado.preguntas.filter(f.cumple).length + (f.anotaciones ? anotaciones.anotaciones!.length : 0) + (f.hilos ? conAmbito.length : 0);
   // A link to a hilo deleted since the preguntas were loaded no longer counts.
   const hiloDe = (p: Pregunta) => {
-    const tiene = !!p.hilo && hilos.some((h) => h.id === p.hilo);
-    return { tiene, abrir: async () => (tiene ? abrirHilo(p.hilo!) : abrirHiloSobre(p)) };
+    const suyo = p.hilo ? hilos.find((h) => h.id === p.hilo) : undefined;
+    return { tiene: !!suyo, titulo: suyo && tituloVisible(suyo, hilos), abrir: async () => (suyo ? abrirHilo(suyo.id) : abrirHiloSobre(p)) };
   };
   // The pages with preguntas, anotaciones or hilos, and the current one even without, so it always has its group.
   const paginasConPreguntas = [
@@ -756,6 +755,7 @@ export function Margen({
                   ir={() => irACita(p)}
                   deOtraPagina={n !== pagina}
                   hilo={hiloDe(p)}
+                  leerCopia={leerCopia}
                 />
               ))}
           </section>

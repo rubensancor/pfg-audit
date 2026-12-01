@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import Markdown, { type Components } from 'react-markdown';
-import { describirAmbito, paginasDeCita, tituloVisible, type Mensaje, type Parte, type ResumenHilo } from '../server/chat.ts';
+import { describirAmbito, paginasDeCita, tituloDe, tituloVisible, type Mensaje, type ResumenHilo } from '../server/chat.ts';
 import type { Pregunta } from '../server/preguntas.ts';
-import { NuevaPregunta, type Crear } from './Margen.tsx';
+import { FormPregunta, type Crear } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 // While an answer is on its way, how often the hilo asks whether it has arrived.
@@ -15,6 +15,8 @@ export function useHilos(id: string) {
   const [error, setError] = useState<string>();
   // The selection a hilo just opened from the selection bar starts with, as the context of its message, not its text.
   const [contextoInicial, setContextoInicial] = useState<{ hilo: string; texto: string }>();
+  // The copy a pregunta keeps of a hilo deleted since, shown to read in place of a hilo until another is opened.
+  const [copia, setCopia] = useState<Mensaje[]>();
 
   const recargar = useCallback(
     () =>
@@ -29,6 +31,7 @@ export function useHilos(id: string) {
   }, [recargar]);
 
   const abrir = (hilo: string | undefined) => {
+    setCopia(undefined);
     setAbierto(hilo);
     guardar(`hilo-abierto:${id}`, hilo ?? null);
   };
@@ -61,7 +64,7 @@ export function useHilos(id: string) {
   // A remembered hilo that no longer exists opens nothing.
   const actual = hilos.find((h) => h.id === abierto);
   const nombre = (h: ResumenHilo) => tituloVisible(h, hilos);
-  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error, contextoInicial, nombre };
+  return { hilos, actual, abrir, nuevo, renombrar, borrar, recargar, error, contextoInicial, nombre, copia, leerCopia: setCopia };
 }
 
 export type Hilos = ReturnType<typeof useHilos>;
@@ -77,9 +80,6 @@ type Props = {
   // The preguntas the docente asked for in a hilo, for the margin.
   alRecibirPreguntas: (preguntas: Pregunta[]) => void;
 };
-
-// An answer as plain text, kept as the porqué of a pregunta created from it.
-const comoTexto = (partes: Parte[]) => partes.map((p) => (typeof p === 'string' ? p : `p. ${paginasDeCita(p)}`)).join('');
 
 const TECLA = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
 
@@ -112,8 +112,8 @@ const Icono = {
   ),
 };
 
-// One message of a hilo; its page links move the memoria. children: what goes under an answer.
-export function MensajeDelHilo({ m, irA, children }: { m: Mensaje; irA: (pagina: number) => void; children?: ReactNode }) {
+// One message of a hilo; its page links move the memoria.
+export function MensajeDelHilo({ m, irA }: { m: Mensaje; irA: (pagina: number) => void }) {
   if (m.rol === 'docente')
     return (
       <li className="docente">
@@ -149,7 +149,6 @@ export function MensajeDelHilo({ m, irA, children }: { m: Mensaje; irA: (pagina:
       <div className="markdown">
         <Markdown components={{ a: enlace }}>{texto}</Markdown>
       </div>
-      {children}
     </li>
   );
 }
@@ -162,7 +161,11 @@ export function Chat(props: Props) {
     setError(undefined);
     hilos.nuevo().catch((e) => setError(e instanceof Error ? e.message : 'No se ha podido abrir el hilo.'));
   };
-  const conversacion = hilos.actual && <Conversacion key={hilos.actual.id} hilo={hilos.actual} nuevo={nuevo} {...props} />;
+  const conversacion = hilos.copia ? (
+    <CopiaDelHilo mensajes={hilos.copia} volver={() => hilos.abrir(undefined)} irA={props.irA} />
+  ) : (
+    hilos.actual && <Conversacion key={hilos.actual.id} hilo={hilos.actual} nuevo={nuevo} {...props} />
+  );
 
   return (
     <aside className="chat no-imprimir" aria-label="Chat con la memoria">
@@ -187,6 +190,29 @@ export function Chat(props: Props) {
         </>
       )}
     </aside>
+  );
+}
+
+// The copy a pregunta keeps of a hilo deleted since: to read, with no box to write in.
+function CopiaDelHilo({ mensajes, volver, irA }: { mensajes: Mensaje[]; volver: () => void; irA: (pagina: number) => void }) {
+  const titulo = tituloDe(mensajes.find((m) => m.rol === 'docente')?.texto ?? '');
+  return (
+    <section className="hilo" aria-label={`Copia del hilo: ${titulo}`}>
+      <div className="cab-hilo">
+        <button className="icono" aria-label="Volver a los hilos" title="Hilos" onClick={volver}>
+          {Icono.lista}
+        </button>
+        <span className="titulo-hilo">
+          <span>{titulo}</span>
+        </span>
+      </div>
+      <p className="ambito-hilo">El hilo se borró: esta es la copia que guardó la pregunta.</p>
+      <ol role="log" className="mensajes">
+        {mensajes.map((m, i) => (
+          <MensajeDelHilo key={i} m={m} irA={irA} />
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -248,6 +274,8 @@ function Conversacion({
   // The context of the next message: the selection it opened on, or the last one made. Dropped on another page.
   const [adjunta, setAdjunta] = useState(() => (hilos.contextoInicial?.hilo === hilo.id ? hilos.contextoInicial.texto : ''));
   const [error, setError] = useState<string>();
+  // The form of a pregunta that takes this hilo with it, open under the header.
+  const [creando, setCreando] = useState(false);
   const ruta = `/api/memorias/${id}/hilos/${hilo.id}`;
 
   const cargar = useCallback(
@@ -331,14 +359,7 @@ function Conversacion({
     }
   };
 
-  const mensaje = (m: Mensaje, i: number) => (
-    <MensajeDelHilo key={i} m={m} irA={irA}>
-      {m.rol === 'chat' && (
-        <NuevaPregunta pagina={pagina} crear={crear} porque={comoTexto(m.partes)} hilo={hilo.id} />
-      )}
-    </MensajeDelHilo>
-  );
-
+  const mensaje = (m: Mensaje, i: number) => <MensajeDelHilo key={i} m={m} irA={irA} />;
 
   // The ámbito is not repeated while the context of the message is that same selection.
   const repetido = hilo.ambito?.cita !== undefined && hilo.ambito.cita === adjunta.trim();
@@ -353,10 +374,25 @@ function Conversacion({
         <button className="icono" aria-label="Hilo nuevo" title="Hilo nuevo sobre toda la memoria" onClick={nuevo}>
           {Icono.mas}
         </button>
+        {mensajes.length > 0 && (
+          <button className="crear" aria-label="Crear pregunta con este hilo" title="Crear una pregunta que guarda este hilo" onClick={() => setCreando(true)}>
+            Crear pregunta
+          </button>
+        )}
         <button className="icono" aria-label="Borrar el hilo" title="Borrar el hilo" onClick={() => void borrar()}>
           {Icono.papelera}
         </button>
       </div>
+      {creando && (
+        <FormPregunta
+          pagina={pagina}
+          fijada=""
+          crear={(datos) => crear({ ...datos, hilo: hilo.id })}
+          cerrar={() => setCreando(false)}
+          nota={`Guarda una copia de este hilo. Se crea en la página que estás leyendo, la ${pagina}. Pulsa una página citada para llevarla allí.`}
+          enfocar
+        />
+      )}
       {!repetido && (
         <p className="ambito-hilo">
           {hilo.ambito ? (

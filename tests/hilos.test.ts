@@ -277,6 +277,31 @@ test('el primer mensaje de un hilo sobre una pregunta la lleva: cita, motivo, po
   expect(inicio).toContain('Motivo: Decisión.\nPorqué: No compara alternativas.\nFormulación: ¿Por qué PostgreSQL?');
 });
 
+test('una pregunta creada desde un hilo guarda una copia de sus mensajes, que sigue al borrar el hilo y la usa el borrador', async () => {
+  const { id } = await memoria();
+  const hilo = await s.abrirHilo(id);
+  s.conversar = async () => ({ respuesta: 'Habla de PostgreSQL [p. 1].', conversacion: 'c' });
+  await hilo.enviar({ mensaje: '¿Qué base de datos usa?', pagina: 1 });
+  const { mensajes } = await s.get(hilo.ruta);
+  const pregunta = await (
+    await crearPregunta(id, { ambito: 'pagina', pagina: 1, motivo: 'decision', formulacion: '¿Por qué?', hilo: hilo.hilo.id })
+  ).json();
+  expect(pregunta.copiaHilo).toEqual(mensajes);
+
+  // What is said after, and the hilo's deletion, leave the copy as it was.
+  await hilo.enviar({ mensaje: '¿Lo justifica?', pagina: 1 });
+  await fetch(`${s.base}${hilo.ruta}`, { method: 'DELETE' });
+  const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
+  expect(preguntas[0]).not.toHaveProperty('hilo');
+  expect(preguntas[0].copiaHilo).toEqual(mensajes);
+  expect((await s.get(`/api/memorias/${id}/guion`)).preguntas[0].copiaHilo).toEqual(mensajes);
+
+  let leido: unknown;
+  s.redactarBorrador = async (e) => ((leido = e.hilo), { formulacion: 'F', contexto: 'C' });
+  await fetch(`${s.base}/api/memorias/${id}/preguntas/${pregunta.id}/borrador`, { method: 'POST' });
+  expect(leido).toEqual(mensajes);
+});
+
 test('al borrar un hilo, sus preguntas pierden el enlace pero siguen existiendo', async () => {
   const { id } = await memoria();
   const pregunta = await (await crearPregunta(id, { ambito: 'pagina', pagina: 1, motivo: 'decision', formulacion: '¿Por qué?' })).json();

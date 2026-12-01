@@ -74,7 +74,7 @@ _Avoid_: referencia
 Pregunta que sugiere la herramienta cuando el docente se la pide sobre un ámbito. No entra en el guion hasta que el docente lo decide.
 
 **Pregunta propia**:
-Pregunta que crea el docente, a partir de un texto de la memoria o de una respuesta en un hilo.
+Pregunta que crea el docente, a partir de un texto de la memoria o de un hilo; si viene de un hilo, guarda una copia de su conversación, que sigue aunque el hilo se borre.
 
 **Estado de la pregunta**:
 En el guion (el docente la llevará a la defensa), propuesta (la sugirió la herramienta y el docente aún no ha decidido) o descartada (una propuesta que el docente no quiere; la herramienta no la vuelve a proponer). La pregunta propia nace en el guion y, si el docente ya no la quiere, la borra.

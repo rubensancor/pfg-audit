@@ -80,7 +80,9 @@ export function Defensa({ id, nombre, activa, activar, irA }: Props) {
                 )}
                 {p.cita ? <blockquote>{p.cita}</blockquote> : <p className="porque">Página entera</p>}
                 {p.porque && <Texto className="porque" texto={p.porque} />}
-                {p.hilo && <HiloLeido ruta={`/api/memorias/${id}/hilos/${p.hilo}`} irA={irA} />}
+                {(p.hilo || p.copiaHilo) && (
+                  <HiloLeido ruta={p.hilo && `/api/memorias/${id}/hilos/${p.hilo}`} copia={p.copiaHilo} irA={irA} />
+                )}
                 <Apunte
                   ruta={`/api/memorias/${id}/preguntas/${p.id}/apunte`}
                   inicial={p.apunte}
@@ -97,10 +99,11 @@ export function Defensa({ id, nombre, activa, activar, irA }: Props) {
   );
 }
 
-// A pregunta's hilo, folded, to read: no box to write in.
-function HiloLeido({ ruta, irA }: { ruta: string; irA: (pagina: number) => void }) {
-  const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+// A pregunta's hilo, folded, to read: no box to write in. Without the hilo (ruta), the copy the pregunta kept of it.
+function HiloLeido({ ruta, copia = [], irA }: { ruta?: string; copia?: Mensaje[]; irA: (pagina: number) => void }) {
+  const [mensajes, setMensajes] = useState<Mensaje[]>(copia);
   useEffect(() => {
+    if (!ruta) return;
     fetch(ruta)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((h) => setMensajes(h.mensajes), () => {});

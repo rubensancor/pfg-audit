@@ -998,7 +998,7 @@ test('ni un contexto largo ni un nombre de hilo largo ensanchan las columnas: el
   await seleccionar(page, largo);
   await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
   await chat.getByRole('button', { name: 'Enviar' }).click();
-  await chat.getByRole('button', { name: 'Crear pregunta con esta respuesta' }).click();
+  await chat.getByRole('button', { name: 'Crear pregunta con este hilo' }).click();
   const nombre = 'Un nombre de hilo tan largo que no cabe en la cabecera del chat ni en la lista de hilos';
   await chat.getByRole('button', { name: 'Dame preguntas sobre esta página', exact: true }).click();
   await chat.getByLabel('Nombre del hilo').fill(nombre);
@@ -1012,7 +1012,7 @@ test('ni un contexto largo ni un nombre de hilo largo ensanchan las columnas: el
   expect(await anchos()).toEqual(antes);
 });
 
-test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen en el margen de su página', async ({ page }) => {
+test('desde el chat se piden preguntas y se crea una pregunta propia con el hilo, y aparecen en el margen de su página', async ({ page }) => {
   await cargarEnLector(page, [[['Texto de la primera página.'], ['Elegimos PostgreSQL.']], [['Texto de la segunda página.']]]);
   const chat = await abrirHilo(page);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
@@ -1025,15 +1025,31 @@ test('desde el chat se piden preguntas y se crea una pregunta propia, y aparecen
   // Text selected on the page is the chat's context, not the cita of the pregunta.
   await seleccionar(page, 'PostgreSQL');
   await expect(chat.getByTitle('PostgreSQL', { exact: true })).toBeVisible();
-  await chat.getByRole('button', { name: 'Crear pregunta con esta respuesta' }).click();
+  await chat.getByRole('button', { name: 'Crear pregunta con este hilo' }).click();
   await expect(chat.getByRole('form', { name: 'Nueva pregunta' }).locator('blockquote')).toHaveCount(0);
   await chat.getByLabel('Formulación').fill('¿Qué falta aquí?');
   await chat.getByRole('button', { name: 'Crear pregunta', exact: true }).click();
 
   const propio = grupo(page, 1).getByRole('article').filter({ hasText: '¿Qué falta aquí?' });
   await expect(propio).toContainText('Propia');
-  await expect(propio).toContainText('He propuesto 1 pregunta nueva sobre p. 1.');
   await expect(propio.locator('blockquote')).toHaveCount(0);
+  // The hilo goes with it in one line, not as its porqué; the line opens it in the chat.
+  await expect(propio).not.toContainText('He propuesto 1 pregunta nueva');
+  const linea = propio.getByRole('button', { name: /Dame preguntas sobre esta página/ });
+  await expect(linea).toContainText('2 mensajes');
+  await expect(propio.getByRole('button', { name: 'Ver el hilo' })).toHaveCount(0);
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
+  await linea.click();
+  await expect(chat.getByRole('region', { name: 'Hilo: Dame preguntas sobre esta página' })).toBeVisible();
+
+  // With the hilo deleted, the line opens the copy the pregunta kept, to read.
+  page.once('dialog', (d) => d.accept());
+  await chat.getByRole('button', { name: 'Borrar el hilo' }).click();
+  await expect(propio.getByRole('button', { name: 'Abrir un hilo' })).toBeVisible();
+  await linea.click();
+  const copia = chat.getByRole('region', { name: 'Copia del hilo: Dame preguntas sobre esta página' });
+  await expect(copia.getByRole('log')).toContainText('He propuesto 1 pregunta nueva');
+  await expect(copia.getByLabel('Mensaje')).toHaveCount(0);
 });
 
 test('se abre un hilo sobre una selección y otro sobre toda la memoria, y la marca del margen abre el suyo', async ({ page }) => {
