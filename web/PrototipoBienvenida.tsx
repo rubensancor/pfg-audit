@@ -384,6 +384,12 @@ function PantallaAntigravity({ ag, children }: { ag: Antigravity; children: Reac
           </li>
         ))}
       </ol>
+      {ag.estado !== 'listo' && (
+        <p className="proto-nota">
+          Sin Antigravity puedes leer, anotar y hacer el recorrido. Si lo dejas para más tarde, lo retomas desde el aviso de arriba a la
+          derecha.
+        </p>
+      )}
       <div className="proto-botones">{children}</div>
     </section>
   );
