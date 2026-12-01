@@ -1,6 +1,7 @@
 import { useEffect, useState, type DragEvent } from 'react';
 import type { ResumenMemoria } from '../server/almacen.ts';
 import type { Disponibilidad } from '../server/modelo.ts';
+import { Atril } from './Atril.tsx';
 import { Lector } from './Lector.tsx';
 import { guardar, leer } from './preferencias.ts';
 
@@ -170,7 +171,10 @@ export function App() {
               <button onClick={() => setAbierta(m.id)}>
                 {m.nombre}{' '}
                 <span className="n">
-                  <span aria-hidden="true">{m.enGuion > 0 ? `${m.enGuion} ✓` : '0'}</span>
+                  <span aria-hidden="true">
+                    {m.enGuion}
+                    {m.enGuion > 0 && <Atril tamano={12} />}
+                  </span>
                   <span className="solo-lectores">{enGuion(m)}</span>
                 </span>
               </button>

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } f
 import { createPortal } from 'react-dom';
 import { describirAmbito, tituloDe, tituloVisible, type Mensaje, type ResumenHilo } from '../server/chat.ts';
 import { TarjetaAnotacion, type Anotaciones } from './Anotaciones.tsx';
+import { Atril } from './Atril.tsx';
 import type { Anotacion } from '../server/anotaciones.ts';
 import { seccionDe, type Marcador } from './Indice.tsx';
 import { Texto } from './Texto.tsx';
@@ -461,9 +462,7 @@ function TarjetaPregunta({
       {/* The lectern of the modo defensa: this pregunta is in the guion. */}
       {enGuion && (
         <span className="en-guion" title="En el guion">
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-            <path d="M3 4.5h12l-1.5 3h-9zM9 7.5V15M6 15h6" />
-          </svg>
+          <Atril />
           <span className="solo-lectores">En el guion</span>
         </span>
       )}
