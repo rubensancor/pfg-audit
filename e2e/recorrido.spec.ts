@@ -1,8 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// As the first time: nothing remembered, so the recorrido has not been done (the other tests start with it done).
-test.use({ storageState: { cookies: [], origins: [] } });
-
 const recorrido = (page: Page) => page.getByRole('dialog', { name: 'Recorrido' });
 const siguiente = (page: Page) => recorrido(page).getByRole('button', { name: 'Siguiente' }).click();
 const enLaPagina = (page: Page) => page.locator('.pagina');
@@ -84,54 +81,61 @@ async function hacerElRecorrido(page: Page) {
   await expect(page.getByRole('main').getByRole('heading', { name: 'Memorias' })).toBeVisible();
 }
 
-test('la primera vez empieza solo, sobre la memoria de ejemplo, y funciona de principio a fin; la segunda no empieza', async ({ page }) => {
-  await page.goto('/');
-  await hacerElRecorrido(page);
+const ventana = (page: Page) => page.getByRole('dialog', { name: 'Bienvenida' });
 
-  await page.reload();
-  await expect(pestana(page).first()).toBeVisible();
-  await expect(recorrido(page)).toHaveCount(0);
+test.describe('la primera vez', () => {
+  // Nothing remembered: the bienvenida opens, and the recorrido starts from it.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('el recorrido empieza desde la bienvenida, sobre la memoria de ejemplo, y funciona de principio a fin', async ({ page }) => {
+    await page.goto('/');
+    await ventana(page).getByRole('button', { name: 'Empezar', exact: true }).click();
+    await ventana(page).getByRole('button', { name: 'Empezar el recorrido' }).click();
+    await hacerElRecorrido(page);
+
+    await ventana(page).getByRole('button', { name: 'Empezar a usar PFG Audit' }).click();
+    await page.reload();
+    await expect(pestana(page).first()).toBeVisible();
+    await expect(recorrido(page)).toHaveCount(0);
+    await expect(ventana(page)).toHaveCount(0);
+  });
+
+  for (const estado of ['no-instalado', 'sin-sesion'] as const) {
+    test(`con Antigravity en ${estado}, el recorrido se puede hacer`, async ({ page }) => {
+      await page.route('**/api/antigravity', (r) => r.fulfill({ json: { estado } }));
+      await page.route('**/api/antigravity/instalar', (r) => r.fulfill({ json: { estado: 'instalando' } }));
+      await page.goto('/');
+      await ventana(page).getByRole('button', { name: 'Empezar', exact: true }).click();
+      await ventana(page).getByRole('button', { name: 'Empezar el recorrido' }).click();
+
+      await hacerElRecorrido(page);
+    });
+  }
 });
 
-test('«Saltar» cierra el recorrido, y ya no empieza solo', async ({ page }) => {
+test('«Saltar» cierra el recorrido', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Ayuda' }).click();
+  await page.getByRole('menu', { name: 'Ayuda' }).getByRole('menuitem', { name: 'Repetir el recorrido' }).click();
   await expect(recorrido(page)).toBeVisible();
 
   await recorrido(page).getByRole('button', { name: 'Saltar' }).click();
   await expect(recorrido(page)).toHaveCount(0);
   await expect(ancla(page)).toHaveCount(0);
-
-  await page.reload();
-  await expect(pestana(page).first()).toBeVisible();
-  await expect(recorrido(page)).toHaveCount(0);
 });
 
 test('el recorrido se repite desde el icono de ayuda, con la memoria de ejemplo como venía', async ({ page }) => {
   await page.goto('/');
-  await recorrido(page).getByRole('button', { name: 'Saltar' }).click();
-  // The docente deletes the memoria de ejemplo.
-  await page.getByRole('button', { name: 'Todas las memorias' }).click();
+  // The docente deletes the memoria de ejemplo, from the inicio.
   page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Borrar Memoria de ejemplo.pdf' }).click();
-  await expect(pestana(page)).toHaveCount(0);
+  await page.getByRole('main').getByRole('button', { name: 'Borrar Memoria de ejemplo.pdf' }).click();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Borrar Memoria de ejemplo.pdf' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Ayuda' }).click();
   await page.getByRole('menu', { name: 'Ayuda' }).getByRole('menuitem', { name: 'Repetir el recorrido' }).click();
 
   await expect(pestana(page)).toHaveText(/Memoria de ejemplo/);
   await hacerElRecorrido(page);
+  // Repeated from the ayuda, it doesn't bring the bienvenida back.
+  await expect(ventana(page)).toHaveCount(0);
 });
-
-for (const estado of ['no-instalado', 'sin-sesion'] as const) {
-  test(`con la bienvenida en ${estado}, el recorrido se puede hacer`, async ({ page }) => {
-    await page.route('**/api/antigravity', (r) => r.fulfill({ json: { estado } }));
-    await page.route('**/api/antigravity/instalar', (r) => r.fulfill({ json: { estado: 'instalando' } }));
-    await page.goto('/');
-    await recorrido(page).getByRole('button', { name: 'Saltar' }).click();
-
-    const bienvenida = page.getByRole('region', { name: 'Bienvenida' });
-    await bienvenida.getByRole('button', { name: 'Hacer el recorrido' }).click();
-
-    await hacerElRecorrido(page);
-  });
-}
