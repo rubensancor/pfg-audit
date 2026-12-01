@@ -9,4 +9,4 @@ La herramienta es una app web local propia, en TypeScript, con el PDF en el cent
 
 ## Consequences
 
-Cada docente necesita `agy` instalado y la sesión iniciada con su cuenta institucional, y la cuota de Antigravity limita cuántas memorias puede preparar. `agy` no recibe PDF, así que el texto se extrae página a página antes de enviarlo.
+Cada docente necesita `agy` instalado y la sesión iniciada con su cuenta institucional; la herramienta lo instala y le lleva a iniciar sesión (ADR 0006). La cuota de Antigravity limita cuántas memorias puede preparar. `agy` no recibe PDF, así que el texto se extrae página a página antes de enviarlo.
