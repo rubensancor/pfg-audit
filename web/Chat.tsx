@@ -326,6 +326,8 @@ function Conversacion({
     setError(undefined);
     const enviado: Mensaje = { rol: 'docente', texto: texto.trim(), pagina, ...(adjunta && { seleccion: adjunta }) };
     setPendiente(enviado);
+    setTexto('');
+    setAdjunta('');
     try {
       const res = await fetch(`${ruta}/mensajes`, {
         method: 'POST',
@@ -336,11 +338,12 @@ function Conversacion({
       if (!res.ok) throw new Error(respuesta.error);
       setMensajes((m) => [...m, enviado, respuesta]);
       if (preguntas) alRecibirPreguntas(preguntas);
-      setTexto('');
-      setAdjunta('');
       if (!hilo.titulo) void hilos.recargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se ha podido enviar el mensaje.');
+      // Give the failed message back, unless something new was typed meanwhile.
+      setTexto((t) => t || enviado.texto);
+      setAdjunta((a) => a || (enviado.seleccion ?? ''));
     } finally {
       setPendiente(undefined);
     }

@@ -1110,6 +1110,7 @@ test('con una respuesta en curso, cambiar de memoria y volver muestra el mensaje
   await chat.getByLabel('Mensaje').fill('Contesta despacio');
   await chat.getByRole('button', { name: 'Enviar' }).click();
   await expect(chat.getByText('Pensando…')).toBeVisible();
+  await expect(chat.getByLabel('Mensaje')).toHaveValue('');
 
   await cargarEnLector(page, [[['Texto de la segunda memoria.']]]);
   await expect(enLaPagina(page).getByText('Texto de la segunda memoria.')).toBeVisible();
