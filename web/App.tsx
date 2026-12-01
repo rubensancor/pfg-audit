@@ -75,8 +75,10 @@ export function App() {
       await actualizarLista();
       abrir(id);
       setPaso(0);
+      return true;
     } catch {
       setError('No se ha podido preparar la memoria de ejemplo para el recorrido.');
+      return false;
     }
   }
   // The recorrido ends at the inicio, so the docente doesn't leave the memoria open.
@@ -162,7 +164,6 @@ export function App() {
     </ul>
   );
 
-
   return (
     <div className="app" onDragOver={(e) => conArchivos(e) && e.preventDefault()} onDrop={soltar}>
       <input
@@ -232,10 +233,14 @@ export function App() {
           ag={ag}
           {...bienvenida}
           pasar={(pantalla) => setBienvenida({ pantalla, sola: false })}
-          recorrer={() => {
+          recorrer={async () => {
             setBienvenida(undefined);
             setDesdeBienvenida(true);
-            void recorrer();
+            // Without the recorrido, back to the bienvenida where the docente was.
+            if (!(await recorrer())) {
+              setDesdeBienvenida(false);
+              setBienvenida({ pantalla: 'recorrido', sola: false });
+            }
           }}
           cerrar={cerrarBienvenida}
         />

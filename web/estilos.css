@@ -1980,7 +1980,7 @@ button.enviar {
   background: var(--fondo);
 }
 
-.portada {
+.cubierta-ejemplo {
   display: grid;
   gap: 4px;
   padding: 28px 22px;
@@ -1991,7 +1991,7 @@ button.enviar {
   font-size: 17px;
 }
 
-.portada small {
+.cubierta-ejemplo small {
   font-family: var(--sans);
   font-size: 12px;
   color: var(--suave);

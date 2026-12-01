@@ -136,4 +136,6 @@ test('el recorrido se repite desde el icono de ayuda, con la memoria de ejemplo 
 
   await expect(pestana(page)).toHaveText(/Memoria de ejemplo/);
   await hacerElRecorrido(page);
+  // Repeated from the ayuda, it doesn't bring the bienvenida back.
+  await expect(ventana(page)).toHaveCount(0);
 });

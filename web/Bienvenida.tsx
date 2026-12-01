@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Disponibilidad } from '../server/modelo.ts';
+import { PASOS } from './Recorrido.tsx';
 
 const ESPERA_MS = 2000;
 
@@ -106,7 +107,14 @@ export function Bienvenida({
   const i = PANTALLAS.indexOf(pantalla);
   return (
     // Escape doesn't close it: the docente leaves it with its own buttons.
-    <dialog ref={ref} className="bienvenida no-imprimir" aria-label="Bienvenida" onCancel={(e) => e.preventDefault()}>
+    // A second Escape in a row may close it anyway (the browser's close watcher): then it opens again.
+    <dialog
+      ref={ref}
+      className="bienvenida no-imprimir"
+      aria-label="Bienvenida"
+      onCancel={(e) => e.preventDefault()}
+      onClose={(e) => e.currentTarget.showModal()}
+    >
       {!sola && (
         <ol className="puntos" aria-label={`Paso ${i + 1} de ${PANTALLAS.length}`}>
           {PANTALLAS.map((p, j) => (
@@ -156,13 +164,13 @@ function Intro({ empezar }: { empezar: () => void }) {
 function PantallaRecorrido({ recorrer, saltar }: { recorrer: () => void; saltar: () => void }) {
   return (
     <section>
-      <div className="portada" aria-hidden="true">
+      <div className="cubierta-ejemplo" aria-hidden="true">
         <b>Sistema de control del Parque Isla Nublada</b>
         <small>Memoria de ejemplo · PFG inventado</small>
       </div>
       <h2>Practica con una memoria de ejemplo</h2>
       <p>
-        Un recorrido de 7 pasos por un PFG inventado: seleccionar un texto, pedir preguntas, llevarlas al guion, abrir un hilo,
+        Un recorrido de {PASOS.length} pasos por un PFG inventado: seleccionar un texto, pedir preguntas, llevarlas al guion, abrir un hilo,
         anotar y entrar en el modo defensa.
       </p>
       <p className="aparte">No necesita Antigravity ni gasta nada: las respuestas del agente vienen escritas.</p>
@@ -178,7 +186,7 @@ function PantallaRecorrido({ recorrer, saltar }: { recorrer: () => void; saltar:
   );
 }
 
-const PASOS = ['Instalar Antigravity', 'Iniciar sesión con tu cuenta de Deusto', 'Comprobar tu licencia'];
+const PASOS_ANTIGRAVITY = ['Instalar Antigravity', 'Iniciar sesión con tu cuenta de Deusto', 'Comprobar tu licencia'];
 
 // The step each estado is at; error has none, it can happen at any of them.
 const PASO: Record<Disponibilidad['estado'], number | undefined> = {
@@ -249,7 +257,7 @@ function PantallaAntigravity({ ag, sola, cerrar }: { ag: Antigravity; sola: bool
         <p role="status">Comprobando Antigravity…</p>
       ) : (
         <ol className="pasos-antigravity">
-          {PASOS.map((t, i) => (
+          {PASOS_ANTIGRAVITY.map((t, i) => (
             <li key={t} className={paso !== undefined && i < paso ? 'hecho' : i === paso ? 'actual' : undefined} aria-current={i === paso ? 'step' : undefined}>
               <span className="numero" aria-hidden="true">
                 {paso !== undefined && i < paso ? '✓' : i + 1}

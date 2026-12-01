@@ -22,12 +22,15 @@ test('la primera vez sale la ventana de bienvenida, que bloquea la herramienta; 
   // Modal: the bar behind it can't be used, and Escape doesn't close it.
   expect(await ventana(page).evaluate((d) => d.matches(':modal'))).toBe(true);
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   await expect(ventana(page)).toBeVisible();
 
   await ventana(page).getByRole('button', { name: 'Empezar', exact: true }).click();
   await ventana(page).getByRole('button', { name: 'Saltar el recorrido' }).click();
   await ventana(page).getByRole('button', { name: 'Lo haré más tarde' }).click();
   await expect(ventana(page)).toHaveCount(0);
+  // Nothing under the bar pushes the tool down: the page itself doesn't scroll.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
 
   await page.reload();
   await expect(page.getByRole('list', { name: 'Memorias abiertas' })).toBeAttached();
