@@ -1,4 +1,5 @@
 // Domain rules for preguntas. No Node imports: the reader shares this module.
+import type { Mensaje } from './chat.ts';
 import type { Pagina } from './extraccion.ts';
 
 export const MOTIVOS = {
@@ -19,6 +20,7 @@ const ESTADOS = ['guion', 'propuesta', 'descartada'] as const;
 
 // contexto: what the docente tells the estudiante before the formulación; empty until they write one.
 // hilo: the hilo it comes from, if any; lost when that hilo is deleted.
+// copiaHilo: that hilo's messages when the pregunta was created from it; kept when the hilo is deleted.
 export type Pregunta = PreguntaCandidata & {
   id: string;
   contexto: string;
@@ -26,6 +28,7 @@ export type Pregunta = PreguntaCandidata & {
   estado: (typeof ESTADOS)[number];
   repreguntas: string[];
   hilo?: string;
+  copiaHilo?: Mensaje[];
 };
 
 // What the docente can change of a pregunta. Only the docente writes repreguntas.
@@ -170,7 +173,9 @@ function estaEn(cita: string, texto: string): boolean {
   return posicion(cita, texto) >= 0;
 }
 
-export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'porque' | 'contexto' | 'formulacion' | 'repreguntas' | 'hilo'> & { cita?: string };
+export type EntradaGuion = Pick<Pregunta, 'id' | 'pagina' | 'motivo' | 'porque' | 'contexto' | 'formulacion' | 'repreguntas' | 'hilo' | 'copiaHilo'> & {
+  cita?: string;
+};
 
 // The preguntas in the guion, in reading order: by page and, within a page, by where the quote is.
 // A pregunta de página entera has no quote and goes first on its page.
@@ -180,7 +185,7 @@ export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] 
     .filter((p) => p.estado === 'guion')
     .map((p) => ({ p, inicio: posicion(p.cita, textoDe.get(p.pagina) ?? '') }))
     .sort((a, b) => a.p.pagina - b.p.pagina || a.inicio - b.inicio)
-    .map(({ p: { id, pagina, cita, motivo, porque, contexto, formulacion, repreguntas, hilo } }) => ({
+    .map(({ p: { id, pagina, cita, motivo, porque, contexto, formulacion, repreguntas, hilo, copiaHilo } }) => ({
       id,
       pagina,
       ...(cita && { cita }),
@@ -190,6 +195,7 @@ export function guion(preguntas: Pregunta[], paginas: Pagina[]): EntradaGuion[] 
       formulacion,
       repreguntas,
       ...(hilo && { hilo }),
+      ...(copiaHilo && { copiaHilo }),
     }));
 }
 

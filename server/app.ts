@@ -104,7 +104,7 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const datos = await c.req.json().catch(() => undefined);
     const pregunta = crearPropio(datos, memoria.paginas);
     if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
-    // Created from an answer in a hilo: it comes from that hilo.
+    // Created from a hilo: it comes from that hilo and keeps a copy of it.
     // Created from an anotación: it becomes the pregunta, so it is deleted.
     const { hilo, anotacion } = (datos ?? {}) as Record<string, unknown>;
     if (hilo !== undefined && typeof hilo !== 'string') return c.json(noExisteHilo, 400);
@@ -113,8 +113,10 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     // is never linked, and an anotación converted twice gives a single pregunta.
     const error = await enCola(async () => {
       if (hilo !== undefined) {
-        if (!(await buscarHilo(memoria, hilo))) return noExisteHilo;
+        const origen = await buscarHilo(memoria, hilo);
+        if (!origen) return noExisteHilo;
         pregunta.hilo = hilo;
+        if (origen.mensajes.length) pregunta.copiaHilo = origen.mensajes.map((m) => marcarRangos(m, memoria.paginas));
       }
       if (anotacion !== undefined && !(await borrarAnotacion(memoria, anotacion))) return noExisteAnotacion;
       await almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]);
@@ -212,14 +214,15 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return c.body(null, 204);
   });
 
-  // A borrador of the pregunta's formulación and contexto, from its hilo if it has one with messages.
+  // A borrador of the pregunta's formulación and contexto, from its hilo if it has one with messages,
+  // or from the copy of a hilo deleted since.
   // Never saved: the docente edits it and saves it like any other change.
   app.post('/api/memorias/:id/preguntas/:pregunta/borrador', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     const pregunta = await buscarPregunta(memoria, c.req.param('pregunta'));
     if (!pregunta) return c.json(noExistePregunta, 404);
-    const hilo = pregunta.hilo ? (await buscarHilo(memoria, pregunta.hilo))?.mensajes : undefined;
+    const hilo = (pregunta.hilo ? (await buscarHilo(memoria, pregunta.hilo))?.mensajes : undefined) ?? pregunta.copiaHilo;
     try {
       const borrador = await modelo.redactarBorrador({
         paginas: memoria.paginas,

@@ -915,6 +915,41 @@ article.anotacion,
   font-size: 0.9rem;
 }
 
+/* The hilo a pregunta comes from, in one line however long it is. */
+.linea-hilo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 4px 8px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: var(--fondo);
+  color: var(--texto);
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.linea-hilo:hover {
+  border-color: var(--acento);
+}
+
+.linea-hilo .titulo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.linea-hilo small {
+  flex: none;
+  color: var(--suave);
+}
+
 .pregunta blockquote {
   padding-left: 0.5rem;
   border-left: 3px solid var(--borde);
@@ -1144,6 +1179,28 @@ ul.hilos {
 .chat button.icono:hover {
   background: var(--fondo);
   color: var(--texto);
+}
+
+.cab-hilo .crear {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  background: none;
+  color: var(--acento);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.cab-hilo .crear:hover {
+  border-color: var(--acento);
+}
+
+/* The form of a pregunta with the hilo, under its header: as tall as it needs, not the whole column. */
+.hilo > .pregunta-nueva {
+  flex: none;
+  margin-bottom: 0.5rem;
 }
 
 /* The hilo's name reads as text; a click turns it into a box to change it. */
