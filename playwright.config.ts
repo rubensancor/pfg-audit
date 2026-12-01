@@ -2,6 +2,8 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: 'e2e',
+  // A test.only left behind would run alone and leave CI green.
+  forbidOnly: !!process.env.CI,
   use: { baseURL: 'http://127.0.0.1:5181' },
   webServer: {
     command: 'rm -rf .e2e-datos && vite build && node e2e/servidor.ts',
