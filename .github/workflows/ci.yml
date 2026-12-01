@@ -1,0 +1,24 @@
+# Typecheck, Vitest and the Playwright e2e (against the model double) on every push and PR to main.
+# The agy contract test skips itself here: it only runs with PFG_AUDIT_AGY set, by hand.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run e2e
