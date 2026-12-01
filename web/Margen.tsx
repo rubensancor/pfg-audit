@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } f
 import { createPortal } from 'react-dom';
 import { describirAmbito, tituloDe, tituloVisible, type Mensaje, type ResumenHilo } from '../server/chat.ts';
 import { TarjetaAnotacion, type Anotaciones } from './Anotaciones.tsx';
+import type { Anotacion } from '../server/anotaciones.ts';
 import { seccionDe, type Marcador } from './Indice.tsx';
 import { Texto } from './Texto.tsx';
 import type { Borrador } from '../server/modelo.ts';
@@ -594,6 +595,7 @@ export function Margen({
   hilos,
   abrirHilo,
   abrirHiloSobre,
+  abrirHiloSobreAnotacion,
   leerCopia,
   anotaciones,
 }: {
@@ -602,6 +604,7 @@ export function Margen({
   abrirHilo: (hilo: string) => void;
   leerCopia: (mensajes: Mensaje[]) => void;
   abrirHiloSobre: (pregunta: Pregunta) => Promise<void>;
+  abrirHiloSobreAnotacion: (anotacion: Anotacion) => Promise<void>;
   estado?: Estado;
   marcadores: Marcador[];
   pagina: number;
@@ -662,10 +665,10 @@ export function Margen({
   const marcados = FILTROS[filtro].hilos ? conAmbito : [];
   const cuenta = (f: (typeof FILTROS)[keyof typeof FILTROS]) =>
     estado.preguntas.filter(f.cumple).length + (f.anotaciones ? anotaciones.anotaciones!.length : 0) + (f.hilos ? conAmbito.length : 0);
-  // A link to a hilo deleted since the preguntas were loaded no longer counts.
-  const hiloDe = (p: Pregunta) => {
-    const suyo = p.hilo ? hilos.find((h) => h.id === p.hilo) : undefined;
-    return { tiene: !!suyo, titulo: suyo && tituloVisible(suyo, hilos), abrir: async () => (suyo ? abrirHilo(suyo.id) : abrirHiloSobre(p)) };
+  // A link to a hilo deleted since the preguntas or anotaciones were loaded no longer counts.
+  const hiloDe = <T extends { hilo?: string }>(x: T, abrirSobre: (x: T) => Promise<void>) => {
+    const suyo = x.hilo ? hilos.find((h) => h.id === x.hilo) : undefined;
+    return { tiene: !!suyo, titulo: suyo && tituloVisible(suyo, hilos), abrir: async () => (suyo ? abrirHilo(suyo.id) : abrirSobre(x)) };
   };
   // The pages with preguntas, anotaciones or hilos, and the current one even without, so it always has its group.
   const paginasConPreguntas = [
@@ -741,6 +744,7 @@ export function Margen({
                   crear={crear}
                   ir={() => irACita(a)}
                   deOtraPagina={n !== pagina}
+                  hilo={hiloDe(a, abrirHiloSobreAnotacion)}
                 />
               ))}
             {visibles
@@ -754,7 +758,7 @@ export function Margen({
                   borrador={borrador}
                   ir={() => irACita(p)}
                   deOtraPagina={n !== pagina}
-                  hilo={hiloDe(p)}
+                  hilo={hiloDe(p, abrirHiloSobre)}
                   leerCopia={leerCopia}
                 />
               ))}

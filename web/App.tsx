@@ -11,8 +11,6 @@ const ESTADOS: Record<Disponibilidad['estado'], string> = {
   error: 'No se ha podido comprobar Antigravity.',
 };
 
-type Tema = 'claro' | 'oscuro';
-
 const enGuion = (m: ResumenMemoria) => `${m.enGuion} en el guion`;
 
 // Never a memoria's id (those are UUIDs).
@@ -29,15 +27,9 @@ export function App() {
   const [abierta, setAbierta] = useState<string | undefined>(() => leer('pestana-actual', undefined));
   const [error, setError] = useState<string>();
   const [cargando, setCargando] = useState(false);
-  const [tema, setTema] = useState<Tema | undefined>(() => leer('tema', undefined));
 
   useEffect(() => guardar('pestanas', abiertas), [abiertas]);
   useEffect(() => guardar('pestana-actual', abierta ?? null), [abierta]);
-  useEffect(() => {
-    if (tema) document.documentElement.dataset.tema = tema;
-    guardar('tema', tema ?? null);
-  }, [tema]);
-  const temaVisto = tema ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro');
 
   async function actualizarLista() {
     const lista: ResumenMemoria[] = await (await fetch('/api/memorias')).json();
@@ -199,14 +191,6 @@ export function App() {
           </label>
         </div>
         {listo && estado}
-        <div className="tema" role="group" aria-label="Tema">
-          <button aria-label="Tema claro" aria-pressed={temaVisto === 'claro'} onClick={() => setTema('claro')}>
-            ☀
-          </button>
-          <button aria-label="Tema oscuro" aria-pressed={temaVisto === 'oscuro'} onClick={() => setTema('oscuro')}>
-            ☾
-          </button>
-        </div>
       </header>
       {!listo && estado}
       {(error || cargando) && (

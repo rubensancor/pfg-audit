@@ -85,7 +85,7 @@ Lo que el docente prepara para seguir a la respuesta del estudiante y comprobar 
 _Avoid_: follow-up, contrapregunta
 
 **Anotación**:
-Texto de la memoria que el docente selecciona al leer para fijarse en él, con un comentario suyo si quiere, sin que sea una pregunta. Siempre se ancla a una selección, nunca a un párrafo ni a una página. Solo la ve el docente: no va a la defensa, pero puede convertirla después en una pregunta propia.
+Texto de la memoria que el docente selecciona al leer para fijarse en él, con un comentario suyo si quiere, sin que sea una pregunta. Siempre se ancla a una selección, nunca a un párrafo ni a una página. Solo la ve el docente: no va a la defensa, pero puede abrir un hilo sobre su cita (el comentario no llega al agente) y convertirla después en una pregunta propia, que se lleva ese hilo.
 _Avoid_: nota, comentario, resaltado
 
 **Hilo**:

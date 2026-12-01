@@ -423,6 +423,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                   abrirHilo={hilos.abrir}
                   leerCopia={hilos.leerCopia}
                   abrirHiloSobre={async (p) => ligar(p.id, (await hilos.nuevo({ pregunta: p.id })).id)}
+                  abrirHiloSobreAnotacion={async (a) => anotaciones.ligar(a.id, (await hilos.nuevo({ anotacion: a.id })).id)}
                   anotaciones={anotaciones}
                 />
               )}

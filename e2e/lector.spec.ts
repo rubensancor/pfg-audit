@@ -266,21 +266,6 @@ test('si Antigravity no está listo, se ve el aviso con el motivo', async ({ pag
   await expect(estado.getByRole('button', { name: 'Volver a comprobar' })).toBeVisible();
 });
 
-test('el interruptor fija el tema y se recuerda al recargar', async ({ page }) => {
-  await page.goto('/');
-  const fondo = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
-  const claro = await fondo();
-
-  await page.getByRole('button', { name: 'Tema oscuro' }).click();
-  await expect(page.getByRole('button', { name: 'Tema oscuro' })).toHaveAttribute('aria-pressed', 'true');
-  const oscuro = await fondo();
-  expect(oscuro).not.toBe(claro);
-
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Tema oscuro' })).toHaveAttribute('aria-pressed', 'true');
-  expect(await fondo()).toBe(oscuro);
-});
-
 test('cada pregunta aparece en el grupo de su página, con su motivo, y el grupo actual sigue a la página', async ({ page }) => {
   await cargarConPreguntas(page, [[['Texto de la primera página.']], [['Texto de la segunda página.']]]);
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
@@ -621,17 +606,11 @@ test('el guion impreso es la hoja entera, sin la memoria, los hilos ni los contr
   await defensa(page).click();
   await hoja(page).getByRole('textbox', { name: 'Apunte', exact: true }).first().fill('Lo explica con sus palabras.');
   await expect(hoja(page).getByText('Guardado')).toHaveCount(1);
-  // It is printed with the browser's own printing.
-  await page.evaluate(() => (window.print = () => document.body.setAttribute('data-impreso', '')));
-  await hoja(page).getByRole('button', { name: 'Imprimir el guion' }).click();
-  await expect(page.locator('body')).toHaveAttribute('data-impreso');
-
   await page.emulateMedia({ media: 'print' });
 
   await expect(enLaPagina(page).first()).toBeHidden();
   await expect(defensa(page)).toBeHidden();
   await expect(campoPagina(page)).toBeHidden();
-  await expect(hoja(page).getByRole('button', { name: 'Imprimir el guion' })).toBeHidden();
   await expect(hoja(page).getByText(/Hilo · \d+ mensajes/)).toBeHidden();
   // Hidden textboxes leave the accessibility tree, so they are found by their tag.
   await expect(hoja(page).locator('textarea')).toHaveCount(3);
@@ -1130,6 +1109,22 @@ test('«Ver el hilo» desde una pregunta abre su conversación, y sobre una preg
   await suelta.getByRole('button', { name: 'Abrir un hilo' }).click();
   await expect(chat.getByText('Página 2 · «Texto de la segunda página.»')).toBeVisible();
   await expect(suelta.getByRole('button', { name: 'Ver el hilo' })).toBeVisible();
+});
+
+test('desde una anotación se abre un hilo sobre su cita, y después «Ver el hilo» vuelve a él', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  const anotacion = await anotar(page, 'PostgreSQL');
+
+  await anotacion.getByRole('button', { name: 'Abrir un hilo' }).click();
+  await expect(chat.getByRole('region', { name: 'Hilo: Hilo nuevo #1' })).toBeVisible();
+  await expect(chat.getByText('Página 1 · «PostgreSQL»')).toBeVisible();
+
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
+  await anotacion.getByRole('button', { name: 'Ver el hilo' }).click();
+  await expect(chat.getByRole('region', { name: 'Hilo: Hilo nuevo #1' })).toBeVisible();
+  await chat.getByRole('button', { name: 'Volver a los hilos' }).click();
+  await expect(chat.getByRole('list', { name: 'Hilos' }).getByRole('listitem')).toHaveCount(1);
 });
 
 test('con una respuesta en curso, cambiar de memoria y volver muestra el mensaje y «Pensando…»', async ({ page }) => {

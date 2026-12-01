@@ -105,6 +105,46 @@ test('una pregunta desde una anotación que ya no existe no se crea', async () =
   expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas).toEqual([]);
 });
 
+test('un hilo abierto sobre una anotación queda ligado a ella, con su cita como ámbito y sin llevar al agente su comentario', async () => {
+  const { id, anotar, anotaciones } = await conMemoria();
+  const anotacion = await (await anotar({ pagina: 1, cita: 'PostgreSQL frente', comentario: 'Mi nota privada.' })).json();
+  const recibidas: string[] = [];
+  s.conversar = async (e) => {
+    recibidas.push(JSON.stringify(e));
+    return { respuesta: 'Bien.', conversacion: 'c' };
+  };
+
+  const abierto = await s.abrirHilo(id, { anotacion: anotacion.id });
+
+  expect(abierto.res.status).toBe(201);
+  expect(abierto.hilo.ambito).toEqual({ tipo: 'seleccion', pagina: 1, cita: 'PostgreSQL frente' });
+  expect(await anotaciones()).toEqual([{ ...anotacion, hilo: abierto.hilo.id }]);
+  await abierto.enviar({ mensaje: '¿Qué le pregunto?', pagina: 1 });
+  expect(recibidas[0]).not.toContain('Mi nota privada.');
+
+  expect((await s.abrirHilo(id, { anotacion: anotacion.id })).res.status).toBe(409);
+  expect((await s.abrirHilo(id, { anotacion: 'no-existe' })).res.status).toBe(404);
+
+  // Deleted, its anotación stays without the link and can open another.
+  await fetch(`${s.base}${abierto.ruta}`, { method: 'DELETE' });
+  expect(await anotaciones()).toEqual([anotacion]);
+  expect((await s.abrirHilo(id, { anotacion: anotacion.id })).res.status).toBe(201);
+});
+
+test('la pregunta creada desde una anotación con hilo se lleva ese hilo y su copia', async () => {
+  const { id, anotar } = await conMemoria();
+  const anotacion = await (await anotar({ pagina: 1, cita: 'PostgreSQL' })).json();
+  s.conversar = async () => ({ respuesta: 'Bien.', conversacion: 'c' });
+  const abierto = await s.abrirHilo(id, { anotacion: anotacion.id });
+  await abierto.enviar({ mensaje: '¿Qué le pregunto?', pagina: 1 });
+
+  const datos = { ambito: 'seleccion', pagina: 1, cita: 'PostgreSQL', motivo: 'decision', formulacion: '¿Por qué?', anotacion: anotacion.id };
+  const pregunta = await (await fetch(`${s.base}/api/memorias/${id}/preguntas`, { method: 'POST', body: JSON.stringify(datos) })).json();
+
+  expect(pregunta.hilo).toBe(abierto.hilo.id);
+  expect(pregunta.copiaHilo).toHaveLength(2);
+});
+
 test('las anotaciones de una memoria que no existe dan 404', async () => {
   const ruta = `${s.base}/api/memorias/00000000-0000-0000-0000-000000000000/anotaciones`;
   expect((await fetch(ruta)).status).toBe(404);

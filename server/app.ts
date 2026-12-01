@@ -105,20 +105,23 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const pregunta = crearPropio(datos, memoria.paginas);
     if (typeof pregunta === 'string') return c.json({ error: pregunta }, 400);
     // Created from a hilo: it comes from that hilo and keeps a copy of it.
-    // Created from an anotación: it becomes the pregunta, so it is deleted.
+    // Created from an anotación: it becomes the pregunta, so it is deleted, and its hilo becomes the pregunta's.
     const { hilo, anotacion } = (datos ?? {}) as Record<string, unknown>;
     if (hilo !== undefined && typeof hilo !== 'string') return c.json(noExisteHilo, 400);
     if (anotacion !== undefined && typeof anotacion !== 'string') return c.json(noExisteAnotacion, 400);
     // The hilo and the anotación are checked in the same write that saves the pregunta, so one deleted meanwhile
     // is never linked, and an anotación converted twice gives a single pregunta.
     const error = await enCola(async () => {
-      if (hilo !== undefined) {
-        const origen = await buscarHilo(memoria, hilo);
+      const anotada = anotacion === undefined ? undefined : (await almacen.anotaciones(memoria.id)).find((a) => a.id === anotacion);
+      if (anotacion !== undefined && !anotada) return noExisteAnotacion;
+      const deHilo = hilo ?? anotada?.hilo;
+      if (deHilo !== undefined) {
+        const origen = await buscarHilo(memoria, deHilo);
         if (!origen) return noExisteHilo;
-        pregunta.hilo = hilo;
+        pregunta.hilo = deHilo;
         if (origen.mensajes.length) pregunta.copiaHilo = origen.mensajes.map((m) => marcarRangos(m, memoria.paginas));
       }
-      if (anotacion !== undefined && !(await borrarAnotacion(memoria, anotacion))) return noExisteAnotacion;
+      if (anotada) await borrarAnotacion(memoria, anotada.id);
       await almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]);
     });
     return error ? c.json(error, 400) : c.json(pregunta, 201);
@@ -257,8 +260,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     return c.json({ hilos: (await almacen.hilos(memoria.id)).map(resumen) });
   });
 
-  // Opens a hilo on an ámbito (ambito, pagina, cita, as for a pregunta), on a pregunta without hilo, which it
-  // is linked to, or, with none, on the whole memoria. Its title comes with its first message.
+  // Opens a hilo on an ámbito (ambito, pagina, cita, as for a pregunta), on a pregunta or an anotación without
+  // hilo, which it is linked to, or, with none, on the whole memoria. Its title comes with its first message.
   app.post('/api/memorias/:id/hilos', async (c) => {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
@@ -277,6 +280,23 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       });
       if (abierto === 404) return c.json(noExistePregunta, 404);
       if (abierto === 409) return c.json({ error: 'Esa pregunta ya tiene su hilo.' }, 409);
+      return c.json(resumen(abierto), 201);
+    }
+    // Unlike a pregunta's, its hilo doesn't carry it to the model: an anotación is only the docente's.
+    if (datos.anotacion !== undefined) {
+      const abierto = await enCola(async () => {
+        const anotaciones = await almacen.anotaciones(memoria.id);
+        const anotacion = anotaciones.find((a) => a.id === datos.anotacion);
+        if (!anotacion) return 404 as const;
+        if (anotacion.hilo) return 409 as const;
+        const hilo: Hilo = { id: randomUUID(), titulo: '', ambito: ambitoDePregunta(anotacion), mensajes: [] };
+        await almacen.guardarHilos(memoria.id, [...(await almacen.hilos(memoria.id)), hilo]);
+        anotacion.hilo = hilo.id;
+        await almacen.guardarAnotaciones(memoria.id, anotaciones);
+        return hilo;
+      });
+      if (abierto === 404) return c.json(noExisteAnotacion, 404);
+      if (abierto === 409) return c.json({ error: 'Esa anotación ya tiene su hilo.' }, 409);
       return c.json(resumen(abierto), 201);
     }
     const ambito = datos.ambito === undefined ? undefined : leerAmbitoHilo(datos, memoria.paginas);
@@ -365,11 +385,15 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       const quedan = sinElDe(await almacen.hilos(memoria.id), c.req.param('hilo'));
       if (!quedan) return false;
       await almacen.guardarHilos(memoria.id, quedan);
-      // Its preguntas stay, without the link.
+      // Its preguntas and anotaciones stay, without the link.
       const preguntas = await almacen.preguntas(memoria.id);
       const suyas = preguntas.filter((p) => p.hilo === c.req.param('hilo'));
       suyas.forEach((p) => delete p.hilo);
       if (suyas.length) await almacen.guardarPreguntas(memoria.id, preguntas);
+      const anotaciones = await almacen.anotaciones(memoria.id);
+      const anotadas = anotaciones.filter((a) => a.hilo === c.req.param('hilo'));
+      anotadas.forEach((a) => delete a.hilo);
+      if (anotadas.length) await almacen.guardarAnotaciones(memoria.id, anotaciones);
       return true;
     });
     return borrado ? c.body(null, 204) : c.json(noExisteHilo, 404);

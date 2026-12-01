@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "vite build && node server/index.ts",
+    "dev": "node --watch server/index.ts & vite",
     "test": "vitest run",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit"
