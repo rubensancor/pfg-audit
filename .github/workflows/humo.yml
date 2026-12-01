@@ -79,6 +79,16 @@ jobs:
           $respuesta = curl.exe -fsS --retry 30 --retry-delay 2 --retry-all-errors http://127.0.0.1:5180/api/antigravity
           $respuesta
           if ($respuesta -notmatch '"estado":"(no-instalado|instalando|sin-sesion)"') { throw 'La API de Antigravity no responde' }
+      - name: Diagnóstico si no arranca
+        if: failure()
+        run: |
+          Get-Process pfg-audit -ErrorAction SilentlyContinue | Format-List Id, Path, HasExited
+          Get-Content "$env:TEMP\pfg-audit-no-arranca.html" -ErrorAction SilentlyContinue
+          $p = Start-Process "$env:LOCALAPPDATA\Programs\PFG Audit\pfg-audit.exe" -PassThru -RedirectStandardOutput salida.txt -RedirectStandardError errores.txt
+          Start-Sleep 15
+          "HasExited: $($p.HasExited) ExitCode: $($p.ExitCode)"
+          Get-Content salida.txt, errores.txt
+          Get-Content "$env:TEMP\pfg-audit-no-arranca.html" -ErrorAction SilentlyContinue
       - name: Reinstalar conserva los datos
         run: |
           $ErrorActionPreference = 'Stop'
