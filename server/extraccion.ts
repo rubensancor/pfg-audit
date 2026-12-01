@@ -7,9 +7,10 @@ export type Pagina = { numero: number; parrafos: string[] };
 type Linea = { y: number; alto: number; texto: string };
 
 // The executable (Bun) embeds the folder with --asset next to its entry, whose URL every module has there.
+// pdf.js wants it to end in '/', and Windows paths end in '\': Windows reads '/' too.
 const fuentesEstandar = fileURLToPath(
   new URL('Bun' in globalThis ? './standard_fonts/' : '../node_modules/pdfjs-dist/standard_fonts/', import.meta.url),
-);
+).replaceAll('\\', '/');
 
 // Pages without text are usually full-page figures or tables the tool cannot read.
 export type Extraccion = { paginas: Pagina[]; paginasSinTexto: number[] };
