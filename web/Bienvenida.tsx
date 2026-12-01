@@ -49,7 +49,7 @@ export function Bienvenida({
     setError(undefined);
     try {
       const res = await fetch('/api/antigravity/sesion', { method: 'POST' });
-      if (!res.ok) throw new Error((await res.json()).error);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error);
       setEsperandoSesion(true);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'No se ha podido contactar con la herramienta.');

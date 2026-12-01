@@ -48,6 +48,21 @@ test('la API abre el inicio de sesión de Antigravity, y dice por qué si no pue
   expect(await res.json()).toEqual({ error: expect.stringMatching(/iniciar sesión.*ENOENT/) });
 });
 
+test('otra página web no puede instalar Antigravity ni abrir su inicio de sesión', async () => {
+  const instalar = vi.fn();
+  const iniciarSesion = vi.fn(async () => {});
+  s.instalar = instalar;
+  s.iniciarSesion = iniciarSesion;
+
+  for (const ruta of ['instalar', 'sesion']) {
+    const res = await fetch(`${s.base}/api/antigravity/${ruta}`, { method: 'POST', headers: { Origin: 'https://otra-web.example' } });
+    expect(res.status).toBe(403);
+  }
+  expect(instalar).not.toHaveBeenCalled();
+  expect(iniciarSesion).not.toHaveBeenCalled();
+  expect((await fetch(`${s.base}/api/antigravity/sesion`, { method: 'POST', headers: { Origin: s.base } })).status).toBe(204);
+});
+
 // crearModeloAgy with doubles of the computer: no test runs the real installer or touches agy's session.
 const MODELOS = { modeloPreguntas: 'gemini-preguntas', modeloChat: 'gemini-chat' };
 const SIN_SESION = 'Error: Please sign in to view available models.';
@@ -124,6 +139,14 @@ test('si la instalación falla, la disponibilidad lo dice una vez con su motivo,
     expect(await modelo.disponibilidad()).toEqual({ estado: 'error', detalle: expect.stringMatching(/instalar Antigravity.*Could not resolve host/) }),
   );
   expect(await modelo.disponibilidad()).toEqual({ estado: 'no-instalado' });
+});
+
+test('si el instalador acaba sin dejar agy, se dice en vez de instalarlo una y otra vez', async () => {
+  const modelo = crearModeloAgy(MODELOS, sistema({ ejecutar: async () => ({ salida: '', errores: '', error: noEsta }) }));
+
+  modelo.instalar();
+
+  await vi.waitFor(async () => expect(await modelo.disponibilidad()).toEqual({ estado: 'error', detalle: expect.stringMatching(/no se encuentra agy/) }));
 });
 
 test('iniciar sesión abre un terminal con agy, por su ruta conocida', async () => {

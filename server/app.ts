@@ -59,6 +59,15 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   // Checked again on each request: the docente may have signed in meanwhile.
   app.get('/api/antigravity', async (c) => c.json(await modelo.disponibilidad()));
 
+  // These start programs, and any web page open in the browser can POST to 127.0.0.1: only the tool's own page may.
+  app.use('/api/antigravity/*', async (c, siguiente) => {
+    const origen = c.req.header('Origin');
+    if (c.req.method === 'POST' && origen && origen !== `http://${c.req.header('Host')}`) {
+      return c.json({ error: 'Solo la propia herramienta puede hacer esto.' }, 403);
+    }
+    await siguiente();
+  });
+
   // Gives the disponibilidad right after: 'instalando' while the installer runs in the background.
   app.post('/api/antigravity/instalar', async (c) => {
     modelo.instalar();

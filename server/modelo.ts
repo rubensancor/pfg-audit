@@ -45,7 +45,7 @@ export type Disponibilidad = {
   detalle?: string;
 };
 
-// The only interface the tests replace with a double.
+// What the tests replace with a double (crearModeloAgy itself is tested through Sistema).
 export type Modelo = {
   proponerPreguntas(entrada: EntradaPreguntas): Promise<PreguntaCandidata[]>;
   conversar(entrada: EntradaChat): Promise<RespuestaChat>;
@@ -73,24 +73,25 @@ export function crearModeloAgy(
   sistema: Sistema = sistemaReal,
 ): Modelo {
   let instalacion: Promise<unknown> | undefined;
-  // Told once by disponibilidad, so checking again afterwards installs again.
+  // Why agy is still missing after its installer ran. Told once by disponibilidad, so checking again afterwards
+  // installs again instead of looping on an installer that keeps leaving no agy.
   let falloInstalacion: string | undefined;
   return {
     // `agy models` needs the session but spends no quota (verified with agy 1.5.18).
     async disponibilidad() {
       if (instalacion) return { estado: 'instalando' };
       const { salida, errores, error } = await sistema.ejecutar(sistema.agy(), ['models']);
-      if (error?.code === 'ENOENT') {
-        const detalle = falloInstalacion;
-        falloInstalacion = undefined;
-        return detalle ? { estado: 'error', detalle } : { estado: 'no-instalado' };
-      }
+      const sinInstalar = falloInstalacion;
+      falloInstalacion = undefined;
+      if (error?.code === 'ENOENT') return sinInstalar ? { estado: 'error', detalle: sinInstalar } : { estado: 'no-instalado' };
       if (error) {
         const detalle = errores.trim() || error.message;
         if (causaDelFallo(detalle) === 'sesion') return { estado: 'sin-sesion' };
         if (sinLicencia(detalle)) return { estado: 'sin-licencia' };
         return { estado: 'error', detalle };
       }
+      // shortcut: assumes `agy models` lists model ids (as config.json has them) among other words; check its
+      // output with the pilot's first accounts and parse it properly if it shows names instead.
       const modelos = salida.split(/[\s,"'()[\]]+/);
       const faltan = [...new Set([opciones.modeloPreguntas, opciones.modeloChat])].filter((m) => !modelos.includes(m));
       return faltan.length ? { estado: 'sin-modelo', detalle: faltan.join(', ') } : { estado: 'listo' };
@@ -101,7 +102,8 @@ export function crearModeloAgy(
       instalacion ??= sistema
         .instalarAgy()
         .then(
-          () => (falloInstalacion = undefined),
+          // Only told if, even so, agy isn't found.
+          () => (falloInstalacion = 'El instalador de Antigravity ha terminado, pero no se encuentra agy.'),
           (e) => (falloInstalacion = `No se ha podido instalar Antigravity: ${e instanceof Error ? e.message : e}`),
         )
         .finally(() => (instalacion = undefined));
@@ -437,7 +439,7 @@ const sistemaReal: Sistema = {
         windows ? 'powershell.exe' : 'bash',
         windows
           ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', 'irm https://antigravity.google/cli/install.ps1 | iex']
-          : ['-c', 'curl -fsSL https://antigravity.google/cli/install.sh | bash'],
+          : ['-c', 'set -o pipefail; curl -fsSL https://antigravity.google/cli/install.sh | bash'],
         { timeout: 10 * 60_000, windowsHide: true },
         (e, _salida, errores) => (e ? rechazar(new Error(errores.trim() || e.message)) : resolver()),
       ),
@@ -457,10 +459,10 @@ const sistemaReal: Sistema = {
       });
     }
     const comillas = (t: string) => `'${t.replaceAll("'", `'\\''`)}'`;
-    const guion = join(tmpdir(), 'pfg-audit-iniciar-sesion.command');
-    await writeFile(guion, `#!/bin/sh\nclear\necho ${comillas(INSTRUCCION_SESION)}\necho\nexec ${comillas(agy)}\n`);
-    await chmod(guion, 0o755);
-    const { error, errores } = await sistemaReal.ejecutar('open', ['-a', 'Terminal', guion]);
+    const script = join(tmpdir(), 'pfg-audit-iniciar-sesion.command');
+    await writeFile(script, `#!/bin/sh\nclear\necho ${comillas(INSTRUCCION_SESION)}\necho\nexec ${comillas(agy)}\n`);
+    await chmod(script, 0o755);
+    const { error, errores } = await sistemaReal.ejecutar('open', ['-a', 'Terminal', script]);
     if (error) throw new Error(errores.trim() || error.message);
   },
 };
