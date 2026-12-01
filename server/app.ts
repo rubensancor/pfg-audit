@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
+import { serveStatic } from 'hono/serve-static';
 import { crearAlmacen, type Apuntes, type Memoria } from './almacen.ts';
 import {
   ambitoDePregunta,
@@ -22,8 +24,10 @@ import { crearAnotacion, leerComentario } from './anotaciones.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
 import { aceptarPropuestos, crearPropio, guion, leerCambios, type Pregunta } from './preguntas.ts';
 import { ConversacionPerdida, FalloModelo, type Modelo } from './modelo.ts';
+import paquete from '../package.json' with { type: 'json' };
 
-type Opciones = { carpetaDatos: string; modelo: Modelo };
+// interfaz: the folder with the built reader; the executable carries its own.
+export type Opciones = { carpetaDatos: string; modelo: Modelo; interfaz?: string };
 
 const resumen = ({ id, titulo, ambito }: Hilo): ResumenHilo => ({ id, titulo, ...(ambito && { ambito }) });
 
@@ -38,7 +42,7 @@ function fallo(e: unknown) {
   return { error: e instanceof Error ? e.message : String(e), causa: e instanceof FalloModelo ? e.causa : ('otro' as const) };
 }
 
-function crearApp({ carpetaDatos, modelo }: Opciones) {
+function crearApp({ carpetaDatos, modelo, interfaz = 'dist' }: Opciones) {
   const almacen = crearAlmacen(carpetaDatos);
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
@@ -58,6 +62,8 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
 
   // Checked again on each request: the docente may have signed in meanwhile.
   app.get('/api/antigravity', async (c) => c.json(await modelo.disponibilidad()));
+
+  app.get('/api/version', (c) => c.json({ version: paquete.version }));
 
   app.post('/api/memorias', async (c) => {
     const pdf = new Uint8Array(await c.req.arrayBuffer());
@@ -478,7 +484,16 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
   });
 
   // The built reader (npm start runs vite build first).
-  app.use('*', serveStatic({ root: 'dist' }));
+  // Read whole: a read stream cannot read the files embedded in the executable.
+  app.use(
+    '*',
+    serveStatic({
+      root: interfaz,
+      join,
+      getContent: (ruta) => readFile(ruta).catch(() => null),
+      isDir: async (ruta) => (await stat(ruta).catch(() => undefined))?.isDirectory(),
+    }),
+  );
   return app;
 }
 

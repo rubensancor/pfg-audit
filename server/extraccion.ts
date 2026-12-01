@@ -6,7 +6,10 @@ export type Pagina = { numero: number; parrafos: string[] };
 
 type Linea = { y: number; alto: number; texto: string };
 
-const fuentesEstandar = fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url));
+// The executable (Bun) embeds the folder with --asset next to its entry, whose URL every module has there.
+const fuentesEstandar = fileURLToPath(
+  new URL('Bun' in globalThis ? './standard_fonts/' : '../node_modules/pdfjs-dist/standard_fonts/', import.meta.url),
+);
 
 // Pages without text are usually full-page figures or tables the tool cannot read.
 export type Extraccion = { paginas: Pagina[]; paginasSinTexto: number[] };

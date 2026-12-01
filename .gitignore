@@ -1,5 +1,8 @@
 node_modules/
 dist/
+ejecutables/
+# Copias del runtime que deja bun build --compile para el sistema propio.
+*.bun-build
 # Carpeta de datos por defecto: contiene memorias con datos personales.
 datos/
 .e2e-datos/
