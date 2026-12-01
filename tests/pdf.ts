@@ -23,7 +23,7 @@ export async function crearPdf(paginas: string[][][], marcadores: Marcador[] = [
 }
 
 // pdf-lib has no outline API: a flat outline built from its low-level objects.
-function anadirMarcadores(doc: PDFDocument, marcadores: Marcador[]) {
+export function anadirMarcadores(doc: PDFDocument, marcadores: Marcador[]) {
   const ctx = doc.context;
   const raiz = ctx.nextRef();
   const refs: PDFRef[] = marcadores.map(() => ctx.nextRef());
