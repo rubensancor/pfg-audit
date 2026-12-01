@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import config from '../config.json' with { type: 'json' };
 import { abrirEnElNavegador, arrancarOAbrir, carpetaDeLaAplicacion } from './arranque.ts';
+import { conMemoriaDeEjemplo } from './ejemplo.ts';
 import { crearModeloAgy } from './modelo.ts';
 
 // pdf.js imports its worker by a path outside the executable unless it finds this one.
@@ -18,7 +19,10 @@ const carpetaDatos = process.env.PFG_AUDIT_DATOS ?? carpetaDeLaAplicacion();
 const puerto = 5180;
 const resultado = await arrancarOAbrir(
   // The built reader, embedded with --asset next to the entry.
-  { carpetaDatos, modelo: crearModeloAgy(config), interfaz: fileURLToPath(new URL('dist', import.meta.url)) },
+  {
+    ...(await conMemoriaDeEjemplo({ carpetaDatos, modelo: crearModeloAgy(config) })),
+    interfaz: fileURLToPath(new URL('dist', import.meta.url)),
+  },
   puerto,
   abrirEnElNavegador,
 );

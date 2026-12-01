@@ -9,7 +9,7 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "ejecutable": "bun build --compile server/ejecutable.ts --asset=dist --asset=node_modules/pdfjs-dist/standard_fonts",
+    "ejecutable": "bun build --compile server/ejecutable.ts --asset=dist --asset=node_modules/pdfjs-dist/standard_fonts --asset=server/ejemplo",
     "ejecutables": "vite build && npm run ejecutable -- --target=bun-darwin-arm64 --outfile=ejecutables/pfg-audit-mac-arm64 && npm run ejecutable -- --target=bun-darwin-x64 --outfile=ejecutables/pfg-audit-mac-x64 && npm run ejecutable -- --target=bun-windows-x64 --windows-hide-console --outfile=ejecutables/pfg-audit-windows-x64.exe"
   },
   "dependencies": {
