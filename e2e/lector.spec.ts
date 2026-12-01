@@ -776,6 +776,34 @@ test('«Preguntar al agente» abre siempre un hilo nuevo sobre la selección, co
   await expect(chat.getByRole('list', { name: 'Hilos' }).getByRole('listitem')).toHaveCount(2);
 });
 
+test('si el envío falla, el mensaje y su contexto vuelven a la caja', async ({ page }) => {
+  await cargarEnLector(page, [[['Elegimos PostgreSQL frente a MongoDB.']]]);
+  await seleccionar(page, 'PostgreSQL');
+  await barra(page).getByRole('button', { name: 'Preguntar al agente' }).click();
+  const hilo = page.getByRole('complementary', { name: 'Chat con la memoria' }).getByRole('region', { name: /^Hilo/ });
+  let fallar!: () => void;
+  const parado = new Promise<void>((r) => (fallar = r));
+  await page.route('**/mensajes', async (ruta) => {
+    if (ruta.request().method() !== 'POST') return ruta.fallback();
+    await parado;
+    await ruta.fulfill({ status: 500, json: { error: 'Antigravity no responde.' } });
+  });
+
+  await hilo.getByLabel('Mensaje').fill('¿Por qué PostgreSQL?');
+  await hilo.getByRole('button', { name: 'Enviar' }).click();
+  // While it is on its way the box is empty, chip included.
+  await expect(hilo.getByText('Pensando…')).toBeVisible();
+  await expect(hilo.getByLabel('Mensaje')).toHaveValue('');
+  await expect(hilo.getByRole('button', { name: 'Quitar el contexto' })).toHaveCount(0);
+  fallar();
+
+  await expect(hilo.getByRole('alert')).toHaveText('Antigravity no responde.');
+  await expect(hilo.getByText('Pensando…')).toBeHidden();
+  await expect(hilo.getByLabel('Mensaje')).toHaveValue('¿Por qué PostgreSQL?');
+  await expect(hilo.getByRole('button', { name: 'Quitar el contexto' })).toBeVisible();
+  await expect(hilo.getByTitle('PostgreSQL', { exact: true })).toContainText('PostgreSQL');
+});
+
 // Anotates text selected on page 1 with the bar, as the docente would.
 async function anotar(page: Page, texto: string) {
   const margen = page.getByRole('complementary', { name: 'Preguntas y anotaciones' });
