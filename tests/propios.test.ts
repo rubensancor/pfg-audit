@@ -64,12 +64,12 @@ test('una pregunta propia creada mientras el modelo propone otras no se pierde',
       terminar = () => r([{ pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'x', formulacion: '¿Propuesto?' }]);
     });
   const { id, crear } = await conMemoria();
-  const pedida = fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) });
+  const pedida = s.proponer(id, 1);
   await new Promise((r) => setTimeout(r, 50)); // until the request reaches the model
   expect((await crear({ ...base, ambito: 'pagina' })).status).toBe(201);
 
   terminar();
-  expect((await pedida).status).toBe(201);
+  expect(await pedida).toHaveLength(1);
 
   const { preguntas } = await s.get(`/api/memorias/${id}/preguntas`);
   expect(preguntas.map((h: { formulacion: string }) => h.formulacion).sort()).toEqual(['¿Por qué?', '¿Propuesto?']);

@@ -20,7 +20,7 @@ import {
 } from './chat.ts';
 import { crearAnotacion, leerComentario } from './anotaciones.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
-import { aceptarPropuestos, ambitoPedido, crearPropio, guion, leerCambios, type Pregunta } from './preguntas.ts';
+import { aceptarPropuestos, crearPropio, guion, leerCambios, type Pregunta } from './preguntas.ts';
 import { ConversacionPerdida, FalloModelo, type Modelo } from './modelo.ts';
 
 type Opciones = { carpetaDatos: string; modelo: Modelo };
@@ -125,19 +125,6 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
       await almacen.guardarPreguntas(memoria.id, [...(await almacen.preguntas(memoria.id)), pregunta]);
     });
     return error ? c.json(error, 400) : c.json(pregunta, 201);
-  });
-
-  // "Preguntas sobre esto": the model proposes preguntas on a selection, a paragraph or a page.
-  app.post('/api/memorias/:id/preguntas/proponer', async (c) => {
-    const memoria = await almacen.obtener(c.req.param('id'));
-    if (!memoria) return c.json(noEncontrada, 404);
-    const donde = ambitoPedido(await c.req.json().catch(() => undefined), memoria.paginas);
-    if (typeof donde === 'string') return c.json({ error: donde }, 400);
-    try {
-      return c.json(await proponerSobre(memoria, [donde]), 201);
-    } catch (e) {
-      return c.json(fallo(e), 502);
-    }
   });
 
   // The preguntas the model proposes on the pages of an ámbito, saved and returned; hilo: the one that asked for them.

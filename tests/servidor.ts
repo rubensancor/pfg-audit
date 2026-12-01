@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach } from 'vitest';
 import { arrancar } from '../server/app.ts';
-import type { PreguntaCandidata } from '../server/preguntas.ts';
+import type { Pregunta, PreguntaCandidata } from '../server/preguntas.ts';
 import type { Borrador, Disponibilidad, EntradaBorrador, EntradaChat, EntradaPreguntas, RespuestaChat } from '../server/modelo.ts';
 
 // Starts the real server on a random port for each test, with the model double.
@@ -39,6 +39,20 @@ export function servidorDePrueba() {
           body: JSON.stringify(cuerpo),
         });
       return { res, hilo, ruta, enviar };
+    },
+    // Asks for preguntas on page pagina in a hilo, as the docente does, and deletes the hilo so the propuestas
+    // are left on their own; gives them as saved.
+    async proponer(id: string, pagina: number): Promise<Pregunta[]> {
+      const conversar = s.conversar;
+      s.conversar = async () => ({ respuesta: `[preguntas p. ${pagina}]`, conversacion: 'c' });
+      try {
+        const { ruta, enviar } = await s.abrirHilo(id);
+        const { preguntas } = await (await enviar({ mensaje: 'Dame preguntas sobre esta página', pagina })).json();
+        await fetch(`${s.base}${ruta}`, { method: 'DELETE' });
+        return preguntas.map(({ hilo: _, ...p }: Pregunta) => p);
+      } finally {
+        s.conversar = conversar;
+      }
     },
   };
   let cerrar = () => {};

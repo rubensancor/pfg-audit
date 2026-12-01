@@ -10,9 +10,7 @@ async function conUnaPregunta() {
     { pagina: 1, cita: 'Elegimos PostgreSQL', motivo: 'decision', porque: 'Justificarlo.', formulacion: '¿Por qué?' },
   ];
   const { id } = await (await s.cargar(await crearPdf([[['Elegimos PostgreSQL frente a MongoDB.']]]))).json();
-  const [pregunta] = await (
-    await fetch(`${s.base}/api/memorias/${id}/preguntas/proponer`, { method: 'POST', body: JSON.stringify({ ambito: 'pagina', pagina: 1 }) })
-  ).json();
+  const [pregunta] = await s.proponer(id, 1);
   const cambiar = (cambios: unknown) =>
     fetch(`${s.base}/api/memorias/${id}/preguntas/${pregunta.id}`, {
       method: 'PATCH',

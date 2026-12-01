@@ -164,7 +164,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   // The page being read when the defensa started, to come back to it.
   const paginaLectura = useRef<number>(undefined);
   const [marcadores, setMarcadores] = useState<Marcador[]>([]);
-  const { estado, cambiar, crear, borrar, pedir, borrador, anadir, ligar } = usePreguntas(id, alCambiarEstado);
+  const { estado, cambiar, crear, borrar, borrador, anadir, ligar } = usePreguntas(id, alCambiarEstado);
   const hilos = useHilos(id);
   const anotaciones = useAnotaciones(id);
   const [parrafos, setParrafos] = useState<string[][]>([]);
@@ -413,10 +413,8 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
                 <Margen estado={estado} marcadores={marcadores} pagina={pagina} cambiar={cambiar}
                   borrar={borrar}
                   crear={crear}
-                  pedir={pedir}
                   borrador={borrador}
                   irACita={irACita}
-                  parrafos={parrafos[pagina - 1] ?? []}
                   sobreSeleccion={sobreSeleccion}
                   cerrarSobreSeleccion={() => setSobreSeleccion(undefined)}
                   hilos={hilos.hilos}

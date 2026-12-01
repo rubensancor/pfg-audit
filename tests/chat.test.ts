@@ -159,7 +159,7 @@ test('una petición de preguntas en el chat propone preguntas sobre las páginas
   expect(recibido!.paginas.map((p) => p.numero)).toEqual([2, 3]);
   expect(recibido!.existentes.map((h) => h.cita)).toEqual(['20 ms']);
   // Outside the ámbito and repeating an existing cita are left out.
-  expect(preguntas).toMatchObject([{ pagina: 3, cita: 'Usamos una caché.', origen: 'propuesto', estado: 'propuesta' }]);
+  expect(preguntas).toMatchObject([{ pagina: 3, cita: 'Usamos una caché.', origen: 'propuesto', estado: 'propuesta', repreguntas: [] }]);
   expect(contestacion).toEqual({
     rol: 'chat',
     partes: ['De acuerdo. He propuesto 1 pregunta nueva sobre ', { pagina: 2, existe: true }, '–', { pagina: 3, existe: true }, '.'],
@@ -184,6 +184,29 @@ test('una petición de preguntas en el chat se limita a las páginas que existen
   const { partes } = await res.json();
   expect(partes).toEqual(['No he podido proponer preguntas sobre ', { pagina: 2, existe: true }, ': Antigravity ha fallado: cuota agotada']);
   expect((await s.get(ruta)).mensajes[1].partes).toEqual(partes);
+});
+
+test('una petición de preguntas en el chat da al modelo las preguntas descartadas y no repite una cita en el mismo lote', async () => {
+  const { id, enviar } = await conMemoria();
+  const propia = await (
+    await fetch(`${s.base}/api/memorias/${id}/preguntas`, {
+      method: 'POST',
+      body: JSON.stringify({ ambito: 'seleccion', pagina: 1, cita: 'PostgreSQL', motivo: 'decision', formulacion: '¿Por qué?' }),
+    })
+  ).json();
+  await fetch(`${s.base}/api/memorias/${id}/preguntas/${propia.id}`, { method: 'PATCH', body: JSON.stringify({ estado: 'descartada' }) });
+  s.conversar = async () => ({ respuesta: '[preguntas p. 1]', conversacion: 'c' });
+  let recibido: EntradaPreguntas['ambito'];
+  s.proponerPreguntas = async ({ ambito }) => {
+    recibido = ambito;
+    return ['PostgreSQL', 'MongoDB', 'MongoDB'].map((cita) => ({ pagina: 1, cita, motivo: 'decision' as const, porque: 'P.', formulacion: `¿${cita}?` }));
+  };
+
+  const { preguntas } = await (await enviar({ mensaje: 'Dame preguntas de la página 1', pagina: 1 })).json();
+
+  expect(recibido!.existentes.map((h) => [h.cita, h.estado])).toEqual([['PostgreSQL', 'descartada']]);
+  expect(preguntas.map((p: { cita: string }) => p.cita)).toEqual(['MongoDB']);
+  expect((await s.get(`/api/memorias/${id}/preguntas`)).preguntas.map((p: { cita: string }) => p.cita)).toEqual(['PostgreSQL', 'MongoDB']);
 });
 
 test('una petición de preguntas en el chat propone como mucho 3', async () => {
