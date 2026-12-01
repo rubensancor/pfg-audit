@@ -10,7 +10,7 @@ export function carpetaDeLaAplicacion(plataforma = process.platform, env = proce
 }
 
 // Starts the tool on puerto and opens a tab on it. If the tool already answers there, only opens another tab;
-// if another program holds the port, says so with 'ocupado'.
+// if it cannot listen there (another program holds the port, or Windows reserves it), says so with 'ocupado'.
 export function arrancarOAbrir(
   opciones: Opciones,
   puerto: number,
@@ -18,13 +18,12 @@ export function arrancarOAbrir(
 ): Promise<ReturnType<typeof arrancar> | 'ya-abierta' | 'ocupado'> {
   const url = `http://127.0.0.1:${puerto}`;
   const servidor = arrancar(opciones, puerto);
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     servidor.once('listening', () => {
       abrir(url);
       resolve(servidor);
     });
-    servidor.once('error', async (e: NodeJS.ErrnoException) => {
-      if (e.code !== 'EADDRINUSE') return reject(e);
+    servidor.once('error', async () => {
       if (!(await esLaHerramienta(url))) return resolve('ocupado');
       abrir(url);
       resolve('ya-abierta');

@@ -15,10 +15,11 @@ Object.assign(globalThis, { pdfjsWorker });
 
 // PFG_AUDIT_DATOS: a temporary folder for tests, which never use the machine's app folder.
 const carpetaDatos = process.env.PFG_AUDIT_DATOS ?? carpetaDeLaAplicacion();
+const puerto = 5180;
 const resultado = await arrancarOAbrir(
   // The built reader, embedded with --asset next to the entry.
   { carpetaDatos, modelo: crearModeloAgy(config), interfaz: fileURLToPath(new URL('dist', import.meta.url)) },
-  5180,
+  puerto,
   abrirEnElNavegador,
 );
 
@@ -29,7 +30,7 @@ if (resultado === 'ocupado') {
   await writeFile(
     aviso,
     '<!doctype html><meta charset="utf-8"><title>PFG Audit no puede arrancar</title>' +
-      '<p>PFG Audit no puede arrancar: otro programa está usando el puerto 5180 de este equipo. ' +
+      `<p>PFG Audit no puede arrancar: el puerto ${puerto} de este equipo lo usa otro programa o el sistema lo tiene reservado. ` +
       'Cierra ese programa, o reinicia el equipo, y vuelve a abrir PFG Audit.</p>',
   );
   abrirEnElNavegador(aviso);
