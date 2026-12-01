@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Anotacion } from '../server/anotaciones.ts';
 import type { Mensaje } from '../server/chat.ts';
 import { MOTIVOS, type EntradaGuion } from '../server/preguntas.ts';
 import { MensajeDelHilo } from './Chat.tsx';
@@ -9,23 +10,25 @@ const ESPERA_MS = 500;
 // Every apunte save not yet answered: the sheet waits for them, so it never shows an older apunte than the docente wrote.
 let guardando: Promise<unknown> = Promise.resolve();
 
-// As GET /guion gives it: the preguntas in the guion in reading order, each with its apunte.
-type Hoja = { general: string; preguntas: (EntradaGuion & { apunte: string })[] };
+// As GET /guion gives it: the preguntas in the guion, each with its apunte, and the anotaciones, in reading order.
+type Hoja = { general: string; entradas: ((EntradaGuion & { apunte: string }) | Anotacion)[] };
 
 type Props = {
   id: string;
   nombre: string;
   activa?: string;
-  activar: (pregunta: EntradaGuion) => void;
+  activar: (entrada: { id: string; pagina: number }) => void;
   irA: (pagina: number) => void;
 };
 
 // «Guion vivo»: the preguntas in the guion with everything the docente prepared, a read-only hilo and an apunte each,
-// beside the memoria. Only the apuntes are written here; the preguntas are changed in the reading,
+// and the anotaciones with their hilo, beside the memoria. Only the apuntes are written here; the preguntas are changed in the reading,
 // so the sheet is loaded once on entering.
 export function Defensa({ id, nombre, activa, activar, irA }: Props) {
   const [hoja, setHoja] = useState<Hoja>();
   const [error, setError] = useState(false);
+  // Only the preguntas are numbered.
+  let numero = 0;
 
   useEffect(() => {
     guardando
@@ -49,46 +52,58 @@ export function Defensa({ id, nombre, activa, activar, irA }: Props) {
             ayuda="La exposición, las preguntas del resto del tribunal, lo que surja…"
           />
         )}
-        {hoja?.preguntas.length === 0 && (
+        {hoja?.entradas.length === 0 && (
           <p className="nota">Aún no hay preguntas en el guion. Las que crees en la lectura, y las propuestas que lleves al guion, aparecerán aquí.</p>
         )}
-        {!!hoja?.preguntas.length && (
+        {!!hoja?.entradas.length && (
           <ol>
-            {hoja.preguntas.map((p, i) => (
-              // Clicking or writing in a pregunta takes the memoria to its cita (tabIndex: a click anywhere focuses it).
-              <li key={p.id} tabIndex={-1} className={p.id === activa ? 'activa' : undefined} onFocus={() => activar(p)}>
-                <h3>
-                  {i + 1} · <i className={`punto m-${p.motivo}`} />
-                  {MOTIVOS[p.motivo]} · p. {p.pagina}
-                </h3>
-                {p.contexto && (
-                  <div className="contexto">
-                    <span>Contexto</span>
-                    <Texto texto={p.contexto} />
-                  </div>
-                )}
-                <Texto className="formulacion" texto={p.formulacion} />
-                {p.repreguntas.length > 0 && (
-                  <ul className="repreguntas" aria-label="Repreguntas">
-                    {p.repreguntas.map((r, j) => (
-                      <li key={j}>{r}</li>
-                    ))}
-                  </ul>
-                )}
-                {p.cita ? <blockquote>{p.cita}</blockquote> : <p className="porque">Página entera</p>}
-                {p.porque && <Texto className="porque" texto={p.porque} />}
-                {(p.hilo || p.copiaHilo) && (
-                  <HiloLeido ruta={p.hilo && `/api/memorias/${id}/hilos/${p.hilo}`} copia={p.copiaHilo} irA={irA} />
-                )}
-                <Apunte
-                  ruta={`/api/memorias/${id}/preguntas/${p.id}/apunte`}
-                  inicial={p.apunte}
-                  etiqueta="Apunte"
-                  filas={2}
-                  ayuda="Lo que responde el estudiante…"
-                />
-              </li>
-            ))}
+            {/* Clicking an entrada, or writing in its apunte, takes the memoria to its cita (tabIndex: a click anywhere focuses it). */}
+            {hoja.entradas.map((p) =>
+              'comentario' in p ? (
+                <li key={p.id} tabIndex={-1} className={p.id === activa ? 'activa' : undefined} onFocus={() => activar(p)}>
+                  <h3>
+                    <i className="punto tipo-anotacion" />
+                    Anotación · p. {p.pagina}
+                  </h3>
+                  <blockquote>{p.cita}</blockquote>
+                  {p.comentario && <Texto className="porque" texto={p.comentario} />}
+                  {p.hilo && <HiloLeido ruta={`/api/memorias/${id}/hilos/${p.hilo}`} irA={irA} />}
+                </li>
+              ) : (
+                <li key={p.id} tabIndex={-1} className={p.id === activa ? 'activa' : undefined} onFocus={() => activar(p)}>
+                  <h3>
+                    {++numero} · <i className={`punto m-${p.motivo}`} />
+                    {MOTIVOS[p.motivo]} · p. {p.pagina}
+                  </h3>
+                  {p.contexto && (
+                    <div className="contexto">
+                      <span>Contexto</span>
+                      <Texto texto={p.contexto} />
+                    </div>
+                  )}
+                  <Texto className="formulacion" texto={p.formulacion} />
+                  {p.repreguntas.length > 0 && (
+                    <ul className="repreguntas" aria-label="Repreguntas">
+                      {p.repreguntas.map((r, j) => (
+                        <li key={j}>{r}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {p.cita ? <blockquote>{p.cita}</blockquote> : <p className="porque">Página entera</p>}
+                  {p.porque && <Texto className="porque" texto={p.porque} />}
+                  {(p.hilo || p.copiaHilo) && (
+                    <HiloLeido ruta={p.hilo && `/api/memorias/${id}/hilos/${p.hilo}`} copia={p.copiaHilo} irA={irA} />
+                  )}
+                  <Apunte
+                    ruta={`/api/memorias/${id}/preguntas/${p.id}/apunte`}
+                    inicial={p.apunte}
+                    etiqueta="Apunte"
+                    filas={2}
+                    ayuda="Lo que responde el estudiante…"
+                  />
+                </li>
+              ),
+            )}
           </ol>
         )}
       </article>

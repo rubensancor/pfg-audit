@@ -44,7 +44,7 @@ test('el guion tiene solo las preguntas en el guion, en orden de página y, dent
   const res = await fetch(`${s.base}/api/memorias/${id}/guion`);
 
   expect(res.status).toBe(200);
-  const { general, preguntas: enGuion } = await res.json();
+  const { general, entradas: enGuion } = await res.json();
   expect(general).toBe('Expone con soltura.');
   expect(enGuion.map(({ id: _, ...e }: { id: string }) => e)).toEqual([
     {
@@ -59,6 +59,23 @@ test('el guion tiene solo las preguntas en el guion, en orden de página y, dent
     },
     { pagina: 1, cita: 'por la integridad referencial', motivo: 'decision', porque: 'Conviene ver si sabe justificarlo.', contexto: '', formulacion: 'A2', repreguntas: [], apunte: '' },
     { pagina: 2, cita: 'responde en 20 ms', motivo: 'decision', porque: 'Conviene ver si sabe justificarlo.', contexto: '', formulacion: 'B', repreguntas: [], apunte: 'Lo mide bien.' },
+  ]);
+});
+
+test('las anotaciones van al guion entre las preguntas, en orden de lectura y sin apunte', async () => {
+  const pdf = await crearPdf([[['Elegimos PostgreSQL frente a MongoDB', 'por la integridad referencial.']], [['El sistema responde en 20 ms de media.']]]);
+  const { id } = await (await s.cargar(pdf)).json();
+  const crear = (ruta: string, cuerpo: object) => fetch(`${s.base}/api/memorias/${id}/${ruta}`, { method: 'POST', body: JSON.stringify(cuerpo) });
+  await crear('anotaciones', { pagina: 2, cita: 'responde en 20 ms', comentario: '¿Medido cómo?' });
+  await crear('preguntas', { ...candidato(1, 'por la integridad referencial', 'A'), ambito: 'seleccion' });
+  await crear('anotaciones', { pagina: 1, cita: 'frente a MongoDB' });
+
+  const { entradas } = await s.get(`/api/memorias/${id}/guion`);
+
+  expect(entradas).toEqual([
+    { id: expect.any(String), pagina: 1, cita: 'frente a MongoDB', comentario: '' },
+    expect.objectContaining({ pagina: 1, cita: 'por la integridad referencial', formulacion: 'A', apunte: '' }),
+    { id: expect.any(String), pagina: 2, cita: 'responde en 20 ms', comentario: '¿Medido cómo?' },
   ]);
 });
 

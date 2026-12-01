@@ -572,6 +572,25 @@ test('en el modo defensa, elegir una pregunta lleva la memoria a su cita resalta
   await expect(hilo.getByRole('button', { name: 'Ir a la página 3' })).toBeVisible();
 });
 
+test('en el modo defensa, las anotaciones van en el guion en orden de lectura, sin número ni apunte, y llevan la memoria a su cita', async ({ page }) => {
+  await cargarConPreguntas(page, [[['Elegimos PostgreSQL frente a MongoDB.']], [['El sistema escala bien.']]]);
+  await anotar(page, 'MongoDB');
+  await defensa(page).click();
+
+  const entradas = hoja(page).getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3 }) });
+  await expect(entradas).toHaveCount(3);
+  await expect(entradas.nth(0)).toContainText('1 · Explicación · p. 1');
+  await expect(entradas.nth(1)).toContainText('Anotación · p. 1');
+  await expect(entradas.nth(1).locator('blockquote')).toHaveText('MongoDB');
+  await expect(entradas.nth(1).getByRole('textbox')).toHaveCount(0);
+  await expect(entradas.nth(2)).toContainText('2 · Explicación · p. 2');
+
+  await entradas.nth(1).getByText('Anotación · p. 1').click();
+
+  await expect(enLaPagina(page).first().locator('.marca.anotacion.actual')).toHaveCount(1);
+  await expect(enLaPagina(page).locator('.marca.actual')).toHaveCount(1);
+});
+
 test('en el modo defensa, los apuntes se guardan solos y siguen ahí al salir y volver y al recargar', async ({ page }) => {
   const nombre = await cargarConPreguntas(page, [[['Texto de la primera página.']]]);
   await recargarConHilo(page, nombre);
@@ -806,12 +825,10 @@ test('anotar la selección la pone en el margen, encima de las preguntas de su p
   await page.reload();
   await expect(margen.getByRole('article', { name: 'Anotación: MongoDB' }).getByLabel('Comentario')).toHaveValue('Ya lo contó en el cap. 2.');
 
-  // Only the docente's: not in the defensa.
+  // It goes to the guion of the defensa with its comentario, its cita still highlighted.
   await defensa(page).click();
-  await expect(hoja(page)).toBeVisible();
-  await expect(hoja(page)).toContainText('¿Qué quiere decir la página 1?');
-  await expect(hoja(page)).not.toContainText('Ya lo contó');
-  await expect(enLaPagina(page).locator('.marca.anotacion')).toHaveCount(0);
+  await expect(hoja(page).getByRole('listitem').filter({ hasText: 'Anotación · p. 1' })).toContainText('Ya lo contó en el cap. 2.');
+  await expect(enLaPagina(page).locator('.marca.anotacion')).toHaveCount(1);
   await defensa(page).click();
 
   await margen.getByRole('article', { name: 'Anotación: MongoDB' }).getByRole('button', { name: 'Borrar' }).click();

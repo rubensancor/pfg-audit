@@ -91,11 +91,11 @@ function crearApp({ carpetaDatos, modelo }: Opciones) {
     const memoria = await almacen.obtener(c.req.param('id'));
     if (!memoria) return c.json(noEncontrada, 404);
     const apuntes = await almacen.apuntes(memoria.id);
-    const preguntas = guion(await almacen.preguntas(memoria.id), memoria.paginas).map((e) => ({
-      ...e,
-      apunte: apuntes.preguntas[e.id] ?? '',
-    }));
-    return c.json({ general: apuntes.general, preguntas });
+    // Only the preguntas carry an apunte; an anotación is told apart by its comentario.
+    const entradas = guion(await almacen.preguntas(memoria.id), memoria.paginas, await almacen.anotaciones(memoria.id)).map((e) =>
+      'comentario' in e ? e : { ...e, apunte: apuntes.preguntas[e.id] ?? '' },
+    );
+    return c.json({ general: apuntes.general, entradas });
   });
 
   app.post('/api/memorias/:id/preguntas', async (c) => {

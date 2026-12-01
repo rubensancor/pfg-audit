@@ -159,7 +159,7 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
   const [error, setError] = useState(false);
   // Remembered, so a reload during the defensa stays in it.
   const [defensa, setDefensa] = useState<boolean>(() => leer(`defensa:${id}`, false));
-  // The pregunta being asked in the defensa, whose cita stands out.
+  // The pregunta being asked in the defensa, or the anotación looked at, whose cita stands out.
   const [activa, setActiva] = useState<string>();
   // The page being read when the defensa started, to come back to it.
   const paginaLectura = useRef<number>(undefined);
@@ -305,11 +305,11 @@ export function Lector({ id, nombre, paginasSinTexto, alCambiarEstado }: Props) 
     irACita(pregunta);
   }
 
-  // In the defensa, only the citas of the guion, the one being asked standing out; the anotaciones stay out of it.
+  // In the defensa, only the citas of the guion, its preguntas and anotaciones, the one being asked standing out.
   const marcasDe = (numero: number): Marca[] => [
-    ...(defensa ? [] : (anotaciones.anotaciones ?? []))
+    ...(anotaciones.anotaciones ?? [])
       .filter((a) => a.pagina === numero)
-      .map((a) => ({ cita: a.cita, clase: `anotacion h-${a.id}` })),
+      .map((a) => ({ cita: a.cita, clase: `anotacion h-${a.id}${defensa && a.id === activa ? ' actual' : ''}` })),
     ...preguntasDeLaPagina(estado, numero)
       .filter((p) => !defensa || p.estado === 'guion')
       .map((p) => ({
