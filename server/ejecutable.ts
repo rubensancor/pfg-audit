@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 // @ts-expect-error pdfjs-dist ships no types for its worker.
 import * as pdfjsWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import config from '../config.json' with { type: 'json' };
+import { crearApagado } from './apagado.ts';
 import { abrirEnElNavegador, arrancarOAbrir, carpetaDeLaAplicacion } from './arranque.ts';
 import { conMemoriaDeEjemplo } from './ejemplo.ts';
 import { crearModeloAgy } from './modelo.ts';
@@ -18,12 +19,12 @@ Object.assign(globalThis, { pdfjsWorker });
 const carpetaDatos = process.env.PFG_AUDIT_DATOS ?? carpetaDeLaAplicacion();
 const puerto = 5180;
 try {
+  const opciones = await conMemoriaDeEjemplo({ carpetaDatos, modelo: crearModeloAgy(config) });
+  // Only the executable shuts down on its own, when the docente closes the last tab.
+  const { latido, modelo } = crearApagado(opciones.modelo, () => process.exit(0));
   const resultado = await arrancarOAbrir(
     // The built reader, embedded with --asset next to the entry.
-    {
-      ...(await conMemoriaDeEjemplo({ carpetaDatos, modelo: crearModeloAgy(config) })),
-      interfaz: fileURLToPath(new URL('dist', import.meta.url)),
-    },
+    { ...opciones, modelo, latido, interfaz: fileURLToPath(new URL('dist', import.meta.url)) },
     puerto,
     abrirEnElNavegador,
   );

@@ -34,6 +34,14 @@ export function App() {
   }
   useEffect(() => void actualizarLista(), []);
 
+  // Tells the server this tab is still open: the executable shuts down some minutes after the last one closes.
+  useEffect(() => {
+    const latido = () => void fetch('/api/latido', { method: 'POST' }).catch(() => {});
+    latido();
+    const intervalo = setInterval(latido, 30_000);
+    return () => clearInterval(intervalo);
+  }, []);
+
   // undefined while checking.
   const [antigravity, setAntigravity] = useState<Disponibilidad>();
   async function consultar(peticion = fetch('/api/antigravity')) {
