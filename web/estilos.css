@@ -1939,3 +1939,360 @@ button.enviar {
   outline: 2px solid var(--acento);
   outline-offset: -2px;
 }
+
+/* PROTOTIPO de la bienvenida (rama prototipo-bienvenida): para tirar. */
+.proto-ventana {
+  width: min(560px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 28px 36px 26px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--texto);
+  box-shadow: 0 24px 80px rgb(15 25 40 / 0.35);
+}
+
+.proto-ventana.proto-C {
+  width: min(820px, calc(100vw - 32px));
+  padding: 0;
+}
+
+.proto-ventana::backdrop {
+  background: rgb(20 28 40 / 0.45);
+  backdrop-filter: blur(3px);
+}
+
+.proto-puntos {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.proto-puntos li {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--borde);
+  transition: width 0.2s ease;
+}
+
+.proto-puntos li.hecho {
+  background: var(--acento);
+  opacity: 0.45;
+}
+
+.proto-puntos li.actual {
+  width: 24px;
+  background: var(--acento);
+}
+
+.proto-pantalla {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.proto-pantalla h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.proto-pantalla p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--suave);
+}
+
+.proto-logo {
+  color: var(--texto);
+  margin-bottom: 4px;
+}
+
+.proto-ideas {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14.5px;
+}
+
+.proto-ideas li {
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--fondo);
+}
+
+.proto-pantalla .proto-nota {
+  font-size: 13px;
+}
+
+.proto-botones {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.proto-botones button.secundario {
+  border-color: transparent;
+  background: none;
+}
+
+.proto-botones button.secundario:hover {
+  color: var(--texto);
+}
+
+button.grande {
+  padding: 8px 18px;
+  font-size: 15px;
+  border-radius: 8px;
+}
+
+.proto-portada {
+  display: grid;
+  gap: 4px;
+  padding: 28px 22px;
+  border: 1px solid var(--borde);
+  border-radius: 10px;
+  background: linear-gradient(160deg, #f4f1ea, #ffffff 60%);
+  font-family: var(--serif);
+  font-size: 17px;
+}
+
+.proto-portada small {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--suave);
+}
+
+.proto-ag {
+  display: grid;
+  gap: 2px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proto-ag li {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 15px;
+  color: var(--suave);
+}
+
+.proto-ag li.actual {
+  background: var(--fondo);
+  color: var(--texto);
+  font-weight: 500;
+}
+
+.proto-ag li.hecho {
+  color: var(--texto);
+}
+
+.proto-ag li div {
+  display: grid;
+  flex: 1;
+  gap: 8px;
+}
+
+.proto-ag small {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--suave);
+}
+
+.proto-ag progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--acento);
+}
+
+.proto-ag li button {
+  justify-self: start;
+  padding: 6px 14px;
+}
+
+.proto-marca {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--borde);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--suave);
+}
+
+.proto-ag li.actual .proto-marca {
+  border-color: var(--acento);
+  color: var(--acento);
+}
+
+.proto-ag li.hecho .proto-marca,
+.proto-marca.hecha {
+  border-color: var(--ok);
+  background: var(--ok);
+  color: var(--sobre-ok);
+}
+
+.proto-giro {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: proto-giro 0.8s linear infinite;
+}
+
+@keyframes proto-giro {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-giro {
+    animation: none;
+  }
+}
+
+/* The aviso, where «Antigravity está listo» goes today. */
+.proto-aviso {
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 0 auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  color: var(--suave);
+}
+
+.proto-aviso i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--aviso);
+}
+
+.proto-aviso.falta {
+  border-color: var(--aviso);
+  background: var(--fondo-aviso);
+  color: var(--texto);
+}
+
+.proto-aviso b {
+  color: var(--aviso);
+  font-weight: 600;
+}
+
+.proto-aviso + .ayuda {
+  margin-left: 10px;
+}
+
+/* C: the list of tasks on the left. */
+.proto-dos {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  min-height: 440px;
+}
+
+.proto-tareas {
+  display: flex;
+  flex-direction: column;
+  padding: 26px 16px 18px;
+  background: var(--fondo);
+  border-radius: 14px 0 0 14px;
+}
+
+.proto-tareas h2 {
+  margin: 0 10px 12px;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--suave);
+}
+
+.proto-tareas ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proto-tareas li button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+}
+
+.proto-tareas li button[aria-current='true'] {
+  background: var(--panel);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+  font-weight: 500;
+}
+
+.proto-tareas li small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--suave);
+}
+
+.proto-tareas .proto-cerrar {
+  margin-top: auto;
+}
+
+.proto-panel {
+  padding: 30px 36px 26px;
+}
+
+/* The prototype's own bar: not part of the design. */
+.proto-conmutador {
+  position: fixed;
+  z-index: 100;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #111;
+  color: #fff;
+  font-size: 12.5px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+  white-space: nowrap;
+}
+
+.proto-conmutador button {
+  border-color: #444;
+  background: #222;
+  color: #fff;
+}
+
+.proto-conmutador small {
+  color: #aaa;
+}

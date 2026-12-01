@@ -5,6 +5,7 @@ import { Atril } from './Atril.tsx';
 import { Bienvenida } from './Bienvenida.tsx';
 import { Lector } from './Lector.tsx';
 import { MensajeDelRecorrido, PASOS, Recorrido } from './Recorrido.tsx';
+import { usePrototipoBienvenida } from './PrototipoBienvenida.tsx';
 import { guardar, leer } from './preferencias.ts';
 
 const enGuion = (m: ResumenMemoria) => `${m.enGuion} en el guion`;
@@ -90,11 +91,14 @@ export function App() {
       setError('No se ha podido preparar la memoria de ejemplo para el recorrido.');
     }
   }
+  // PROTOTIPO: con ?variante= la bienvenida es la ventana del prototipo, y el recorrido no empieza solo.
+  const prototipo = usePrototipoBienvenida({ recorrer: () => void recorrer() });
   // Only the first time: skipping it or getting to its end counts as done.
   useEffect(() => {
-    if (!leer('recorrido-hecho', false)) void recorrer();
+    if (!prototipo.activo && !leer('recorrido-hecho', false)) void recorrer();
   }, []);
   function terminarRecorrido() {
+    if (prototipo.activo) prototipo.alTerminarRecorrido();
     setPaso(undefined);
     guardar('recorrido-hecho', true);
   }
@@ -173,7 +177,7 @@ export function App() {
 
   // Still checking counts as listo, so the bienvenida doesn't flash on every load.
   const listo = !antigravity || antigravity.estado === 'listo';
-  const verBienvenida = antigravity && (bienvenida || !listo);
+  const verBienvenida = !prototipo.activo && antigravity && (bienvenida || !listo);
 
   return (
     <div className="app" onDragOver={(e) => conArchivos(e) && e.preventDefault()} onDrop={soltar}>
@@ -228,7 +232,8 @@ export function App() {
             ＋ Cargar memoria · o suelta el PDF en cualquier parte
           </label>
         </div>
-        {listo && (
+        {prototipo.activo && prototipo.aviso}
+        {!prototipo.activo && listo && (
           <p className="antigravity" role="status">
             <i aria-hidden="true" />
             {antigravity ? 'Antigravity está listo.' : 'Comprobando Antigravity…'}{' '}
@@ -282,6 +287,7 @@ export function App() {
         )}
       </main>
       {paso !== undefined && <Recorrido paso={paso} pasar={() => setPaso(paso + 1)} cerrar={terminarRecorrido} />}
+      {prototipo.activo && prototipo.vista}
     </div>
   );
 }
