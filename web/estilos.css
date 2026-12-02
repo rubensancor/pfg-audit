@@ -2138,3 +2138,44 @@ button.enviar {
     animation: none;
   }
 }
+
+/* «Informar del problema»: a quiet link under the error it reports, and its menu of three ways. */
+button.informar {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acento);
+  text-decoration: underline;
+}
+
+.pop.menu.informar {
+  width: 19rem;
+  /* Its link may sit low in the chat or at the left: it opens where it fits, never over the error it reports. */
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+
+.pop.menu.informar :is(a, button) {
+  display: block;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--texto);
+  text-decoration: none;
+  text-align: left;
+}
+
+.pop.menu.informar a:hover {
+  background: var(--fondo);
+}
+
+.pop.menu.informar small {
+  display: block;
+  color: var(--suave);
+}
+
+.pop.menu.informar .nota {
+  margin: 4px 0 0;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--borde);
+  color: var(--suave);
+  font-size: 12.5px;
+}

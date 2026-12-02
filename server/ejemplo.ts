@@ -257,6 +257,7 @@ export async function conMemoriaDeEjemplo({ carpetaDatos, modelo }: { carpetaDat
     disponibilidad: () => modelo.disponibilidad(),
     instalar: () => modelo.instalar(),
     iniciarSesion: () => modelo.iniciarSesion(),
+    versionAgy: () => modelo.versionAgy(),
     proponerPreguntas: (e) => de(e.carpeta).proponerPreguntas(e),
     conversar: (e) => de(e.carpeta).conversar(e),
     redactarBorrador: (e) => de(e.carpeta).redactarBorrador(e),

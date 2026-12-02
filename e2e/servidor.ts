@@ -11,6 +11,7 @@ const modelo: Modelo = {
   // The bienvenida's tests give the states with page.route; these only need to answer.
   instalar: () => {},
   iniciarSesion: async () => {},
+  versionAgy: async () => '1.5.18',
   // One pregunta quoting the start of the part of the memoria asked about.
   async proponerPreguntas({ ambito }) {
     const [{ numero, parrafos }] = ambito.paginas.filter((p) => p.parrafos.length > 0);

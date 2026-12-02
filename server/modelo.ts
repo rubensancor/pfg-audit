@@ -55,6 +55,8 @@ export type Modelo = {
   instalar(): void;
   // Opens a terminal window with agy running, where the docente signs in.
   iniciarSesion(): Promise<void>;
+  // What `agy --version` says, for the informe de problemas.
+  versionAgy(): Promise<string>;
 };
 
 // What crearModeloAgy does on the computer, replaced in the tests: no test runs the installer or touches agy's session.
@@ -111,6 +113,11 @@ export function crearModeloAgy(
 
     iniciarSesion: () => sistema.abrirTerminal(sistema.agy()),
 
+    async versionAgy() {
+      const { salida, error } = await sistema.ejecutar(sistema.agy(), ['--version']);
+      return error?.code === 'ENOENT' ? 'no instalado' : salida.trim() || 'desconocida';
+    },
+
     async proponerPreguntas({ paginas, carpeta, ambito }) {
       const resultado = await ejecutarAgy({
         agy: sistema.agy(),
@@ -165,9 +172,12 @@ const MENSAJES: Record<Exclude<CausaFallo, 'otro'>, string> = {
 
 export class FalloModelo extends Error {
   causa: CausaFallo;
+  // What agy said, whole: for the informe de problemas by correo or copied, never on GitHub.
+  detalle: string;
   constructor(causa: CausaFallo, detalle: string) {
     super(causa === 'otro' ? `Antigravity ha fallado: ${detalle}` : MENSAJES[causa]);
     this.causa = causa;
+    this.detalle = detalle;
   }
 }
 

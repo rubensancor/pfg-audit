@@ -133,5 +133,5 @@ test('repetir el recorrido devuelve la memoria de ejemplo a como venía, tambié
 
 function modeloRealSinUso() {
   const nunca = () => Promise.reject(new Error('no se usa'));
-  return { proponerPreguntas: nunca, conversar: nunca, redactarBorrador: nunca, disponibilidad: nunca, instalar: () => {}, iniciarSesion: nunca };
+  return { proponerPreguntas: nunca, conversar: nunca, redactarBorrador: nunca, disponibilidad: nunca, instalar: () => {}, iniciarSesion: nunca, versionAgy: nunca };
 }

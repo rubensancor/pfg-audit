@@ -174,7 +174,7 @@ test.each(FALLOS)('un fallo del modelo (%s) llega al lector con su causa al conv
   const { enviar } = await s.abrirHilo(id);
   const res = await enviar({ mensaje: 'Hola', pagina: 1 });
   expect(res.status).toBe(502);
-  expect(await res.json()).toEqual({ causa, error: expect.stringMatching(mensaje) });
+  expect(await res.json()).toEqual({ causa, error: expect.stringMatching(mensaje), detalle: expect.any(String) });
 
   // Asked for in the chat, the failure is told in the answer, so the rest of it is kept.
   s.conversar = async () => ({ respuesta: '[preguntas p. 1]', conversacion: 'c' });

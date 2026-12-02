@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Disponibilidad } from '../server/modelo.ts';
+import { Informar } from './Informar.tsx';
 import { PASOS } from './Recorrido.tsx';
 
 const ESPERA_MS = 2000;
@@ -252,6 +253,7 @@ function PantallaAntigravity({ ag, sola, cerrar }: { ag: Antigravity; sola: bool
             No se ha podido comprobar Antigravity.{antigravity.detalle && <small> ({antigravity.detalle})</small>}
           </p>
           {volverAComprobar}
+          <Informar className="informar" fallo={{ paso: 'bienvenida', error: antigravity.detalle }} />
         </div>
       ) : !antigravity ? (
         <p role="status">Comprobando Antigravity…</p>
@@ -270,7 +272,11 @@ function PantallaAntigravity({ ag, sola, cerrar }: { ag: Antigravity; sola: bool
           ))}
         </ol>
       )}
-      {ag.error && <p role="alert">{ag.error}</p>}
+      {ag.error && (
+        <p role="alert">
+          {ag.error} <Informar className="informar" fallo={{ paso: 'bienvenida', error: ag.error }} />
+        </p>
+      )}
       {!listo && <p className="aparte">Sin Antigravity puedes leer, anotar y hacer el recorrido. Si lo dejas para más tarde, lo retomas desde el aviso de arriba a la derecha.</p>}
       <div className="botones">
         {listo ? (

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useRef, useState, type FormEvent, t
 import Markdown, { type Components } from 'react-markdown';
 import { describirAmbito, paginasDeCita, tituloDe, tituloVisible, type Mensaje, type ResumenHilo } from '../server/chat.ts';
 import type { Pregunta } from '../server/preguntas.ts';
+import { Informar, errorDe, falloDe } from './Informar.tsx';
 import { FormPregunta, type Crear } from './Margen.tsx';
 import { guardar, leer } from './preferencias.ts';
 import { MensajeDelRecorrido } from './Recorrido.tsx';
@@ -277,6 +278,8 @@ function Conversacion({
   // The context of the next message: the selection it opened on, or the last one made. Dropped on another page.
   const [adjunta, setAdjunta] = useState(() => (hilos.contextoInicial?.hilo === hilo.id ? hilos.contextoInicial.texto : ''));
   const [error, setError] = useState<string>();
+  // The model's failure behind error, if that is what it is, for the informe.
+  const [fallo, setFallo] = useState<ReturnType<typeof falloDe>>();
   // The form of a pregunta that takes this hilo with it, open under the header.
   const [creando, setCreando] = useState(false);
   const ruta = `/api/memorias/${id}/hilos/${hilo.id}`;
@@ -338,12 +341,14 @@ function Conversacion({
         body: JSON.stringify({ mensaje: enviado.texto, pagina, seleccion: enviado.seleccion }),
       });
       const { preguntas, ...respuesta } = await res.json();
-      if (!res.ok) throw new Error(respuesta.error);
+      if (!res.ok) throw errorDe(respuesta);
       setMensajes((m) => [...m, enviado, respuesta]);
       if (preguntas) alRecibirPreguntas(preguntas);
       if (!hilo.titulo) void hilos.recargar();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se ha podido enviar el mensaje.');
+      const mensaje = e instanceof Error ? e.message : 'No se ha podido enviar el mensaje.';
+      setError(mensaje);
+      setFallo(falloDe(e, 'chat', mensaje));
       // Give the failed message back, unless something new was typed meanwhile.
       setTexto((t) => t || enviado.texto);
       setAdjunta((a) => a || (enviado.seleccion ?? ''));
@@ -415,7 +420,11 @@ function Conversacion({
         {pendiente && mensaje(pendiente, mensajes.length)}
         {pendiente && <li className="nota">Pensando…</li>}
       </ol>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error} {fallo?.de === error && <Informar className="informar" fallo={fallo} />}
+        </p>
+      )}
       <form className="compositor" onSubmit={(e) => void enviar(e)}>
         <div className="fila-contexto">
           {adjunta ? (

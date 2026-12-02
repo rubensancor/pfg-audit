@@ -2,6 +2,7 @@ import { useEffect, useState, type DragEvent } from 'react';
 import type { ResumenMemoria } from '../server/almacen.ts';
 import { Atril } from './Atril.tsx';
 import { Aviso, Bienvenida, useAntigravity, type Pantalla } from './Bienvenida.tsx';
+import { Informar } from './Informar.tsx';
 import { Lector } from './Lector.tsx';
 import { MensajeDelRecorrido, PASOS, Recorrido } from './Recorrido.tsx';
 import { guardar, leer } from './preferencias.ts';
@@ -226,6 +227,7 @@ export function App() {
           <button role="menuitem" popoverTarget="ayuda" popoverTargetAction="hide" onClick={() => void recorrer()}>
             Repetir el recorrido
           </button>
+          <Informar role="menuitem" />
         </div>
       </header>
       {bienvenida && (

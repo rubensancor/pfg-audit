@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
+import { arch, platform, release } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -22,6 +23,7 @@ import {
 } from './chat.ts';
 import { crearAnotacion, leerComentario } from './anotaciones.ts';
 import { crearMemoriaDeEjemplo } from './ejemplo.ts';
+import type { Entorno } from './informe.ts';
 import { MemoriaSinTexto, extraer, type Pagina } from './extraccion.ts';
 import { aceptarPropuestos, crearPropio, guion, leerCambios, type Pregunta } from './preguntas.ts';
 import { ConversacionPerdida, FalloModelo, type Modelo } from './modelo.ts';
@@ -41,7 +43,8 @@ function sinElDe<T extends { id: string }>(lista: T[], id: string): T[] | undefi
 
 // What the reader gets when a call to the model fails.
 function fallo(e: unknown) {
-  return { error: e instanceof Error ? e.message : String(e), causa: e instanceof FalloModelo ? e.causa : ('otro' as const) };
+  const error = e instanceof Error ? e.message : String(e);
+  return e instanceof FalloModelo ? { error, causa: e.causa, detalle: e.detalle } : { error, causa: 'otro' as const, detalle: error };
 }
 
 function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones) {
@@ -66,6 +69,12 @@ function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones)
   app.get('/api/antigravity', async (c) => c.json(await modelo.disponibilidad()));
 
   app.get('/api/version', (c) => c.json({ version: paquete.version }));
+
+  // For the informe de problemas: what it is and where it runs, nothing of the memorias.
+  app.get('/api/entorno', async (c) => {
+    const [agy, { estado }] = await Promise.all([modelo.versionAgy(), modelo.disponibilidad()]);
+    return c.json({ version: paquete.version, agy, sistema: `${platform()} ${release()}`, arquitectura: arch(), antigravity: estado } satisfies Entorno);
+  });
 
   app.post('/api/latido', (c) => {
     latido?.();

@@ -7,6 +7,7 @@ import type { Anotacion } from '../server/anotaciones.ts';
 import { seccionDe, type Marcador } from './Indice.tsx';
 import { Texto } from './Texto.tsx';
 import type { Borrador } from '../server/modelo.ts';
+import { Informar, errorDe, falloDe } from './Informar.tsx';
 import { MOTIVOS, type CambiosPregunta, type Pregunta, type Motivo } from '../server/preguntas.ts';
 
 export type Estado = { preguntas: Pregunta[] };
@@ -96,7 +97,7 @@ export function usePreguntas(id: string, alCambiarEstado: () => void) {
   const borrador: PedirBorrador = async (pregunta) => {
     const res = await fetch(`/api/memorias/${id}/preguntas/${pregunta.id}/borrador`, { method: 'POST' });
     const cuerpo = await res.json();
-    if (!res.ok) throw new Error(cuerpo.error);
+    if (!res.ok) throw errorDe(cuerpo);
     return cuerpo;
   };
 
@@ -144,6 +145,8 @@ function Edicion({
   // What the boxes had before the first borrador; set while a borrador is shown.
   const [antes, setAntes] = useState<{ formulacion: string; contexto: string }>();
   const [error, setError] = useState<string>();
+  // The model's failure behind error, if that is what it is, for the informe.
+  const [fallo, setFallo] = useState<ReturnType<typeof falloDe>>();
 
   async function pedirBorrador() {
     setRedactando(true);
@@ -155,7 +158,9 @@ function Edicion({
       setContexto(b.contexto);
       setAntes(previo);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se ha podido redactar el borrador.');
+      const mensaje = e instanceof Error ? e.message : 'No se ha podido redactar el borrador.';
+      setError(mensaje);
+      setFallo(falloDe(e, 'borrador', mensaje));
     }
     setRedactando(false);
   }
@@ -214,7 +219,11 @@ function Edicion({
       <button type="button" onClick={() => setRepreguntas([...repreguntas, ''])}>
         Añadir repregunta
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert">
+          {error} {fallo?.de === error && <Informar className="informar" fallo={fallo} />}
+        </p>
+      )}
       <div className="acciones">
         <button type="submit">Guardar</button>
         <button type="button" onClick={cerrar}>

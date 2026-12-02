@@ -52,6 +52,10 @@ _Avoid_: PFG de prueba, demo, memoria de prueba
 La visita guiada, paso a paso, por la memoria de ejemplo, que enseña al docente el flujo principal de la herramienta. Se empieza desde la bienvenida o desde la ayuda, y acaba en el inicio; repetirlo devuelve la memoria de ejemplo a como venía.
 _Avoid_: tutorial, tour
 
+**Informe de problemas**:
+Lo que el docente manda al responsable cuando algo falla, con el botón «Informar del problema»: la versión, el equipo, el estado de Antigravity y qué falló, nunca nada de las memorias. Va por GitHub, que es público, o por correo o copiado, que llevan además el error completo. No es la memoria.
+_Avoid_: reporte, feedback, ticket
+
 ## Preparación
 
 **Pregunta**:

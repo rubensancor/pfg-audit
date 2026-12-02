@@ -1,0 +1,43 @@
+name: Informar de un problema
+description: Algo no funciona en PFG Audit. Lo abre el botón «Informar del problema» de la herramienta, con los datos ya rellenos.
+title: Problema con PFG Audit
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Este issue es público.** Los datos de abajo los ha rellenado la herramienta y no llevan nada de tus memorias. No pegues aquí texto de una memoria ni nombres de estudiantes.
+  - type: textarea
+    id: que
+    attributes:
+      label: Qué estabas haciendo
+      description: Qué pulsaste y qué esperabas que pasara.
+  # The ids are the keys of campos() in server/informe.ts, which fills them from the URL.
+  - type: input
+    id: version
+    attributes:
+      label: Versión de PFG Audit
+  - type: input
+    id: agy
+    attributes:
+      label: Versión de agy
+  - type: input
+    id: sistema
+    attributes:
+      label: Sistema
+  - type: input
+    id: arquitectura
+    attributes:
+      label: Arquitectura
+  - type: input
+    id: antigravity
+    attributes:
+      label: Antigravity
+  - type: input
+    id: causa
+    attributes:
+      label: Causa del fallo
+  - type: input
+    id: paso
+    attributes:
+      label: Paso

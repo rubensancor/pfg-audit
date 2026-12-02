@@ -21,6 +21,7 @@ export function servidorDePrueba({ ejemplo = false } = {}) {
     disponibilidad: async (): Promise<Disponibilidad> => ({ estado: 'listo' }),
     instalar: () => {},
     iniciarSesion: async () => {},
+    versionAgy: async () => '1.5.18',
     cargar(pdf: Uint8Array, nombre = 'memoria.pdf') {
       return fetch(`${s.base}/api/memorias`, {
         method: 'POST',
@@ -69,6 +70,7 @@ export function servidorDePrueba({ ejemplo = false } = {}) {
     s.disponibilidad = async () => ({ estado: 'listo' });
     s.instalar = () => {};
     s.iniciarSesion = async () => {};
+    s.versionAgy = async () => '1.5.18';
     const modelo = {
       proponerPreguntas: (e: EntradaPreguntas) => s.proponerPreguntas(e),
       conversar: (e: EntradaChat) => s.conversar(e),
@@ -76,6 +78,7 @@ export function servidorDePrueba({ ejemplo = false } = {}) {
       disponibilidad: () => s.disponibilidad(),
       instalar: () => s.instalar(),
       iniciarSesion: () => s.iniciarSesion(),
+      versionAgy: () => s.versionAgy(),
     };
     const opciones = { carpetaDatos: s.carpetaDatos, modelo };
     const servidor = arrancar(ejemplo ? await conMemoriaDeEjemplo(opciones) : opciones, 0);
