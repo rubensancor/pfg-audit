@@ -1,6 +1,6 @@
 #!/bin/bash
 # Installs PFG Audit on this Mac, without admin rights (ADR 0006). The docente pastes in Terminal:
-#   curl -fsSL https://rubensancor.github.io/pfg-audit/instalar.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/rubensancor/pfg-audit/main/instalar.sh | bash
 # Pasting it again reinstalls: the data, in ~/Library/Application Support/PFG Audit, is never touched.
 #
 # Fixed names of each version's files in GitHub Releases (used by this script, instalar.ps1, the release workflow

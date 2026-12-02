@@ -1,5 +1,5 @@
 # Installs PFG Audit on this Windows, without admin rights (ADR 0006). The docente pastes in PowerShell:
-#   irm https://rubensancor.github.io/pfg-audit/instalar.ps1 | iex
+#   irm https://raw.githubusercontent.com/rubensancor/pfg-audit/main/instalar.ps1 | iex
 # Pasting it again reinstalls: the data, in %LOCALAPPDATA%\PFG Audit, is never touched.
 #
 # Fixed names of each version's files in GitHub Releases (used by this script, instalar.sh, the release workflow
