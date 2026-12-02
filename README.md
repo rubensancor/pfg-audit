@@ -50,7 +50,7 @@ Antigravity es un programa de Google aparte: desinstalar PFG Audit no lo quita. 
 
 ## Contacto
 
-Si algo no funciona, usa «Informar del problema» en la herramienta, o escribe a Rubén Sánchez: [ruben.sanchez@deusto.es](mailto:ruben.sanchez@deusto.es).
+Si algo no funciona, usa «Informar de un error» en la ayuda (el botón «?»), o escribe a Rubén Sánchez: [ruben.sanchez@deusto.es](mailto:ruben.sanchez@deusto.es).
 
 ## Licencia
 
