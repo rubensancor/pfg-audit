@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { crearPdf } from '../tests/pdf.ts';
 
 // Opens «Informar del problema» (or as it is called there) from where it is and gives its menu.
@@ -13,6 +13,18 @@ async function informar(desde: Locator, nombre = 'Informar del problema') {
 async function parametros(enlace: Locator) {
   await expect(enlace).toHaveAttribute('href', /^https:/);
   return new URL((await enlace.getAttribute('href'))!).searchParams;
+}
+
+// Opens a new memoria and a hilo on it, and sends a message whose answer the test gives.
+async function enviarConRespuesta(page: Page, respuesta: { status: number; json: object }) {
+  await page.route('**/api/memorias/*/hilos/*/mensajes', (r) => r.fulfill(respuesta));
+  await page.goto('/');
+  await page.locator('input[type=file]').setInputFiles({ name: `informar-${Date.now()}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(await crearPdf([[['Texto.']]])) });
+  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
+  await chat.getByRole('button', { name: 'Hilo nuevo', exact: true }).click();
+  await chat.getByLabel('Mensaje').fill('Dame preguntas sobre esta página');
+  await chat.getByRole('button', { name: 'Enviar' }).click();
+  return chat;
 }
 
 test('desde la ayuda, el enlace de GitHub abre el formulario de problemas con la versión y el sistema rellenos', async ({ page }) => {
@@ -35,13 +47,7 @@ test('desde la ayuda, el enlace de GitHub abre el formulario de problemas con la
 test('un fallo del modelo en el chat deja informar de él: causa y paso en GitHub, el error completo al copiar', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const error = 'Antigravity ha fallado: algo inesperado.';
-  await page.route('**/api/memorias/*/hilos/*/mensajes', (r) => r.fulfill({ status: 502, json: { error, causa: 'otro' } }));
-  await page.goto('/');
-  await page.locator('input[type=file]').setInputFiles({ name: `informar-${Date.now()}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(await crearPdf([[['Texto.']]])) });
-  const chat = page.getByRole('complementary', { name: 'Chat con la memoria' });
-  await chat.getByRole('button', { name: 'Hilo nuevo', exact: true }).click();
-  await chat.getByLabel('Mensaje').fill('¿Qué dice?');
-  await chat.getByRole('button', { name: 'Enviar' }).click();
+  const chat = await enviarConRespuesta(page, { status: 502, json: { error, causa: 'otro' } });
 
   const aviso = chat.getByRole('alert');
   await expect(aviso).toContainText(error);
@@ -53,6 +59,24 @@ test('un fallo del modelo en el chat deja informar de él: causa y paso en GitHu
   await menu.getByRole('menuitem', { name: /Copiar el error/ }).click();
   await expect(menu).toContainText('Copiado');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(error);
+});
+
+test('si fallan las preguntas pedidas en el chat, su respuesta deja informar del fallo con el paso de las preguntas', async ({ page }) => {
+  const aviso = 'No he podido proponer preguntas sobre la página 1: Antigravity no ha podido conectarse.';
+  const chat = await enviarConRespuesta(page, { status: 201, json: { rol: 'chat', partes: [aviso], fallo: { causa: 'red', detalle: 'UNAVAILABLE' } } });
+
+  const respuesta = chat.getByRole('listitem').filter({ hasText: aviso });
+  const menu = await informar(respuesta);
+  const p = await parametros(menu.getByRole('menuitem', { name: /Abrir un issue en GitHub/ }));
+  expect([p.get('causa'), p.get('paso')]).toEqual(['red', 'preguntas']);
+});
+
+test('un fallo de cuota no deja informar: el responsable no puede hacer nada', async ({ page }) => {
+  const error = 'Se ha agotado la cuota de Antigravity: espera a que se renueve y reinténtalo.';
+  const chat = await enviarConRespuesta(page, { status: 502, json: { error, causa: 'cuota', detalle: 'RESOURCE_EXHAUSTED' } });
+
+  await expect(chat.getByRole('alert')).toContainText(error);
+  await expect(chat.getByRole('button', { name: 'Informar del problema' })).toHaveCount(0);
 });
 
 test.describe('la primera vez', () => {

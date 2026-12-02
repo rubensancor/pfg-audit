@@ -115,7 +115,8 @@ const Icono = {
 };
 
 // One message of a hilo; its page links move the memoria.
-export function MensajeDelHilo({ m, irA }: { m: Mensaje; irA: (pagina: number) => void }) {
+// informar: in the live hilo, an answer whose preguntas failed lets the docente report it (not in read-only copies).
+export function MensajeDelHilo({ m, irA, informar }: { m: Mensaje; irA: (pagina: number) => void; informar?: boolean }) {
   if (m.rol === 'docente')
     return (
       <li className="docente">
@@ -151,6 +152,7 @@ export function MensajeDelHilo({ m, irA }: { m: Mensaje; irA: (pagina: number) =
       <div className="markdown">
         <Markdown components={{ a: enlace }}>{texto}</Markdown>
       </div>
+      {informar && m.fallo && <Informar className="informar" fallo={{ causa: m.fallo.causa, paso: 'preguntas', error: m.fallo.detalle }} />}
     </li>
   );
 }
@@ -370,7 +372,7 @@ function Conversacion({
     }
   };
 
-  const mensaje = (m: Mensaje, i: number) => <MensajeDelHilo key={i} m={m} irA={irA} />;
+  const mensaje = (m: Mensaje, i: number) => <MensajeDelHilo key={i} m={m} irA={irA} informar />;
 
   // The ámbito is not repeated while the context of the message is that same selection.
   const repetido = hilo.ambito?.cita !== undefined && hilo.ambito.cita === adjunta.trim();

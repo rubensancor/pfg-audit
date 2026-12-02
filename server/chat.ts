@@ -1,5 +1,6 @@
 // Chat rules. No Node imports: the reader shares this module.
 import type { Pagina } from './extraccion.ts';
+import type { CausaFallo } from './modelo.ts';
 import { leerAmbito, type Pregunta } from './preguntas.ts';
 
 // An answer split at its page marks; a mark to a page the memoria doesn't have stays, marked.
@@ -11,7 +12,8 @@ export const paginasDeCita = (c: Exclude<Parte, string>) => (c.hasta ? `${c.pagi
 
 export type Mensaje =
   | { rol: 'docente'; texto: string; pagina: number; seleccion?: string }
-  | { rol: 'chat'; partes: Parte[] };
+  // fallo: why the preguntas it asked for couldn't be proposed, for the informe de problemas.
+  | { rol: 'chat'; partes: Parte[]; fallo?: { causa: CausaFallo; detalle: string } };
 
 // The part of the memoria a hilo is about, fixed when it opens. A page-wide one has no cita.
 export type AmbitoHilo = { tipo: 'seleccion' | 'parrafo' | 'pagina'; pagina: number; cita: string };

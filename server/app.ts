@@ -205,7 +205,8 @@ function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones)
       const preguntas = await proponerSobre(memoria, ambito, hilo.id);
       return { aviso: avisoDePreguntas(primera, ultima, preguntas.length), preguntas };
     } catch (e) {
-      return { aviso: avisoDePreguntas(primera, ultima, e instanceof Error ? e : new Error(String(e))) };
+      const { causa, detalle } = fallo(e);
+      return { aviso: avisoDePreguntas(primera, ultima, e instanceof Error ? e : new Error(String(e))), fallo: { causa, detalle } };
     }
   }
 
@@ -369,10 +370,10 @@ function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones)
           return modelo.conversar({ ...entrada, historial: hilo.mensajes });
         });
       const pedido = pedidoDePreguntas(respuesta);
-      const { aviso, preguntas } = pedido ? await preguntasDelChat(memoria, hilo, pedido) : {};
+      const { aviso, preguntas, fallo: falloPreguntas } = pedido ? await preguntasDelChat(memoria, hilo, pedido) : {};
       const { texto: sinTitulo, titulo } = extraerTitulo(respuesta);
       const texto = pedido ? sinTitulo.replace(pedido.marca, aviso!) : sinTitulo;
-      const contestacion: Mensaje = { rol: 'chat', partes: partes(texto.trim(), memoria.paginas) };
+      const contestacion: Mensaje = { rol: 'chat', partes: partes(texto.trim(), memoria.paginas), ...(falloPreguntas && { fallo: falloPreguntas }) };
       // As saved now: this hilo may have been renamed or deleted meanwhile.
       await cambiarHilo(memoria, hilo.id, (h) => ({
         ...h,

@@ -31,6 +31,8 @@ export function Informar({
   const [entorno, setEntorno] = useState<Entorno>();
   const [copiado, setCopiado] = useState(false);
   const enlaces = entorno && informe(entorno, fallo);
+  // The maintainer can't do anything about the quota: its notice already says to wait.
+  if (fallo.causa === 'cuota') return null;
 
   function abrir() {
     setCopiado(false);

@@ -36,3 +36,18 @@ test('el informe de un fallo no lleva el nombre de la memoria, su texto ni rutas
     expect(completo).toContain('Paso: chat');
   }
 });
+
+test('si fallan las preguntas pedidas en el chat, la respuesta lleva el fallo para informar de él, y se guarda con ella', async () => {
+  const { id } = await (await s.cargar(await crearPdf([[['Texto.']]]))).json();
+  s.conversar = async () => ({ respuesta: '[preguntas p. 1]', conversacion: 'c' });
+  s.proponerPreguntas = async () => {
+    throw new FalloModelo('red', 'AGY_ERROR: {"status":"UNAVAILABLE"}');
+  };
+  const { ruta, enviar } = await s.abrirHilo(id);
+
+  const respuesta = await (await enviar({ mensaje: 'Dame preguntas', pagina: 1 })).json();
+
+  const fallo = { causa: 'red', detalle: 'AGY_ERROR: {"status":"UNAVAILABLE"}' };
+  expect(respuesta.fallo).toEqual(fallo);
+  expect((await s.get(ruta)).mensajes.at(-1).fallo).toEqual(fallo);
+});
