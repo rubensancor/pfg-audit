@@ -1,0 +1,15 @@
+# Novedades de PFG Audit
+
+Lo que cambia en cada versión.
+
+## v0.1.0
+
+La primera versión, para probarla en el piloto.
+
+- **Se instala pegando una línea** en PowerShell (Windows) o en Terminal (Mac), sin permisos de administrador. Para actualizar, se pega la misma línea; tus memorias y anotaciones no se tocan.
+- **La primera vez te da la bienvenida**: instala Antigravity, te lleva a iniciar sesión con tu cuenta de Deusto y comprueba que puedes usar el agente. Puedes dejarlo para más tarde.
+- **Una memoria de ejemplo y un recorrido** para aprender a usar la herramienta sin gastar nada de tu cuenta.
+- **Lees la memoria y anotas** lo que te llame la atención, con un comentario si quieres.
+- **Hablas con el agente** sobre una página, un párrafo o un texto que selecciones, y le pides preguntas para la defensa. Tú decides cuáles van al guion, y puedes escribir las tuyas.
+- **En la defensa**, el modo defensa te enseña la memoria, el guion y tus anotaciones, y puedes apuntar lo que responde el estudiante. Si lo prefieres en papel, puedes imprimir el guion.
+- **Si algo falla**, «Informar de un error», en la ayuda, te deja avisar por GitHub o por correo, sin enviar nada de tus memorias.

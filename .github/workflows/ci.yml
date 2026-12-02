@@ -1,5 +1,6 @@
 # Typecheck, Vitest and the Playwright e2e (against the model double) on every push and PR to main.
 # The agy contract test skips itself here: it only runs with PFG_AUDIT_AGY set, by hand.
+# The release workflow reuses it (workflow_call).
 name: CI
 
 on:
@@ -7,6 +8,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
 jobs:
   tests:

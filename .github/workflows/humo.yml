@@ -3,7 +3,7 @@
 # 'no-instalado' (the runners have no agy). Then reinstalls over the running tool and checks the data is still there.
 # The tool opens a tab on the runner, and its bienvenida may start installing agy: instalando and sin-sesion count too.
 # Install and check go in one step: the runner may stop what a step started once the step ends.
-# The release workflow reuses it (workflow_call).
+# The release workflow reuses it (workflow_call) and publishes the executables it tried: they go up as artifacts.
 name: Prueba de humo
 
 on:
@@ -34,6 +34,16 @@ jobs:
       - run: npm ci
       - run: npx vite build
       - run: npm run ejecutable -- --target=bun-darwin-arm64 --outfile=ejecutables/pfg-audit-mac-arm64
+      # Intel Mac: no runner to try it on, so it is only built here, next to the one that is tried.
+      - if: github.event_name == 'push'
+        run: npm run ejecutable -- --target=bun-darwin-x64 --outfile=ejecutables/pfg-audit-mac-x64
+      - if: github.event_name == 'push' # the tag push that runs version.yml
+        uses: actions/upload-artifact@v7
+        with:
+          name: ejecutables-mac
+          path: ejecutables/
+          retention-days: 1
+          overwrite: true
       # Piped into bash, as the docente runs it: a command that reads stdin would eat the rest of the script.
       - name: Instala, arranca y responde
         run: |
@@ -66,6 +76,13 @@ jobs:
       - run: npm ci
       - run: npx vite build
       - run: npm run ejecutable -- --target=bun-windows-x64 --windows-hide-console --outfile=ejecutables/pfg-audit-windows-x64.exe
+      - if: github.event_name == 'push' # the tag push that runs version.yml
+        uses: actions/upload-artifact@v7
+        with:
+          name: ejecutables-windows
+          path: ejecutables/
+          retention-days: 1
+          overwrite: true
       - name: Instala, arranca y responde
         run: |
           $ErrorActionPreference = 'Stop'
