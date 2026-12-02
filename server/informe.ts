@@ -39,8 +39,7 @@ const ETIQUETAS: Record<keyof ReturnType<typeof campos>, string> = {
 };
 
 // The report in its three ways. GitHub is public: only the fixed fields, never the error, which may quote the memoria.
-// shortcut: GitHub may not fill an issue form's fields for a user without write access; check it once the repository is
-// public and, if it doesn't, send the same fields in body= instead.
+// GitHub fills the form's fields from the URL for users without write access too (checked by hand, 2026-12-02).
 export function informe(entorno: Entorno, fallo: Fallo = {}) {
   const c = campos(entorno, fallo);
   const github = `${REPOSITORIO}/issues/new?${new URLSearchParams({ template: 'problema.yml', ...c })}`;
