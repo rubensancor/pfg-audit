@@ -1,10 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { crearPdf } from '../tests/pdf.ts';
 
-// Opens «Informar del problema» from where it is and gives its menu.
-async function informar(desde: Locator) {
-  await desde.getByRole('button', { name: 'Informar del problema' }).or(desde.getByRole('menuitem', { name: 'Informar del problema' })).click();
-  const menu = desde.page().getByRole('menu', { name: 'Informar del problema' });
+// Opens «Informar del problema» (or as it is called there) from where it is and gives its menu.
+async function informar(desde: Locator, nombre = 'Informar del problema') {
+  await desde.getByRole('button', { name: nombre }).or(desde.getByRole('menuitem', { name: nombre })).click();
+  const menu = desde.page().getByRole('menu', { name: nombre });
   await expect(menu).toBeVisible();
   return menu;
 }
@@ -18,7 +18,7 @@ async function parametros(enlace: Locator) {
 test('desde la ayuda, el enlace de GitHub abre el formulario de problemas con la versión y el sistema rellenos', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Ayuda' }).click();
-  const menu = await informar(page.getByRole('menu', { name: 'Ayuda' }));
+  const menu = await informar(page.getByRole('menu', { name: 'Ayuda' }), 'Informar de un error');
 
   const github = menu.getByRole('menuitem', { name: /Abrir un issue en GitHub/ });
   await expect(github).toHaveAttribute('href', /^https:\/\/github\.com\/rubensancor\/pfg-audit\/issues\/new\?template=problema\.yml&/);

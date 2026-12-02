@@ -16,7 +16,17 @@ export function falloDe(e: unknown, paso: PasoDelFallo, de: string) {
 const SIN_DATOS = 'desconocida';
 
 // «Informar del problema»: a menu with the three ways, filled in when it opens. Nothing is sent by itself.
-export function Informar({ fallo = {}, className, role }: { fallo?: Fallo; className?: string; role?: string }) {
+export function Informar({
+  fallo = {},
+  className,
+  role,
+  etiqueta = 'Informar del problema',
+}: {
+  fallo?: Fallo;
+  className?: string;
+  role?: string;
+  etiqueta?: string;
+}) {
   const id = useId();
   const [entorno, setEntorno] = useState<Entorno>();
   const [copiado, setCopiado] = useState(false);
@@ -34,9 +44,9 @@ export function Informar({ fallo = {}, className, role }: { fallo?: Fallo; class
   return (
     <>
       <button className={className} role={role} popoverTarget={id} onClick={abrir}>
-        Informar del problema
+        {etiqueta}
       </button>
-      <div id={id} className="pop menu eleccion informar" popover="auto" role="menu" aria-label="Informar del problema">
+      <div id={id} className="pop menu eleccion informar" popover="auto" role="menu" aria-label={etiqueta}>
         <a role="menuitem" href={enlaces?.github} target="_blank" rel="noreferrer">
           Abrir un issue en GitHub ↗<small>Público. Solo versión, equipo y qué falló.</small>
         </a>

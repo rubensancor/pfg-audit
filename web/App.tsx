@@ -227,7 +227,7 @@ export function App() {
           <button role="menuitem" popoverTarget="ayuda" popoverTargetAction="hide" onClick={() => void recorrer()}>
             Repetir el recorrido
           </button>
-          <Informar role="menuitem" />
+          <Informar role="menuitem" etiqueta="Informar de un error" />
         </div>
       </header>
       {bienvenida && (
