@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { crearPdf } from '../tests/pdf.ts';
+import paquete from '../package.json' with { type: 'json' };
 
 // Opens «Informar del problema» (or as it is called there) from where it is and gives its menu.
 async function informar(desde: Locator, nombre = 'Informar del problema') {
@@ -35,7 +36,7 @@ test('desde la ayuda, el enlace de GitHub abre el formulario de problemas con la
   const github = menu.getByRole('menuitem', { name: /Abrir un issue en GitHub/ });
   await expect(github).toHaveAttribute('href', /^https:\/\/github\.com\/rubensancor\/pfg-audit\/issues\/new\?template=problema\.yml&/);
   const p = await parametros(github);
-  expect(p.get('version')).toMatch(/^\d+\.\d+\.\d+$/);
+  expect(p.get('version')).toBe(paquete.version);
   expect(p.get('agy')).toBe('1.5.18');
   expect(p.get('sistema')).toBeTruthy();
   expect(p.get('antigravity')).toBe('listo');
