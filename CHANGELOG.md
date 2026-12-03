@@ -2,6 +2,10 @@
 
 Lo que cambia en cada versión.
 
+## v0.1.1
+
+- **PFG Audit tiene icono**, con el birrete del logo, en el Dock y en Aplicaciones (Mac) y en el menú Inicio, el Escritorio y la barra de tareas (Windows). En Mac aparece al volver a pegar la línea de instalación: el botón «Actualizar» no lo pone.
+
 ## v0.1.0
 
 La primera versión, para probarla en el piloto.
