@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- App icon (instalar.sh, npm run ejecutables): the logo on a tile, on Apple's 1024 grid. -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#fff"/>
+  <g transform="translate(182 222) scale(22)">
+    <path fill="#1b1f24" d="M15 3 2 9l13 6 13-6z"/>
+    <path fill="#1b1f24" d="M7 12v6c0 2 3.6 4 8 4s8-2 8-4v-6l-8 3.7z"/>
+    <path stroke="#1f5fa8" stroke-width="1.6" d="M26 10v7"/>
+    <circle fill="#1f5fa8" cx="26" cy="18.5" r="1.8"/>
+  </g>
+</svg>

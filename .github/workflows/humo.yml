@@ -75,7 +75,8 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: npm ci
       - run: npx vite build
-      - run: npm run ejecutable -- --target=bun-windows-x64 --windows-hide-console --outfile=ejecutables/pfg-audit-windows-x64.exe
+      # --windows-icon only works compiling on Windows, so npm run ejecutables (on a Mac) leaves it out.
+      - run: npm run ejecutable -- --target=bun-windows-x64 --windows-hide-console --windows-icon=docs/img/icono.ico --outfile=ejecutables/pfg-audit-windows-x64.exe
       - if: github.event_name == 'push' # the tag push that runs version.yml
         uses: actions/upload-artifact@v7
         with:

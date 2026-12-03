@@ -31,9 +31,12 @@ while pgrep -f "$binario" >/dev/null; do sleep 0.2; done
 
 # Built here, not downloaded, so it carries no quarantine and Gatekeeper lets it open.
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 mv "$descarga" "$binario"
 chmod +x "$binario"
+# From main, like this script. Without it the app still works, with the blank icon.
+curl -fsSL -o "$app/Contents/Resources/icono.icns" \
+  "https://raw.githubusercontent.com/rubensancor/pfg-audit/main/docs/img/icono.icns" || echo "No se pudo descargar el icono."
 # The app only launches the server apart and ends: so each click on the icon opens another tab, even with the tool open.
 cat >"$app/Contents/MacOS/PFG Audit" <<'LANZADOR'
 #!/bin/sh
@@ -48,10 +51,13 @@ cat >"$app/Contents/Info.plist" <<'PLIST'
   <key>CFBundleExecutable</key><string>PFG Audit</string>
   <key>CFBundleIdentifier</key><string>io.github.rubensancor.pfg-audit</string>
   <key>CFBundleName</key><string>PFG Audit</string>
+  <key>CFBundleIconFile</key><string>icono</string>
   <key>CFBundlePackageType</key><string>APPL</string>
 </dict>
 </plist>
 PLIST
+# Finder and the Dock cache the icon of a path: a reinstall over the blank-icon app would keep showing it.
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" || true
 
 # In the Dock once: reinstalling keeps the same path, so the icon already there still works.
 url="file://${app// /%20}/"
