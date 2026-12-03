@@ -4,6 +4,7 @@ import { Atril } from './Atril.tsx';
 import { Aviso, Bienvenida, useAntigravity, type Pantalla } from './Bienvenida.tsx';
 import { Informar } from './Informar.tsx';
 import { Lector } from './Lector.tsx';
+import { AvisoDeVersion } from './Version.tsx';
 import { MensajeDelRecorrido, PASOS, Recorrido } from './Recorrido.tsx';
 import { guardar, leer } from './preferencias.ts';
 
@@ -218,6 +219,8 @@ export function App() {
             ＋ Cargar memoria · o suelta el PDF en cualquier parte
           </label>
         </div>
+        {/* Mid-defensa (any open memoria in its modo defensa), it doesn't update. */}
+        <AvisoDeVersion enDefensa={() => abiertas.some((id) => leer(`defensa:${id}`, false))} />
         <Aviso ag={ag} abrir={() => setBienvenida({ pantalla: 'antigravity', sola: true })} />
         {/* More help goes in its menu as it comes. */}
         <button className="ayuda" popoverTarget="ayuda" aria-label="Ayuda" title="Ayuda">

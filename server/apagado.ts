@@ -4,25 +4,31 @@ import type { Modelo } from './modelo.ts';
 // 30 s; after plazo without one, salir, unless a call to the model is in flight: then plazo counts from its end.
 // 5 minutes, because browsers slow down the timers of tabs in the background.
 export function crearApagado(modelo: Modelo, salir: () => void, plazo = 5 * 60_000) {
-  let enCurso = 0;
   let temporizador: ReturnType<typeof setTimeout> | undefined;
   function latido() {
     clearTimeout(temporizador);
-    temporizador = setTimeout(() => enCurso === 0 && salir(), plazo);
+    temporizador = setTimeout(() => llamadas.enCurso() === 0 && salir(), plazo);
   }
+  const llamadas = contarLlamadas(modelo, latido);
+  latido();
+  // The same model, whose calls keep the tool on while they last.
+  return { latido, modelo: llamadas.modelo, enCurso: llamadas.enCurso };
+}
+
+// The same model, counting its calls in flight; alAcabar after each one ends.
+export function contarLlamadas(modelo: Modelo, alAcabar = () => {}) {
+  let enCurso = 0;
   async function vigilar<T>(llamada: () => Promise<T>) {
     enCurso++;
     try {
       return await llamada();
     } finally {
       enCurso--;
-      latido();
+      alAcabar();
     }
   }
-  latido();
   return {
-    latido,
-    // The same model, whose calls keep the tool on while they last.
+    enCurso: () => enCurso,
     modelo: {
       ...modelo,
       proponerPreguntas: (e) => vigilar(() => modelo.proponerPreguntas(e)),

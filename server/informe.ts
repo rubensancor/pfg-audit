@@ -10,7 +10,7 @@ export type Entorno = { version: string; agy: string; sistema: string; arquitect
 // error: whole, as agy said it; only for the correo and the copied text.
 export type Fallo = { causa?: CausaFallo; paso?: PasoDelFallo; error?: string };
 
-const REPOSITORIO = 'https://github.com/rubensancor/pfg-audit';
+export const REPOSITORIO = 'https://github.com/rubensancor/pfg-audit';
 // The maintainer's institutional mail, approved as public contact (spec #51).
 const CORREO = 'ruben.sanchez@deusto.es';
 const ASUNTO = 'Problema con PFG Audit';

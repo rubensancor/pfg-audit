@@ -39,7 +39,7 @@ test('arrancar la herramienta abre una pestaña y la API da su versión; arranca
 
   expect(otraVez).toBe('ya-abierta');
   expect(abiertas).toEqual([url, url]);
-  expect(await (await fetch(`${url}/api/version`)).json()).toEqual({ version: paquete.version });
+  expect(await (await fetch(`${url}/api/version`)).json()).toMatchObject({ version: paquete.version });
 });
 
 test('con el puerto ocupado por otro programa, lo dice y no abre ninguna pestaña', async () => {

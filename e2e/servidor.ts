@@ -34,5 +34,9 @@ const modelo: Modelo = {
   },
 };
 
-// As the tool starts: with the memoria de ejemplo, answered by its recorded model.
-arrancar(await conMemoriaDeEjemplo({ carpetaDatos, modelo }), Number(process.env.PORT));
+// As the executable starts: with the memoria de ejemplo, answered by its recorded model, and able to update, which
+// here always fails (the real update is tried by hand, spec #51).
+const actualizar = async () => {
+  throw new Error('En las pruebas no se actualiza.');
+};
+arrancar({ ...(await conMemoriaDeEjemplo({ carpetaDatos, modelo })), actualizar }, Number(process.env.PORT));

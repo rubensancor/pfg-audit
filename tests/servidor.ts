@@ -10,7 +10,8 @@ import type { Borrador, Disponibilidad, EntradaBorrador, EntradaChat, EntradaPre
 
 // Starts the real server on a random port for each test, with the model double.
 // ejemplo: as the tool starts, with the memoria de ejemplo and its recorded model in front of the double.
-export function servidorDePrueba({ ejemplo = false } = {}) {
+// actualizar: as the executable's, which only it has.
+export function servidorDePrueba({ ejemplo = false, actualizar }: { ejemplo?: boolean; actualizar?: (version: string) => Promise<void> } = {}) {
   const s = {
     base: '',
     carpetaDatos: '',
@@ -81,7 +82,7 @@ export function servidorDePrueba({ ejemplo = false } = {}) {
       versionAgy: () => s.versionAgy(),
     };
     const opciones = { carpetaDatos: s.carpetaDatos, modelo };
-    const servidor = arrancar(ejemplo ? await conMemoriaDeEjemplo(opciones) : opciones, 0);
+    const servidor = arrancar({ ...(ejemplo ? await conMemoriaDeEjemplo(opciones) : opciones), actualizar }, 0);
     await new Promise((r) => servidor.once('listening', r));
     s.base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
     cerrar = () => servidor.close();

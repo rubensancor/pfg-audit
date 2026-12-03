@@ -3,8 +3,9 @@ import { readFile, stat } from 'node:fs/promises';
 import { arch, platform, release } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { serveStatic } from 'hono/serve-static';
+import { contarLlamadas } from './apagado.ts';
 import { crearAlmacen, type Apuntes, type Memoria } from './almacen.ts';
 import {
   ambitoDePregunta,
@@ -31,7 +32,14 @@ import paquete from '../package.json' with { type: 'json' };
 
 // interfaz: the folder with the built reader; the executable carries its own.
 // latido: what each open tab's latido does; only the executable gives one, to shut down when none comes (crearApagado).
-export type Opciones = { carpetaDatos: string; modelo: Modelo; interfaz?: string; latido?: () => void };
+// actualizar: puts that version in place of the running executable and restarts it; only the executable gives one.
+export type Opciones = {
+  carpetaDatos: string;
+  modelo: Modelo;
+  interfaz?: string;
+  latido?: () => void;
+  actualizar?: (version: string) => Promise<void>;
+};
 
 const resumen = ({ id, titulo, ambito }: Hilo): ResumenHilo => ({ id, titulo, ...(ambito && { ambito }) });
 
@@ -47,7 +55,8 @@ function fallo(e: unknown) {
   return e instanceof FalloModelo ? { error, causa: e.causa, detalle: e.detalle } : { error, causa: 'otro' as const, detalle: error };
 }
 
-function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones) {
+function crearApp({ carpetaDatos, modelo: sinContar, interfaz = 'dist', latido, actualizar }: Opciones) {
+  const { modelo, enCurso } = contarLlamadas(sinContar);
   const almacen = crearAlmacen(carpetaDatos);
   const app = new Hono();
   const noEncontrada = { error: 'No existe esa memoria.' };
@@ -68,7 +77,8 @@ function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones)
   // Checked again on each request: the docente may have signed in meanwhile.
   app.get('/api/antigravity', async (c) => c.json(await modelo.disponibilidad()));
 
-  app.get('/api/version', (c) => c.json({ version: paquete.version }));
+  // ocupado: a call to the model is in flight, so updating now would cut it.
+  app.get('/api/version', (c) => c.json({ version: paquete.version, actualizable: !!actualizar, ocupado: enCurso() > 0 }));
 
   // For the informe de problemas: what it is and where it runs, nothing of the memorias.
   app.get('/api/entorno', async (c) => {
@@ -82,12 +92,29 @@ function crearApp({ carpetaDatos, modelo, interfaz = 'dist', latido }: Opciones)
   });
 
   // These start programs, and any web page open in the browser can POST to 127.0.0.1: only the tool's own page may.
-  app.use('/api/antigravity/*', async (c, siguiente) => {
+  const soloLaHerramienta: MiddlewareHandler = async (c, siguiente) => {
     const origen = c.req.header('Origin');
     if (c.req.method === 'POST' && origen && origen !== `http://${c.req.header('Host')}`) {
       return c.json({ error: 'Solo la propia herramienta puede hacer esto.' }, 403);
     }
     await siguiente();
+  };
+  app.use('/api/antigravity/*', soloLaHerramienta);
+  app.use('/api/actualizar', soloLaHerramienta);
+
+  // Never on its own, nor while the model answers (the tab doesn't offer it then either).
+  app.post('/api/actualizar', async (c) => {
+    if (!actualizar) return c.json({ error: 'Esta copia de PFG Audit no se actualiza sola.' }, 404);
+    const { version } = await c.req.json().catch(() => ({}));
+    // It goes into the download address.
+    if (typeof version !== 'string' || !/^\d+\.\d+\.\d+$/.test(version)) return c.json({ error: 'Esa versión no es válida.' }, 400);
+    if (enCurso() > 0) return c.json({ error: 'El agente está respondiendo: actualiza cuando acabe.' }, 409);
+    try {
+      await actualizar(version);
+      return c.body(null, 204);
+    } catch (e) {
+      return c.json({ error: `No se ha podido actualizar: ${e instanceof Error ? e.message : e}` }, 500);
+    }
   });
 
   // Gives the disponibilidad right after: 'instalando' while the installer runs in the background.
