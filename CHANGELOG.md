@@ -2,6 +2,14 @@
 
 Lo que cambia en cada versión.
 
+## v0.2.0
+
+- **El agente lee enteras las memorias largas.** Hasta ahora, si la memoria era muy larga, no le llegaban las últimas páginas ni lo que le habías preguntado, y respondía sin avisar.
+- **Puedes decir cuántas preguntas quieres y sobre qué**: «dame solo una pregunta sobre las decisiones del estudiante». El agente lo tiene en cuenta, con un máximo de 3 cada vez.
+- **Si no dices sobre qué páginas quieres las preguntas**, el agente usa la que estás leyendo, sin preguntártelo.
+
+Los hilos que ya tenías empezados siguen como estaban: para notar estos cambios, abre un hilo nuevo.
+
 ## v0.1.1
 
 - **PFG Audit tiene icono**, con el birrete del logo, en el Dock y en Aplicaciones (Mac) y en el menú Inicio, el Escritorio y la barra de tareas (Windows). En Mac aparece al volver a pegar la línea de instalación: el botón «Actualizar» no lo pone.
