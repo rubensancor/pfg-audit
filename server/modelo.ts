@@ -356,6 +356,36 @@ const AJUSTES = {
 
 const LIMITE_MS = 15 * 60 * 1000;
 
+// agy keeps the first 191 580 bytes of each message, puts «<truncated N bytes>» in place of the rest and still answers
+// SUCCESS (measured with agy 1.6.4), so a long memoria lost its last pages and the docente's question.
+const MAX_BYTES_MENSAJE = 150_000;
+
+// A message too long for agy, in parts that it reads one per turn; only the last one asks for the answer.
+// shortcut: cuts only between lines, so a single line over the limit would still be truncated; split it if one ever is.
+export function enPartes(mensaje: string): string[] {
+  const trozos: string[] = [];
+  let lineas: string[] = [];
+  let bytes = 0;
+  for (const linea of mensaje.split('\n')) {
+    const largo = Buffer.byteLength(linea) + 1;
+    if (lineas.length && bytes + largo > MAX_BYTES_MENSAJE) {
+      trozos.push(lineas.join('\n'));
+      lineas = [];
+      bytes = 0;
+    }
+    lineas.push(linea);
+    bytes += largo;
+  }
+  trozos.push(lineas.join('\n'));
+  const total = trozos.length;
+  if (total === 1) return trozos;
+  return trozos.map((trozo, i) =>
+    i < total - 1
+      ? `[Parte ${i + 1} de ${total} de un mensaje largo. No hagas todavía lo que pide: responde solo «OK» (o, si tienes que rellenar un esquema, con listas y textos vacíos) y espera la parte siguiente.]\n\n${trozo}`
+      : `[Parte ${total} de ${total}, la última. Ya tienes el mensaje entero: haz ahora lo que pide. Esta es tu primera respuesta; las de las partes anteriores no cuentan.]\n\n${trozo}`,
+  );
+}
+
 // The memoria text goes through stdin (stream-json input), never as an argument: a long memoria
 // exceeds the command-line limit on some systems (about 32 000 characters on Windows).
 // Verified with agy 1.5.13: plain --print ignores stdin, so stream-json is required.
@@ -386,7 +416,8 @@ async function ejecutarAgy(opciones: {
   let errores = '';
   proceso.stdout.on('data', (d) => (salida += d));
   proceso.stderr.on('data', (d) => (errores += d));
-  proceso.stdin.end(JSON.stringify({ event: 'user', message: { content: opciones.mensaje } }) + '\n');
+  const mensajes = enPartes(opciones.mensaje);
+  proceso.stdin.end(mensajes.map((content) => JSON.stringify({ event: 'user', message: { content } }) + '\n').join(''));
 
   const codigo = await new Promise<number | null>((resolver, rechazar) => {
     proceso.on('error', (e) =>
@@ -399,7 +430,7 @@ async function ejecutarAgy(opciones: {
     proceso.on('close', resolver);
   });
 
-  const resultado = salida
+  const resultados = salida
     .split('\n')
     .flatMap((l) => {
       try {
@@ -408,7 +439,11 @@ async function ejecutarAgy(opciones: {
         return []; // not an NDJSON event
       }
     })
-    .find((e) => e.event === 'result')?.result;
+    .filter((e) => e.event === 'result')
+    .map((e) => e.result);
+  // One result per part: the answer is the last one's, unless a part failed or agy stopped before reading them all.
+  const resultado =
+    resultados.find((r) => r.status !== 'SUCCESS') ?? (resultados.length === mensajes.length ? resultados.at(-1) : undefined);
   // agy 1.5.18, given a conversation it doesn't have, warns «conversation "…" not found» on stderr and
   // goes on (checked before signing in); an answer then comes from a conversation without the memoria.
   const perdida =

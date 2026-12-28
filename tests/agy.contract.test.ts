@@ -117,6 +117,35 @@ test.runIf(process.env.PFG_AUDIT_AGY)(
   10 * 60 * 1000,
 );
 
+// agy 1.6.4 cuts each message at 191 580 bytes and still answers SUCCESS: a long memoria goes in several.
+test.runIf(process.env.PFG_AUDIT_AGY)(
+  'con una memoria más larga que un mensaje de agy, el chat y las preguntas llegan a la última página',
+  async () => {
+    const paginas = Array.from({ length: 160 }, (_, i) => ({
+      numero: i + 1,
+      parrafos: [`Apartado ${i + 1}. ${'El módulo valida cada petición y guarda el resultado de la operación. '.repeat(28)}`],
+    }));
+    paginas[159].parrafos = ['Para la base de datos elegimos MongoDB frente a PostgreSQL, porque es la opción más moderna.'];
+    const carpeta = await mkdtemp(join(tmpdir(), 'pfg-audit-agy-'));
+    try {
+      const modelo = crearModeloAgy(await leerConfig('config.json'));
+
+      const [chat, candidatos] = await Promise.all([
+        modelo.conversar({ paginas, carpeta, mensaje: '¿Qué base de datos eligen y por qué?', pagina: 1 }),
+        modelo.proponerPreguntas({ paginas, carpeta, ambito: { paginas: paginas.slice(159), existentes: [] } }),
+      ]);
+
+      expect(chat.respuesta).toMatch(/MongoDB/);
+      expect(partes(chat.respuesta, paginas)).toContainEqual({ pagina: 160, existe: true });
+      expect(chat.respuesta).toMatch(/\[t[ií]tulo:/i);
+      expect(aceptarPropuestos(candidatos, paginas.slice(159)).length).toBeGreaterThan(0);
+    } finally {
+      await rm(carpeta, { recursive: true, force: true });
+    }
+  },
+  10 * 60 * 1000,
+);
+
 // A tiny made-up memoria: never a real one, they contain personal data.
 const MEMORIA = [
   [

@@ -1,5 +1,8 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
-import { FalloModelo, causaDelFallo, crearModeloAgy, type CausaFallo, type Sistema } from '../server/modelo.ts';
+import { FalloModelo, causaDelFallo, crearModeloAgy, enPartes, type CausaFallo, type Sistema } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -191,4 +194,58 @@ test('la causa de un fallo se deduce de lo que dice agy', () => {
   expect(causaDelFallo('Error: timed out waiting for available models')).toBe('red');
   expect(causaDelFallo('AGY_ERROR: {"short_error":"connection lost","status":"UNAVAILABLE"}')).toBe('red');
   expect(causaDelFallo('failed to construct executor: plan model not specified')).toBe('otro');
+});
+
+// agy keeps 191 580 bytes of each message and drops the rest without failing.
+const LIMITE_AGY = 191_580;
+const memoriaLarga = Array.from({ length: 200 }, (_, i) => ({ numero: i + 1, parrafos: [`Párrafo ${i + 1}. ${'Diseño, evaluación y conclusión. '.repeat(60)}`] }));
+
+test('un mensaje largo se parte sin perder ni una línea y cada parte cabe en agy; uno corto va tal cual', () => {
+  expect(enPartes('Hola\n\n¿Qué tal?')).toEqual(['Hola\n\n¿Qué tal?']);
+
+  const mensaje = memoriaLarga.map((p) => `=== Página ${p.numero} ===\n${p.parrafos[0]}`).join('\n\n');
+  const partes = enPartes(mensaje);
+
+  expect(partes.length).toBeGreaterThan(1);
+  for (const p of partes) expect(Buffer.byteLength(p)).toBeLessThan(LIMITE_AGY);
+  expect(partes.map((p) => p.slice(p.indexOf('\n\n') + 2)).join('\n')).toBe(mensaje);
+});
+
+// A stand-in for agy: one result per message, as agy 1.6.4 gives them. responder: the body of (mensaje, i) => result.
+async function conAgyFalso(responder: string, probar: (conversar: () => Promise<{ respuesta: string }>) => Promise<void>) {
+  const carpeta = await mkdtemp(join(tmpdir(), 'pfg-audit-agy-falso-'));
+  try {
+    const agy = join(carpeta, 'agy.cjs');
+    await writeFile(
+      agy,
+      `#!/usr/bin/env node
+const responder = (mensaje, i) => { ${responder} };
+const lineas = require('node:fs').readFileSync(0, 'utf8').trim().split('\\n');
+lineas.forEach((l, i) => {
+  const result = responder(JSON.parse(l).message.content, i);
+  if (result) console.log(JSON.stringify({ event: 'result', result: { conversation_id: 'c', ...result } }));
+});
+`,
+      { mode: 0o755 },
+    );
+    const modelo = crearModeloAgy(MODELOS, sistema({ agy: () => agy }));
+    await probar(() => modelo.conversar({ paginas: memoriaLarga, carpeta, mensaje: '¿Puntos débiles?', pagina: 1 }));
+  } finally {
+    await rm(carpeta, { recursive: true, force: true });
+  }
+}
+
+test('con una memoria larga, la respuesta es la de la última parte, que lleva la última página y la pregunta del docente', () =>
+  conAgyFalso(
+    `return { status: 'SUCCESS', response: mensaje.includes('=== Página 200 ===') && mensaje.includes('¿Puntos débiles?') ? 'Respuesta ' + i : 'OK' };`,
+    async (conversar) => expect((await conversar()).respuesta).toMatch(/^Respuesta [1-9]/),
+  ));
+
+test('si una parte falla, o agy se para antes de la última, es un fallo y no se da por respuesta un «OK»', async () => {
+  await conAgyFalso(`return i ? { status: 'SUCCESS', response: 'Sí.' } : { status: 'ERROR', error: 'RESOURCE_EXHAUSTED' };`, async (conversar) =>
+    expect(conversar()).rejects.toMatchObject({ causa: 'cuota' }),
+  );
+  await conAgyFalso(`return i ? undefined : { status: 'SUCCESS', response: 'OK' };`, async (conversar) =>
+    expect(conversar()).rejects.toBeInstanceOf(FalloModelo),
+  );
 });
