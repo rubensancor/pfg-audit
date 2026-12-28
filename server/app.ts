@@ -200,11 +200,13 @@ function crearApp({ carpetaDatos, modelo: sinContar, interfaz = 'dist', latido, 
     return error ? c.json(error, 400) : c.json(pregunta, 201);
   });
 
-  // The preguntas the model proposes on the pages of an ámbito, saved and returned; hilo: the one that asked for them.
-  async function proponerSobre(memoria: Memoria, ambito: Pagina[], hilo?: string): Promise<Pregunta[]> {
+  // The preguntas the model proposes on the pages of an ámbito, saved and returned; peticion: the docente's message
+  // asking for them; hilo: the one that asked for them.
+  async function proponerSobre(memoria: Memoria, ambito: Pagina[], peticion: string, hilo?: string): Promise<Pregunta[]> {
     const candidatos = await modelo.proponerPreguntas({
       paginas: memoria.paginas,
       carpeta: almacen.carpeta(memoria.id),
+      peticion,
       ambito: { paginas: ambito, existentes: await almacen.preguntas(memoria.id) },
     });
     // Checked against the preguntas as they are now: the docente may have created one meanwhile.
@@ -221,7 +223,7 @@ function crearApp({ carpetaDatos, modelo: sinContar, interfaz = 'dist', latido, 
   // A request for preguntas in the chat is a request for preguntas on the pages the model marks.
   // Gives the notice that replaces the mark and the preguntas proposed. A failure is only told in the
   // notice, so the docente keeps the rest of the answer.
-  async function preguntasDelChat(memoria: Memoria, hilo: Hilo, { desde, hasta }: { desde: number; hasta: number }) {
+  async function preguntasDelChat(memoria: Memoria, hilo: Hilo, peticion: string, { desde, hasta }: { desde: number; hasta: number }) {
     const ambito = memoria.paginas.filter((p) => p.numero >= desde && p.numero <= hasta);
     if (!ambito.length) return { aviso: 'La memoria no tiene esas páginas.' };
     // The whole memoria would bring back the batch proposed at loading (ADR 0004); a one-page memoria is just a page.
@@ -229,7 +231,7 @@ function crearApp({ carpetaDatos, modelo: sinContar, interfaz = 'dist', latido, 
       return { aviso: 'No propongo preguntas sobre la memoria entera: dime sobre qué páginas las quieres.' };
     const [primera, ultima] = [ambito[0].numero, ambito.at(-1)!.numero];
     try {
-      const preguntas = await proponerSobre(memoria, ambito, hilo.id);
+      const preguntas = await proponerSobre(memoria, ambito, peticion, hilo.id);
       return { aviso: avisoDePreguntas(primera, ultima, preguntas.length), preguntas };
     } catch (e) {
       const { causa, detalle } = fallo(e);
@@ -397,7 +399,7 @@ function crearApp({ carpetaDatos, modelo: sinContar, interfaz = 'dist', latido, 
           return modelo.conversar({ ...entrada, historial: hilo.mensajes });
         });
       const pedido = pedidoDePreguntas(respuesta);
-      const { aviso, preguntas, fallo: falloPreguntas } = pedido ? await preguntasDelChat(memoria, hilo, pedido) : {};
+      const { aviso, preguntas, fallo: falloPreguntas } = pedido ? await preguntasDelChat(memoria, hilo, enviado.texto, pedido) : {};
       const { texto: sinTitulo, titulo } = extraerTitulo(respuesta);
       const texto = pedido ? sinTitulo.replace(pedido.marca, aviso!) : sinTitulo;
       const contestacion: Mensaje = { rol: 'chat', partes: partes(texto.trim(), memoria.paginas), ...(falloPreguntas && { fallo: falloPreguntas }) };

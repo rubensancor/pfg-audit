@@ -20,7 +20,7 @@ test.runIf(process.env.PFG_AUDIT_AGY)(
       const modelo = crearModeloAgy(await leerConfig('config.json'));
 
       const ambito = extraccion.paginas.slice(0, 1);
-      const candidatos = await modelo.proponerPreguntas({ paginas: extraccion.paginas, carpeta, ambito: { paginas: ambito, existentes: [] } });
+      const candidatos = await modelo.proponerPreguntas({ paginas: extraccion.paginas, carpeta, peticion: 'Dame preguntas sobre esta página', ambito: { paginas: ambito, existentes: [] } });
 
       expect(candidatos.length).toBeGreaterThan(0);
       for (const c of candidatos) expect(Object.keys(MOTIVOS)).toContain(c.motivo);
@@ -132,7 +132,7 @@ test.runIf(process.env.PFG_AUDIT_AGY)(
 
       const [chat, candidatos] = await Promise.all([
         modelo.conversar({ paginas, carpeta, mensaje: '¿Qué base de datos eligen y por qué?', pagina: 1 }),
-        modelo.proponerPreguntas({ paginas, carpeta, ambito: { paginas: paginas.slice(159), existentes: [] } }),
+        modelo.proponerPreguntas({ paginas, carpeta, peticion: 'Dame preguntas sobre la página 160', ambito: { paginas: paginas.slice(159), existentes: [] } }),
       ]);
 
       expect(chat.respuesta).toMatch(/MongoDB/);

@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
-import { inicioDeConversacion, type EntradaChat, type EntradaPreguntas } from '../server/modelo.ts';
+import { inicioDeConversacion, instruccionesAmbito, type EntradaChat, type EntradaPreguntas } from '../server/modelo.ts';
 import { crearPdf } from './pdf.ts';
 import { servidorDePrueba } from './servidor.ts';
 
@@ -245,6 +245,30 @@ test('una petición de preguntas en el chat sobre todas las páginas de la memor
 
 test('las instrucciones del chat le dicen al modelo que pregunte sobre qué páginas si le piden preguntas de la memoria entera', () => {
   expect(inicioDeConversacion([{ numero: 1, parrafos: ['Uno.'] }])).toMatch(/memoria entera.*pregúntale sobre qué páginas/);
+});
+
+test('la petición del docente llega a quien propone las preguntas, para que respete cuántas y sobre qué', async () => {
+  const { enviar } = await conMemoria();
+  const mensaje = 'Elabora únicamente 1 pregunta relativa a las decisiones del estudiante.';
+  s.conversar = async () => ({ respuesta: '[preguntas p. 1]', conversacion: 'c' });
+  let recibido: EntradaPreguntas | undefined;
+  s.proponerPreguntas = async (e) => {
+    recibido = e;
+    return [];
+  };
+
+  expect((await enviar({ mensaje, pagina: 1 })).status).toBe(201);
+
+  expect(recibido!.peticion).toBe(mensaje);
+  const instrucciones = instruccionesAmbito(recibido!.ambito, recibido!.peticion);
+  expect(instrucciones).toContain(mensaje);
+  expect(instrucciones).toMatch(/cuántas quiere, propón ese número, sin pasar de 3/);
+});
+
+test('las instrucciones del chat le dicen al modelo que use la página actual si no se indica otra, y que no explique su mecanismo', () => {
+  const instrucciones = inicioDeConversacion([{ numero: 1, parrafos: ['Uno.'] }]);
+  expect(instrucciones).toMatch(/Si no dice sobre qué parte las quiere.*usa la página en la que está/);
+  expect(instrucciones).toMatch(/No le expliques al docente cómo funciona la herramienta por dentro/);
 });
 
 test('un mensaje inválido se rechaza y un fallo del modelo se cuenta sin guardar nada', async () => {
